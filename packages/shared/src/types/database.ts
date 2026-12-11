@@ -180,7 +180,20 @@ export interface PublicProduct {
   updated_at: string;
 }
 
+/**
+ * Explicit column list for `public.products` excluding wholesale `cost_price`.
+ * Use this for any `authenticated` PostgREST SELECT / RETURNING query on `products`
+ * because direct SELECT on `cost_price` is revoked from `anon` and `authenticated`.
+ */
+export const PUBLIC_PRODUCT_COLUMNS =
+  "id, category_id, name, slug, short_description, description, brand, tags, specifications, materials, size_guide, selling_price, original_price, main_image_url, product_status, is_featured, is_bestseller, sku, track_inventory, continue_selling_out_of_stock, low_stock_threshold, weight, length_cm, width_cm, height_cm, requires_shipping, seo_title, seo_description, search_vector, created_at, updated_at" as const;
+
 export interface Product extends PublicProduct {
+  cost_price: number | null;
+}
+
+export interface OwnerProductCostRow {
+  product_id: string;
   cost_price: number | null;
 }
 
@@ -404,6 +417,7 @@ export interface RestoreOrderStockRpcResult {
   stock_restored_at?: string;
   already_restored_at?: string;
   items_restored: number;
+  coupons_released?: number;
 }
 
 export interface AdjustInventoryRpcResult {
@@ -1045,6 +1059,12 @@ export type Database = {
           p_mode?: "add" | "set";
         };
         Returns: PlainRecord<UpsertCartItemRpcResult>;
+      };
+      get_owner_product_costs: {
+        Args: {
+          p_product_ids?: string[] | null;
+        };
+        Returns: PlainRecord<OwnerProductCostRow>[];
       };
     };
     Enums: {

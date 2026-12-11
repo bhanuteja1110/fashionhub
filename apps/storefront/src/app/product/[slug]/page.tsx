@@ -14,6 +14,7 @@ import {
   RecentlyViewedSection,
   RecentlyViewedTracker,
 } from "@/components/recently-viewed";
+import { getProductDisplayPrice } from "@/lib/product-pricing";
 import {
   getProductBySlug,
   getRelatedProducts,
@@ -41,7 +42,7 @@ async function RelatedProductsSection({
   return (
     <section className="mt-16 border-t border-border-subtle pt-12">
       <div className="mb-6">
-        <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink-primary sm:text-2xl">
+        <h2 className="font-display spread-balance text-xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-2xl">
           You May Also Like
         </h2>
         <p className="mt-1 text-sm text-ink-secondary">
@@ -121,6 +122,7 @@ export default async function ProductPage({
 
   const stockStatus = getProductStockStatus(product, product.variants);
   const storeUrl = getStoreUrl();
+  const { sellingPrice } = getProductDisplayPrice(product);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -139,7 +141,7 @@ export default async function ProductPage({
       "@type": "Offer",
       url: `${storeUrl}/product/${product.slug}`,
       priceCurrency: settings.currency || "INR",
-      price: product.selling_price,
+      price: sellingPrice,
       availability:
         stockStatus === "out_of_stock"
           ? "https://schema.org/OutOfStock"
@@ -147,41 +149,46 @@ export default async function ProductPage({
     },
   };
 
+  const safeJsonLd = JSON.stringify(jsonLd).replace(/</g, "\\u003c");
+
   return (
-    <div className="bg-bg-primary">
+    <div className="bg-bg-primary pb-24 lg:pb-0">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLd }}
       />
 
       <RecentlyViewedTracker slug={product.slug} />
 
-      <div className="spread-container py-8 lg:py-12">
-        {/* Breadcrumb */}
+      <div className="spread-container py-6 sm:py-8 lg:py-12">
+        {/* Crisp Breadcrumb: Home / Category / Product */}
         <nav
           aria-label="Breadcrumb"
-          className="mb-6 flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary"
+          className="mb-6 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap text-xs text-ink-secondary spread-scrollbar-none"
         >
-          <Link href="/" className="hover:text-ink-primary">
+          <Link href="/" className="shrink-0 transition-colors hover:text-ink-primary">
             Home
           </Link>
-          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          <Link href="/shop" className="hover:text-ink-primary">
-            Shop
-          </Link>
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
           {product.category ? (
-            <>
-              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              <Link
-                href={`/category/${product.category.slug}`}
-                className="hover:text-ink-primary"
-              >
-                {product.category.name}
-              </Link>
-            </>
-          ) : null}
-          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="font-medium text-ink-primary">{product.name}</span>
+            <Link
+              href={`/category/${product.category.slug}`}
+              className="shrink-0 transition-colors hover:text-ink-primary"
+            >
+              {product.category.name}
+            </Link>
+          ) : (
+            <Link href="/shop" className="shrink-0 transition-colors hover:text-ink-primary">
+              Shop
+            </Link>
+          )}
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+          <span
+            aria-current="page"
+            className="truncate font-medium text-ink-primary"
+          >
+            {product.name}
+          </span>
         </nav>
 
         <ProductDetailClient product={product} settings={settings} />

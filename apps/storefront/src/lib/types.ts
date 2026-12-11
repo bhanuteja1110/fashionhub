@@ -18,6 +18,7 @@ export interface StorefrontProduct extends PublicProduct {
   category: Pick<Category, "id" | "name" | "slug"> | null;
   images: ProductImage[];
   variants: ProductVariant[];
+  is_new?: boolean;
 }
 
 export type CatalogSortOption =
@@ -90,7 +91,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   business_address: "",
   currency: "INR",
   country: "IN",
-  accent_color: "#2563EB",
+  accent_color: "#1D4ED8",
   announcement_text: null,
   hero_title: "Everything you love. One place.",
   hero_description:

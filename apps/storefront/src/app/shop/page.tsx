@@ -76,7 +76,7 @@ export default async function ShopPage({
   return (
     <div className="spread-container py-10 lg:py-12">
       <div className="mb-8 border-b border-border-subtle pb-6">
-        <h1 className="text-3xl font-semibold tracking-[-0.025em] text-ink-primary">
+        <h1 className="font-display spread-balance text-3xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-[34px]">
           {heading}
         </h1>
         <p className="mt-1.5 text-sm text-ink-secondary">

@@ -18,6 +18,7 @@ import {
   type TypedSupabaseClient,
 } from "@spread/shared";
 import { getPublicSupabaseClient, getRequestSupabaseClient } from "./supabase-helpers";
+export { sanitizeExternalUrl, sanitizeHref } from "./safe-url";
 import {
   DEFAULT_STORE_SETTINGS,
   type CatalogQueryParams,
@@ -30,6 +31,7 @@ import {
 } from "./types";
 
 const CATALOG_REVALIDATE_SECONDS = 60;
+const NEW_ARRIVAL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * Explicit public-safe column list on `public_products`:
@@ -59,9 +61,30 @@ interface NormalizedCatalogParams {
 function sanitizeSearchTerm(input: string): string {
   return input
     .trim()
-    .replace(/[%_,()]/g, " ")
+    .replace(/[%_,()."'{}\\\\*;:!&|<>]/g, " ")
     .replace(/\s+/g, " ")
+    .trim()
     .slice(0, 100);
+}
+
+function getEffectiveProductPrices(product: StorefrontProduct): {
+  minPrice: number;
+  maxPrice: number;
+} {
+  const activeVariants = product.variants.filter((v) => v.is_available);
+  const pool = activeVariants.length > 0 ? activeVariants : product.variants;
+  if (pool.length === 0) {
+    const base = getEffectiveVariantPrice(product).sellingPrice;
+    return { minPrice: base, maxPrice: base };
+  }
+  let minPrice = Infinity;
+  let maxPrice = -Infinity;
+  for (const variant of pool) {
+    const { sellingPrice } = getEffectiveVariantPrice(product, variant);
+    if (sellingPrice < minPrice) minPrice = sellingPrice;
+    if (sellingPrice > maxPrice) maxPrice = sellingPrice;
+  }
+  return { minPrice, maxPrice };
 }
 
 function getVariantAttributeValue(
@@ -147,12 +170,20 @@ async function hydrateProducts(
     categoryById.set(cat.id, cat);
   }
 
-  return rawProducts.map((product) => ({
-    ...normalizePublicProduct(product),
-    category: categoryById.get(product.category_id) ?? null,
-    images: imagesByProduct.get(product.id) ?? [],
-    variants: variantsByProduct.get(product.id) ?? [],
-  }));
+  const nowMs = Date.now();
+
+  return rawProducts.map((product) => {
+    const createdMs = new Date(product.created_at).getTime();
+    const isNew = Number.isFinite(createdMs) && nowMs - createdMs <= NEW_ARRIVAL_WINDOW_MS;
+
+    return {
+      ...normalizePublicProduct(product),
+      category: categoryById.get(product.category_id) ?? null,
+      images: imagesByProduct.get(product.id) ?? [],
+      variants: variantsByProduct.get(product.id) ?? [],
+      is_new: isNew,
+    };
+  });
 }
 
 const getCachedStoreSettings = unstable_cache(
@@ -409,31 +440,35 @@ async function fetchPublishedProductsUncached(
     query = query.eq("is_bestseller", true);
   }
 
-  if (typeof params.minPrice === "number" && Number.isFinite(params.minPrice)) {
-    query = query.gte("selling_price", params.minPrice);
-  }
-
-  if (typeof params.maxPrice === "number" && Number.isFinite(params.maxPrice)) {
-    query = query.lte("selling_price", params.maxPrice);
-  }
-
   const searchTerm = params.q ? sanitizeSearchTerm(params.q) : "";
   if (searchTerm) {
-    query = query.or(
-      `name.ilike.%${searchTerm}%,brand.ilike.%${searchTerm}%,sku.ilike.%${searchTerm}%,short_description.ilike.%${searchTerm}%,description.ilike.%${searchTerm}%`
-    );
+    const prefixTokens = searchTerm
+      .toLowerCase()
+      .split(/\s+/)
+      .map((token) => token.replace(/[^a-z0-9]/g, ""))
+      .filter((token) => token.length >= 2)
+      .slice(0, 6);
+
+    const orClauses = [
+      `name.ilike.%${searchTerm}%`,
+      `brand.ilike.%${searchTerm}%`,
+      `sku.ilike.%${searchTerm}%`,
+      `short_description.ilike.%${searchTerm}%`,
+      `description.ilike.%${searchTerm}%`,
+      `search_vector.wfts.${searchTerm}`,
+      `tags.cs.{${searchTerm}}`,
+    ];
+
+    if (prefixTokens.length > 0) {
+      const prefixTsQuery = prefixTokens.map((token) => `${token}:*`).join(" & ");
+      orClauses.push(`search_vector.fts.${prefixTsQuery}`);
+    }
+
+    query = query.or(orClauses.join(","));
   }
 
   const sort = params.sort ?? "recommended";
-  if (sort === "price_asc") {
-    query = query
-      .order("selling_price", { ascending: true })
-      .order("created_at", { ascending: false });
-  } else if (sort === "price_desc") {
-    query = query
-      .order("selling_price", { ascending: false })
-      .order("created_at", { ascending: false });
-  } else if (sort === "newest") {
+  if (sort === "newest") {
     query = query.order("created_at", { ascending: false });
   } else if (sort === "popularity") {
     query = query
@@ -469,6 +504,8 @@ async function fetchPublishedProductsUncached(
 
   const sizeFilter = params.size?.trim().toLowerCase();
   const colorFilter = params.color?.trim().toLowerCase();
+  const hasMinPrice = typeof params.minPrice === "number" && Number.isFinite(params.minPrice);
+  const hasMaxPrice = typeof params.maxPrice === "number" && Number.isFinite(params.maxPrice);
 
   const filtered = hydrated.filter((product) => {
     if (params.inStock) {
@@ -492,8 +529,74 @@ async function fetchPublishedProductsUncached(
       if (!hasColor) return false;
     }
 
+    if (hasMinPrice || hasMaxPrice) {
+      const min = hasMinPrice ? (params.minPrice as number) : -Infinity;
+      const max = hasMaxPrice ? (params.maxPrice as number) : Infinity;
+
+      if (product.variants.length === 0) {
+        const basePrice = getEffectiveVariantPrice(product).sellingPrice;
+        if (basePrice < min || basePrice > max) return false;
+      } else {
+        const matchingVariants = product.variants.filter((v) => {
+          if (sizeFilter && getVariantSize(v.attributes)?.toLowerCase() !== sizeFilter) {
+            return false;
+          }
+          if (colorFilter && getVariantColor(v.attributes)?.toLowerCase() !== colorFilter) {
+            return false;
+          }
+          return true;
+        });
+        const pricePool =
+          matchingVariants.some((v) => v.is_available)
+            ? matchingVariants.filter((v) => v.is_available)
+            : matchingVariants;
+
+        const matchesPrice = pricePool.some((v) => {
+          const { sellingPrice } = getEffectiveVariantPrice(product, v);
+          return sellingPrice >= min && sellingPrice <= max;
+        });
+        if (!matchesPrice) return false;
+      }
+    }
+
     return true;
   });
+
+  if (sort === "price_asc" || sort === "price_desc") {
+    const priceRanges = new Map<string, { minPrice: number; maxPrice: number }>();
+    for (const product of filtered) {
+      priceRanges.set(product.id, getEffectiveProductPrices(product));
+    }
+
+    filtered.sort((a, b) => {
+      const rangeA = priceRanges.get(a.id) ?? {
+        minPrice: a.selling_price,
+        maxPrice: a.selling_price,
+      };
+      const rangeB = priceRanges.get(b.id) ?? {
+        minPrice: b.selling_price,
+        maxPrice: b.selling_price,
+      };
+
+      if (sort === "price_asc") {
+        if (rangeA.minPrice !== rangeB.minPrice) {
+          return rangeA.minPrice - rangeB.minPrice;
+        }
+        if (rangeA.maxPrice !== rangeB.maxPrice) {
+          return rangeA.maxPrice - rangeB.maxPrice;
+        }
+      } else {
+        if (rangeA.minPrice !== rangeB.minPrice) {
+          return rangeB.minPrice - rangeA.minPrice;
+        }
+        if (rangeA.maxPrice !== rangeB.maxPrice) {
+          return rangeB.maxPrice - rangeA.maxPrice;
+        }
+      }
+
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+  }
 
   const total = filtered.length;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));

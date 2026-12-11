@@ -14,10 +14,25 @@ export interface ImageUploadProps {
   hint?: string;
   aspectClassName?: string;
   disabled?: boolean;
-  allowSvg?: boolean;
 }
 
 const MAX_BYTES = 5 * 1024 * 1024;
+
+// Strictly raster formats only — SVG is disallowed across all buckets to prevent stored XSS.
+const ALLOWED_RASTER_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+] as const;
+
+const ACCEPT_ATTR = ALLOWED_RASTER_TYPES.join(",");
+
+function isSafeManualImageUrl(value: string): boolean {
+  if (/^https?:\/\//i.test(value)) return true;
+  // Allow safe single-leading-slash relative paths only (reject // and /\)
+  return /^\/(?![/\\])/.test(value);
+}
 
 export function ImageUpload({
   bucket,
@@ -27,7 +42,6 @@ export function ImageUpload({
   hint,
   aspectClassName = "aspect-[16/9]",
   disabled = false,
-  allowSvg = false,
 }: ImageUploadProps) {
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = React.useState(false);
@@ -36,23 +50,11 @@ export function ImageUpload({
   const [showUrlInput, setShowUrlInput] = React.useState(false);
   const [manualUrl, setManualUrl] = React.useState("");
 
-  const allowedTypes = allowSvg
-    ? ["image/jpeg", "image/png", "image/webp", "image/avif", "image/svg+xml"]
-    : ["image/jpeg", "image/png", "image/webp", "image/avif"];
-
-  const acceptAttr = allowSvg
-    ? "image/jpeg,image/png,image/webp,image/avif,image/svg+xml"
-    : "image/jpeg,image/png,image/webp,image/avif";
-
   async function handleFileSelect(file: File) {
     setError(null);
 
-    if (!allowedTypes.includes(file.type)) {
-      setError(
-        allowSvg
-          ? "Supported formats: JPEG, PNG, WebP, AVIF, SVG."
-          : "Supported formats: JPEG, PNG, WebP, AVIF."
-      );
+    if (!ALLOWED_RASTER_TYPES.includes(file.type as (typeof ALLOWED_RASTER_TYPES)[number])) {
+      setError("Supported formats: JPEG, PNG, WebP, AVIF.");
       return;
     }
 
@@ -64,12 +66,14 @@ export function ImageUpload({
     setUploading(true);
     setProgress(25);
 
+    let timer: number | null = null;
+
     try {
       const formData = new FormData();
       formData.append("file", file);
       formData.append("bucket", bucket);
 
-      const timer = window.setInterval(() => {
+      timer = window.setInterval(() => {
         setProgress((prev) => (prev < 85 ? prev + 15 : prev));
       }, 220);
 
@@ -77,8 +81,6 @@ export function ImageUpload({
         method: "POST",
         body: formData,
       });
-
-      window.clearInterval(timer);
 
       const data = (await res.json()) as { url?: string; error?: string };
       if (!res.ok || !data.url) {
@@ -90,6 +92,10 @@ export function ImageUpload({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed.");
     } finally {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
       window.setTimeout(() => {
         setUploading(false);
         setProgress(0);
@@ -100,8 +106,8 @@ export function ImageUpload({
   function applyManualUrl() {
     const trimmed = manualUrl.trim();
     if (!trimmed) return;
-    if (!trimmed.startsWith("/") && !/^https?:\/\//i.test(trimmed)) {
-      setError("Enter a valid http(s) URL or relative path.");
+    if (!isSafeManualImageUrl(trimmed)) {
+      setError("Enter a valid http(s) URL or relative path starting with '/'.");
       return;
     }
     setError(null);
@@ -119,7 +125,7 @@ export function ImageUpload({
       <input
         ref={inputRef}
         type="file"
-        accept={acceptAttr}
+        accept={ACCEPT_ATTR}
         disabled={disabled || uploading}
         className="hidden"
         onChange={(e) => {
@@ -141,7 +147,7 @@ export function ImageUpload({
               className="h-full w-full object-cover"
             />
             {uploading ? (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/85">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-bg-primary/90">
                 <Loader2 className="h-5 w-5 animate-spin text-accent" />
                 <div className="h-1.5 w-32 overflow-hidden rounded-full bg-border-subtle">
                   <div
@@ -180,7 +186,7 @@ export function ImageUpload({
           </div>
         </div>
       ) : (
-        <div className="rounded-lg border border-dashed border-[#CFD4DF] bg-bg-secondary/60 p-4 text-center transition-colors hover:border-accent/60">
+        <div className="rounded-lg border border-dashed border-border-strong bg-bg-secondary/60 p-4 text-center transition-colors hover:border-accent/60">
           <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-md border border-border-subtle bg-bg-primary text-ink-secondary">
             {uploading ? (
               <Loader2 className="h-5 w-5 animate-spin text-accent" />
@@ -192,7 +198,7 @@ export function ImageUpload({
             {uploading ? `Uploading... ${progress}%` : "Upload image to storage"}
           </p>
           <p className="mt-0.5 text-xs text-ink-secondary">
-            {allowSvg ? "JPG, PNG, WebP, AVIF, SVG" : "JPG, PNG, WebP, AVIF"} up to 5 MB
+            JPG, PNG, WebP, or AVIF up to 5 MB
           </p>
 
           {uploading ? (

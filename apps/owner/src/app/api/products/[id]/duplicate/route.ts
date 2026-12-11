@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
-import { generateUniqueSlugCandidate } from "@spread/shared";
+import { z } from "zod";
+import { PUBLIC_PRODUCT_COLUMNS, generateUniqueSlugCandidate } from "@spread/shared";
 import { requireOwnerApi } from "@/lib/owner-auth";
-import { getProductForEdit } from "@/lib/owner-data";
+
+const productIdSchema = z.string().uuid("Invalid product identifier.");
 
 export async function POST(
   _request: Request,
@@ -11,10 +13,37 @@ export async function POST(
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
-  const source = await getProductForEdit(auth.supabase, id);
-  if (!source) {
+  if (!productIdSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Invalid product identifier." }, { status: 400 });
+  }
+
+  const [productRes, imagesRes, variantsRes, costRes] = await Promise.all([
+    auth.supabase
+      .from("products")
+      .select(PUBLIC_PRODUCT_COLUMNS)
+      .eq("id", id)
+      .maybeSingle(),
+    auth.supabase
+      .from("product_images")
+      .select("*")
+      .eq("product_id", id)
+      .order("display_order", { ascending: true }),
+    auth.supabase
+      .from("product_variants")
+      .select("*")
+      .eq("product_id", id)
+      .order("created_at", { ascending: true }),
+    auth.supabase.rpc("get_owner_product_costs", { p_product_ids: [id] }),
+  ]);
+
+  if (!productRes.data) {
     return NextResponse.json({ error: "Source product not found." }, { status: 404 });
   }
+
+  const sourceProduct = productRes.data;
+  const sourceImages = imagesRes.data ?? [];
+  const sourceVariants = variantsRes.data ?? [];
+  const sourceCostPrice = Array.isArray(costRes.data) ? (costRes.data[0]?.cost_price ?? null) : null;
 
   // Gather existing slugs & SKUs to guarantee collision-free uniqueness
   const [slugsRes, productSkusRes, variantSkusRes] = await Promise.all([
@@ -27,7 +56,7 @@ export async function POST(
   const existingProductSkus = new Set((productSkusRes.data ?? []).map((r) => r.sku.toUpperCase()));
   const existingVariantSkus = new Set((variantSkusRes.data ?? []).map((r) => r.sku.toUpperCase()));
 
-  const uniqueSlug = generateUniqueSlugCandidate(`${source.product.slug}-copy`, existingSlugs);
+  const uniqueSlug = generateUniqueSlugCandidate(`${sourceProduct.slug}-copy`, existingSlugs);
 
   function generateUniqueSku(base: string, taken: Set<string>): string {
     const cleanBase = base.trim().toUpperCase();
@@ -41,41 +70,41 @@ export async function POST(
     return candidate;
   }
 
-  const uniqueBaseSku = generateUniqueSku(source.product.sku, existingProductSkus);
+  const uniqueBaseSku = generateUniqueSku(sourceProduct.sku, existingProductSkus);
 
   const { data: duplicatedProduct, error: insertError } = await auth.supabase
     .from("products")
     .insert({
-      category_id: source.product.category_id,
-      name: `${source.product.name} (Copy)`,
+      category_id: sourceProduct.category_id,
+      name: `${sourceProduct.name} (Copy)`,
       slug: uniqueSlug,
-      short_description: source.product.short_description,
-      description: source.product.description,
-      brand: source.product.brand,
-      tags: source.product.tags,
-      specifications: source.product.specifications,
-      materials: source.product.materials,
-      size_guide: source.product.size_guide,
-      selling_price: source.product.selling_price,
-      original_price: source.product.original_price,
-      cost_price: source.product.cost_price,
-      main_image_url: source.product.main_image_url,
+      short_description: sourceProduct.short_description,
+      description: sourceProduct.description,
+      brand: sourceProduct.brand,
+      tags: sourceProduct.tags,
+      specifications: sourceProduct.specifications,
+      materials: sourceProduct.materials,
+      size_guide: sourceProduct.size_guide,
+      selling_price: sourceProduct.selling_price,
+      original_price: sourceProduct.original_price,
+      cost_price: sourceCostPrice,
+      main_image_url: sourceProduct.main_image_url,
       product_status: "draft",
       is_featured: false,
       is_bestseller: false,
       sku: uniqueBaseSku,
-      track_inventory: source.product.track_inventory,
-      continue_selling_out_of_stock: source.product.continue_selling_out_of_stock,
-      low_stock_threshold: source.product.low_stock_threshold,
-      weight: source.product.weight,
-      length_cm: source.product.length_cm,
-      width_cm: source.product.width_cm,
-      height_cm: source.product.height_cm,
-      requires_shipping: source.product.requires_shipping,
-      seo_title: source.product.seo_title,
-      seo_description: source.product.seo_description,
+      track_inventory: sourceProduct.track_inventory,
+      continue_selling_out_of_stock: sourceProduct.continue_selling_out_of_stock,
+      low_stock_threshold: sourceProduct.low_stock_threshold,
+      weight: sourceProduct.weight,
+      length_cm: sourceProduct.length_cm,
+      width_cm: sourceProduct.width_cm,
+      height_cm: sourceProduct.height_cm,
+      requires_shipping: sourceProduct.requires_shipping,
+      seo_title: sourceProduct.seo_title,
+      seo_description: sourceProduct.seo_description,
     })
-    .select("*")
+    .select(PUBLIC_PRODUCT_COLUMNS)
     .single();
 
   if (insertError || !duplicatedProduct) {
@@ -85,9 +114,9 @@ export async function POST(
     );
   }
 
-  if (source.images.length > 0) {
-    await auth.supabase.from("product_images").insert(
-      source.images.map((img) => ({
+  if (sourceImages.length > 0) {
+    const { error: imagesError } = await auth.supabase.from("product_images").insert(
+      sourceImages.map((img) => ({
         product_id: duplicatedProduct.id,
         image_url: img.image_url,
         alt_text: img.alt_text,
@@ -95,11 +124,19 @@ export async function POST(
         is_primary: img.is_primary,
       }))
     );
+
+    if (imagesError) {
+      await auth.supabase.from("products").delete().eq("id", duplicatedProduct.id);
+      return NextResponse.json(
+        { error: imagesError.message || "Failed to duplicate product images." },
+        { status: 400 }
+      );
+    }
   }
 
-  if (source.variants.length > 0) {
+  if (sourceVariants.length > 0) {
     const { error: variantsError } = await auth.supabase.from("product_variants").insert(
-      source.variants.map((variant) => ({
+      sourceVariants.map((variant) => ({
         product_id: duplicatedProduct.id,
         title: variant.title,
         sku: generateUniqueSku(variant.sku, existingVariantSkus),
@@ -121,5 +158,8 @@ export async function POST(
     }
   }
 
-  return NextResponse.json({ product: duplicatedProduct }, { status: 201 });
+  return NextResponse.json(
+    { product: { ...duplicatedProduct, cost_price: sourceCostPrice } },
+    { status: 201 }
+  );
 }

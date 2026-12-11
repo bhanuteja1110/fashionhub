@@ -40,7 +40,7 @@ import {
 import { ImageUpload } from "@/components/common/image-upload";
 import type { ServerIntegrationStatus } from "@/lib/owner-data";
 
-const ACCENT_PRESETS = ["#2563EB", "#111318", "#0F766E", "#7C3AED", "#B45309", "#BE123C"];
+const ACCENT_PRESETS = ["#1D4ED8", "#111318", "#0F766E", "#7C3AED", "#B45309", "#BE123C"];
 
 const CURRENCY_OPTIONS = [
   { value: "INR", label: "INR — Indian Rupee (₹)" },
@@ -81,7 +81,7 @@ export function SettingsClient({
 
   // Tab 2: Appearance
   const [accentColor, setAccentColor] = React.useState(
-    initialSettings?.accent_color ?? "#2563EB"
+    initialSettings?.accent_color ?? "#1D4ED8"
   );
   const [announcementText, setAnnouncementText] = React.useState(
     initialSettings?.announcement_text ?? ""
@@ -186,9 +186,33 @@ export function SettingsClient({
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
+  const incompleteFaqIndices = React.useMemo(() => {
+    const set = new Set<number>();
+    faqItems.forEach((item, idx) => {
+      const hasQuestion = item.question.trim().length > 0;
+      const hasAnswer = item.answer.trim().length > 0;
+      if (hasQuestion !== hasAnswer) {
+        set.add(idx);
+      }
+    });
+    return set;
+  }, [faqItems]);
+
   async function handleSaveAll(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (incompleteFaqIndices.size > 0) {
+      const msg =
+        "One or more FAQ items are missing a question or answer. Complete both fields or remove incomplete FAQ items before saving.";
+      setError(msg);
+      toast({
+        variant: "warning",
+        title: "Incomplete FAQ items",
+        description: msg,
+      });
+      return;
+    }
 
     const candidate = {
       store_name: storeName.trim(),
@@ -234,7 +258,12 @@ export function SettingsClient({
       privacy_policy: privacyPolicy.trim(),
       terms_and_conditions: termsAndConditions.trim(),
       about_us: aboutUs.trim(),
-      faq_items: faqItems.filter((item) => item.question.trim() && item.answer.trim()),
+      faq_items: faqItems
+        .map((item) => ({
+          question: item.question.trim(),
+          answer: item.answer.trim(),
+        }))
+        .filter((item) => item.question.length > 0 && item.answer.length > 0),
       social_links: {
         instagram: instagram.trim() || null,
         twitter: twitter.trim() || null,
@@ -284,7 +313,7 @@ export function SettingsClient({
     <form onSubmit={handleSaveAll} className="space-y-6 pb-12">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink-primary">
+          <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-ink-primary">
             Store Settings
           </h2>
           <p className="mt-0.5 text-sm text-ink-secondary">
@@ -382,9 +411,8 @@ export function SettingsClient({
                 <ImageUpload
                   bucket="store-assets"
                   label="Store Logo (store-assets bucket)"
-                  hint="Supports PNG, WebP, JPG, AVIF, or SVG."
+                  hint="Supports PNG, WebP, JPG, or AVIF (up to 5 MB)."
                   aspectClassName="aspect-[3/1]"
-                  allowSvg
                   disabled={!canMutate}
                   value={logoUrl}
                   onChange={setLogoUrl}
@@ -410,7 +438,7 @@ export function SettingsClient({
                     <input
                       type="color"
                       aria-label="Pick accent color"
-                      value={/^#[0-9A-Fa-f]{6}$/.test(accentColor) ? accentColor : "#2563EB"}
+                      value={/^#[0-9A-Fa-f]{6}$/.test(accentColor) ? accentColor : "#1D4ED8"}
                       disabled={!canMutate}
                       onChange={(e) => setAccentColor(e.target.value.toUpperCase())}
                       className="h-10 w-12 cursor-pointer rounded-md border border-border-subtle bg-bg-primary p-1"
@@ -762,58 +790,84 @@ export function SettingsClient({
                 ) : null}
               </CardHeader>
               <CardContent className="space-y-4 pt-5">
+                {incompleteFaqIndices.size > 0 ? (
+                  <Alert
+                    variant="warning"
+                    title={`${incompleteFaqIndices.size} incomplete FAQ ${
+                      incompleteFaqIndices.size === 1 ? "item" : "items"
+                    }`}
+                    description="Every FAQ item requires both a question and an answer. Complete the highlighted item(s) or remove them before saving."
+                  />
+                ) : null}
+
                 {faqItems.length === 0 ? (
                   <p className="text-xs text-ink-secondary">No FAQ items added yet.</p>
                 ) : (
-                  faqItems.map((faq, idx) => (
-                    <div
-                      key={idx}
-                      className="space-y-2 rounded-md border border-border-subtle bg-bg-secondary/50 p-3"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-ink-secondary">
-                          Item #{idx + 1}
-                        </span>
-                        {canMutate ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setFaqItems((prev) => prev.filter((_, i) => i !== idx))
-                            }
-                            className="text-xs text-[#DC2626] hover:underline"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                  faqItems.map((faq, idx) => {
+                    const isIncomplete = incompleteFaqIndices.has(idx);
+                    const missingQuestion = isIncomplete && !faq.question.trim();
+                    return (
+                      <div
+                        key={idx}
+                        className={
+                          isIncomplete
+                            ? "space-y-2 rounded-md border border-[#F59E0B] bg-[#FFFBEB]/60 p-3"
+                            : "space-y-2 rounded-md border border-border-subtle bg-bg-secondary/50 p-3"
+                        }
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-ink-secondary">
+                            Item #{idx + 1}
+                          </span>
+                          {canMutate ? (
+                            <button
+                              type="button"
+                              aria-label={`Remove FAQ item #${idx + 1}`}
+                              onClick={() =>
+                                setFaqItems((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              className="text-xs text-[#DC2626] hover:underline"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          ) : null}
+                        </div>
+                        <Input
+                          inputSize="sm"
+                          placeholder="Question"
+                          value={faq.question}
+                          disabled={!canMutate}
+                          onChange={(e) =>
+                            setFaqItems((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, question: e.target.value } : item
+                              )
+                            )
+                          }
+                        />
+                        <Textarea
+                          rows={2}
+                          placeholder="Answer"
+                          value={faq.answer}
+                          disabled={!canMutate}
+                          onChange={(e) =>
+                            setFaqItems((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, answer: e.target.value } : item
+                              )
+                            )
+                          }
+                        />
+                        {isIncomplete ? (
+                          <p role="alert" className="text-[11.5px] font-medium text-[#B45309]">
+                            {missingQuestion
+                              ? "Question is required — add a question or remove this FAQ item."
+                              : "Answer is required — add an answer or remove this FAQ item."}
+                          </p>
                         ) : null}
                       </div>
-                      <Input
-                        inputSize="sm"
-                        placeholder="Question"
-                        value={faq.question}
-                        disabled={!canMutate}
-                        onChange={(e) =>
-                          setFaqItems((prev) =>
-                            prev.map((item, i) =>
-                              i === idx ? { ...item, question: e.target.value } : item
-                            )
-                          )
-                        }
-                      />
-                      <Textarea
-                        rows={2}
-                        placeholder="Answer"
-                        value={faq.answer}
-                        disabled={!canMutate}
-                        onChange={(e) =>
-                          setFaqItems((prev) =>
-                            prev.map((item, i) =>
-                              i === idx ? { ...item, answer: e.target.value } : item
-                            )
-                          )
-                        }
-                      />
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </CardContent>
             </Card>

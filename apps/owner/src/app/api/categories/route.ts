@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { categorySchema } from "@spread/shared";
 import { requireOwnerApi, requireOwnerOrStaffApi } from "@/lib/owner-auth";
 import { getCategoriesWithCounts } from "@/lib/owner-data";
@@ -46,9 +46,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: message }, { status });
   }
 
-  void revalidateStorefront({
-    categorySlug: category.slug,
-    type: "category",
+  after(async () => {
+    try {
+      await revalidateStorefront({
+        categorySlug: category.slug,
+        type: "category",
+      });
+    } catch (err) {
+      console.error("[owner/api/categories] Storefront revalidation failed:", err);
+    }
   });
 
   return NextResponse.json({ category }, { status: 201 });

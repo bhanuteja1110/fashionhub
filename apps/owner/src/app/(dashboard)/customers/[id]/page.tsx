@@ -55,7 +55,7 @@ export default async function CustomerDetailPage({
         </Link>
         <div>
           <div className="flex items-center gap-2.5">
-            <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink-primary">
+            <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-ink-primary">
               {customer.full_name || "Unnamed Customer"}
             </h2>
             <Badge variant="secondary" size="sm">
@@ -92,7 +92,7 @@ export default async function CustomerDetailPage({
 
         <Card padding="sm">
           <p className="text-xs font-medium text-ink-secondary">Total Orders</p>
-          <p className="mt-2 text-2xl font-semibold tabular-nums text-ink-primary">
+          <p className="mt-2 font-display text-2xl font-semibold tabular-nums text-ink-primary">
             {formatNumber(totalOrders)}
           </p>
           <p className="mt-1 text-xs text-ink-secondary">All time</p>
@@ -100,7 +100,7 @@ export default async function CustomerDetailPage({
 
         <Card padding="sm">
           <p className="text-xs font-medium text-ink-secondary">Lifetime Spend</p>
-          <p className="mt-2 text-2xl font-semibold tabular-nums text-ink-primary">
+          <p className="mt-2 font-display text-2xl font-semibold tabular-nums text-ink-primary">
             {formatCurrency(totalSpending, currency)}
           </p>
           <p className="mt-1 text-xs tabular-nums text-ink-secondary">

@@ -65,25 +65,18 @@ export function BrandLogo({
         className={cn("shrink-0", styles.mark)}
         aria-hidden="true"
       >
-        <rect
-          x="1"
-          y="1"
-          width="26"
-          height="26"
-          rx="7"
-          fill="#111318"
-        />
+        <rect x="1" y="1" width="26" height="26" rx="7" fill="#0F1115" />
         <rect x="6.5" y="7" width="10.5" height="3" rx="1.5" fill="#FFFFFF" />
         <rect x="6.5" y="12.5" width="15" height="3" rx="1.5" fill="#FFFFFF" />
         <rect x="11" y="18" width="10.5" height="3" rx="1.5" fill="#FFFFFF" />
-        <circle cx="20" cy="8.5" r="1.75" fill="#2563EB" />
+        <circle cx="20" cy="8.5" r="1.75" fill="var(--accent, #1D4ED8)" />
       </svg>
 
       {!compact && (
         <span className="inline-flex items-center gap-2">
           <span
             className={cn(
-              "font-semibold uppercase leading-none text-ink-primary",
+              "font-display font-semibold uppercase leading-none text-ink-primary",
               styles.wordmark
             )}
           >

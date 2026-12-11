@@ -19,10 +19,11 @@ import {
   type SignupInput,
 } from "@spread/shared";
 import { Alert, Button, FormField, Input, useToast } from "@spread/ui";
+import { sanitizeRelativeNextPath } from "@/lib/safe-url";
+import { useCartWishlist } from "./cart-wishlist-provider";
 
 function getSafeNext(raw: string | null): string {
-  if (!raw) return "/account";
-  return raw.startsWith("/") && !raw.startsWith("//") ? raw : "/account";
+  return sanitizeRelativeNextPath(raw, "/account");
 }
 
 function GoogleOAuthButton({ nextPath }: { nextPath: string }) {
@@ -83,6 +84,7 @@ export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
+  const { mergeGuestCart } = useCartWishlist();
   const configured = isSupabaseConfigured();
   const nextPath = getSafeNext(searchParams.get("next"));
   const callbackError = searchParams.get("error");
@@ -117,6 +119,9 @@ export function LoginForm() {
         setServerError(error.message);
         return;
       }
+
+      // Merge any guest cart items into the DB cart BEFORE redirecting (prevents empty SSR /checkout)
+      await mergeGuestCart();
 
       toast({ variant: "success", title: "Signed in successfully" });
       router.push(nextPath);
@@ -212,6 +217,7 @@ export function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
+  const { mergeGuestCart } = useCartWishlist();
   const configured = isSupabaseConfigured();
   const nextPath = getSafeNext(searchParams.get("next"));
 
@@ -260,6 +266,7 @@ export function RegisterForm() {
       }
 
       if (data.session) {
+        await mergeGuestCart();
         toast({ variant: "success", title: "Account created" });
         router.push(nextPath);
         router.refresh();

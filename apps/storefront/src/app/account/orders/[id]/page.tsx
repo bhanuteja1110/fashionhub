@@ -54,7 +54,7 @@ export default async function AccountOrderDetailPage({
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to orders
           </Link>
-          <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
+          <h1 className="mt-2 font-display spread-balance text-2xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-[26px]">
             Order {order.order_number}
           </h1>
           <p className="mt-1 text-xs text-ink-secondary">
@@ -114,6 +114,7 @@ export default async function AccountOrderDetailPage({
                     src={item.image_snapshot}
                     alt={item.product_name_snapshot}
                     fill
+                    objectPosition="top"
                     sizes="48px"
                   />
                 </div>

@@ -6,6 +6,7 @@ import { RegisterForm } from "@/components/auth-forms";
 export const metadata: Metadata = {
   title: "Create Account",
   description: "Create a SPREAD customer account for faster checkout and live order tracking.",
+  robots: { index: false, follow: false },
 };
 
 export default function RegisterPage() {
@@ -16,7 +17,7 @@ export default function RegisterPage() {
           <div className="flex justify-center">
             <BrandLogo size="sm" />
           </div>
-          <h1 className="pt-2 text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
+          <h1 className="pt-2 font-display spread-balance text-2xl font-semibold tracking-[-0.03em] text-ink-primary">
             Create your account
           </h1>
           <p className="text-sm text-ink-secondary">

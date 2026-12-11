@@ -30,6 +30,7 @@ import {
   CardHeader,
   CardTitle,
   ConfirmDialog,
+  Dialog,
   FormField,
   Input,
   Select,
@@ -68,6 +69,7 @@ export function OrderDetailClient({
   const [cancelConfirmOpen, setCancelConfirmOpen] = React.useState(false);
 
   const [codConfirmOpen, setCodConfirmOpen] = React.useState(false);
+  const [codReference, setCodReference] = React.useState("");
   const [settlingCod, setSettlingCod] = React.useState(false);
 
   React.useEffect(() => {
@@ -135,13 +137,17 @@ export function OrderDetailClient({
     }
   }
 
-  async function handleConfirmCodCollected() {
+  async function handleConfirmCodCollected(e?: React.FormEvent) {
+    if (e) e.preventDefault();
     setSettlingCod(true);
     try {
+      const trimmedRef = codReference.trim();
       const res = await fetch(`/api/orders/${order.id}/cod-payment`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify({
+          reference: trimmedRef.length > 0 ? trimmedRef : null,
+        }),
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
@@ -150,8 +156,10 @@ export function OrderDetailClient({
       toast({
         variant: "success",
         title: "COD payment recorded as Paid",
+        description: trimmedRef ? `Saved with reference: ${trimmedRef}` : undefined,
       });
       setCodConfirmOpen(false);
+      setCodReference("");
       router.refresh();
     } catch (err) {
       toast({
@@ -547,8 +555,11 @@ export function OrderDetailClient({
                     variant="outline"
                     size="sm"
                     fullWidth
-                    onClick={() => setCodConfirmOpen(true)}
-                    leftIcon={<CheckCircle2 className="h-3.5 w-3.5 text-[#16A34A]" />}
+                    onClick={() => {
+                      setCodReference("");
+                      setCodConfirmOpen(true);
+                    }}
+                    leftIcon={<CheckCircle2 className="h-3.5 w-3.5 text-[#15803D]" />}
                   >
                     Mark COD Cash Collected
                   </Button>
@@ -570,13 +581,21 @@ export function OrderDetailClient({
                 <p className="font-semibold text-ink-primary">{order.customer_name_snapshot}</p>
                 <p className="text-xs text-ink-secondary">{order.customer_email_snapshot}</p>
                 <p className="text-xs text-ink-secondary">{order.customer_phone_snapshot}</p>
-                {detail.customerProfile ? (
+                {detail.customerProfile?.role === "customer" ? (
                   <Link
                     href={`/customers/${detail.customerProfile.id}`}
                     className="mt-1.5 inline-block text-xs font-medium text-accent hover:underline"
                   >
                     View Customer Profile
                   </Link>
+                ) : detail.customerProfile ? (
+                  <div className="mt-1.5">
+                    <Badge variant="secondary" size="sm">
+                      {detail.customerProfile.role === "owner"
+                        ? "Owner Account (Test Order)"
+                        : "Staff Account"}
+                    </Badge>
+                  </div>
                 ) : null}
               </div>
 
@@ -623,17 +642,57 @@ export function OrderDetailClient({
         confirmLabel="Cancel Order"
       />
 
-      {/* COD Settlement ConfirmDialog */}
-      <ConfirmDialog
+      {/* COD Settlement Dialog with Optional Payment Reference / Receipt Note */}
+      <Dialog
         open={codConfirmOpen}
-        onClose={() => setCodConfirmOpen(false)}
-        onConfirm={handleConfirmCodCollected}
-        tone="primary"
-        loading={settlingCod}
+        onClose={() => {
+          if (!settlingCod) {
+            setCodConfirmOpen(false);
+            setCodReference("");
+          }
+        }}
+        size="sm"
         title="Confirm Cash on Delivery Collection"
-        description={`Mark ${formatCurrency(order.total_amount, currency)} as collected in cash for COD order ${order.order_number}?`}
-        confirmLabel="Confirm Paid"
-      />
+        description={`Mark ${formatCurrency(order.total_amount, currency)} as collected in cash for COD order ${order.order_number}.`}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={settlingCod}
+              onClick={() => {
+                setCodConfirmOpen(false);
+                setCodReference("");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="cod-settlement-form"
+              variant="primary"
+              loading={settlingCod}
+            >
+              Confirm Paid
+            </Button>
+          </>
+        }
+      >
+        <form id="cod-settlement-form" onSubmit={handleConfirmCodCollected} className="space-y-4">
+          <FormField
+            label="Payment Reference / Receipt Note (Optional)"
+            hint="Stored in the payment record and logged to the order audit timeline (max 120 characters)."
+          >
+            <Input
+              maxLength={120}
+              placeholder="e.g. RECEIPT-4091 or Delivery partner cash settlement"
+              value={codReference}
+              disabled={settlingCod}
+              onChange={(e) => setCodReference(e.target.value)}
+            />
+          </FormField>
+        </form>
+      </Dialog>
     </div>
   );
 }

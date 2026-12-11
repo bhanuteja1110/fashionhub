@@ -17,10 +17,10 @@ export default async function AboutPage() {
 
   return (
     <div className="spread-container max-w-3xl py-12 lg:py-16">
-      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-accent">
+      <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-accent">
         Our Story
       </p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-[-0.025em] text-ink-primary sm:text-4xl">
+      <h1 className="mt-2 font-display spread-balance text-3xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-4xl">
         About {storeName}
       </h1>
       <p className="mt-3 text-base leading-relaxed text-ink-secondary">

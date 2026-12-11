@@ -5,6 +5,7 @@ import { ForgotPasswordForm } from "@/components/auth-forms";
 export const metadata: Metadata = {
   title: "Forgot Password",
   description: "Reset your SPREAD account password.",
+  robots: { index: false, follow: false },
 };
 
 export default function ForgotPasswordPage() {
@@ -15,7 +16,7 @@ export default function ForgotPasswordPage() {
           <div className="flex justify-center">
             <BrandLogo size="sm" />
           </div>
-          <h1 className="pt-2 text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
+          <h1 className="pt-2 font-display spread-balance text-2xl font-semibold tracking-[-0.03em] text-ink-primary">
             Reset your password
           </h1>
           <p className="text-sm text-ink-secondary">

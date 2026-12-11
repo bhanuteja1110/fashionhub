@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import {
+  PUBLIC_PRODUCT_COLUMNS,
   createAttributesFingerprint,
   findDuplicateVariants,
   formatVariantTitle,
@@ -14,7 +15,23 @@ export async function GET() {
   const auth = await requireOwnerOrStaffApi();
   if (!auth.ok) return auth.response;
 
-  const data = await getProductsPageData(auth.supabase);
+  const data = await getProductsPageData(auth.supabase, {
+    includeCostPrice: auth.session.isOwner,
+  });
+
+  // SECURITY: Strip wholesale cost_price from responses for non-owner (staff) callers
+  if (!auth.session.isOwner) {
+    const redactedProducts = data.products.map((product) => {
+      const rest: Partial<typeof product> = { ...product };
+      delete rest.cost_price;
+      return rest;
+    });
+    return NextResponse.json({
+      ...data,
+      products: redactedProducts,
+    });
+  }
+
   return NextResponse.json(data);
 }
 
@@ -124,7 +141,7 @@ export async function POST(request: Request) {
       seo_title: input.seo_title,
       seo_description: input.seo_description,
     })
-    .select("*")
+    .select(PUBLIC_PRODUCT_COLUMNS)
     .single();
 
   if (productError || !createdProduct) {
@@ -195,15 +212,25 @@ export async function POST(request: Request) {
     .eq("id", createdProduct.category_id)
     .maybeSingle();
 
-  void revalidateStorefront({
-    productSlug: createdProduct.slug,
-    categorySlug: category?.slug ?? null,
-    type: "product",
+  const categorySlug = category?.slug ?? null;
+  after(async () => {
+    try {
+      await revalidateStorefront({
+        productSlug: createdProduct.slug,
+        categorySlug,
+        type: "product",
+      });
+    } catch (err) {
+      console.error("[owner/api/products] Storefront revalidation failed:", err);
+    }
   });
 
   return NextResponse.json(
     {
-      product: createdProduct,
+      product: {
+        ...createdProduct,
+        cost_price: input.cost_price ?? null,
+      },
       variants: createdVariants ?? [],
     },
     { status: 201 }

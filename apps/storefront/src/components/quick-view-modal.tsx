@@ -165,6 +165,7 @@ export function QuickViewModal({ product, open, onClose }: QuickViewModalProps) 
             src={primaryImage}
             alt={product.name}
             fill
+            objectPosition="top"
             sizes="(max-width: 768px) 100vw, 340px"
           />
           {discountPercent > 0 ? (
@@ -182,7 +183,7 @@ export function QuickViewModal({ product, open, onClose }: QuickViewModalProps) 
                   {product.brand}
                 </p>
               ) : null}
-              <h3 className="mt-1 text-xl font-semibold tracking-[-0.02em] text-ink-primary">
+              <h3 className="mt-1 font-display text-xl font-semibold tracking-[-0.025em] text-ink-primary">
                 {product.name}
               </h3>
 

@@ -26,25 +26,25 @@ const variantStyles: Record<
 > = {
   info: {
     container: "border-[#BFDBFE] bg-[#EFF6FF]",
-    icon: "text-[#2563EB]",
+    icon: "text-[#1D4ED8]",
     title: "text-[#1E3A8A]",
     description: "text-[#1E40AF]",
   },
   success: {
     container: "border-[#BBF7D0] bg-[#F0FDF4]",
-    icon: "text-[#16A34A]",
+    icon: "text-status-success",
     title: "text-[#14532D]",
     description: "text-[#166534]",
   },
   warning: {
     container: "border-[#FDE68A] bg-[#FFFBEB]",
-    icon: "text-[#D97706]",
+    icon: "text-status-warning",
     title: "text-[#78350F]",
     description: "text-[#92400E]",
   },
   error: {
     container: "border-[#FECACA] bg-[#FEF2F2]",
-    icon: "text-[#DC2626]",
+    icon: "text-status-error",
     title: "text-[#7F1D1D]",
     description: "text-[#991B1B]",
   },
@@ -82,7 +82,7 @@ export function Alert({
     <div
       role={role}
       className={cn(
-        "flex items-start gap-3 rounded-md border px-4 py-3 text-sm",
+        "flex items-start gap-3 rounded-lg border px-4 py-3 text-sm",
         styles.container,
         className
       )}
@@ -112,7 +112,9 @@ export function Alert({
           </p>
         ) : null}
         {children ? (
-          <div className={cn((title || description) && "mt-1", styles.description)}>
+          <div
+            className={cn((title || description) && "mt-1", styles.description)}
+          >
             {children}
           </div>
         ) : null}

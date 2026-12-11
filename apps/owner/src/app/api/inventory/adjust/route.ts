@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import {
   inventoryAdjustmentSchema,
   sendLowStockOwnerAlert,
@@ -60,26 +60,45 @@ export async function POST(request: Request) {
     auth.supabase.from("store_settings").select("store_name").limit(1).maybeSingle(),
   ]);
 
-  if (
+  const shouldSendLowStockAlert = Boolean(
     product &&
-    variant &&
-    product.track_inventory &&
-    adjustment_quantity < 0 &&
-    rpcResult.new_quantity <= product.low_stock_threshold
-  ) {
-    void sendLowStockOwnerAlert({
-      productName: product.name,
-      variantTitle: variant.title,
-      sku: variant.sku,
-      currentStock: rpcResult.new_quantity,
-      lowStockThreshold: product.low_stock_threshold,
-      storeName: settings?.store_name || "SPREAD",
-    });
-  }
+      variant &&
+      product.track_inventory &&
+      adjustment_quantity < 0 &&
+      rpcResult.new_quantity <= product.low_stock_threshold
+  );
 
-  void revalidateStorefront({
-    productSlug: product?.slug ?? null,
-    type: "inventory",
+  const productSlug = product?.slug ?? null;
+  const lowStockPayload =
+    shouldSendLowStockAlert && product && variant
+      ? {
+          productName: product.name,
+          variantTitle: variant.title,
+          sku: variant.sku,
+          currentStock: rpcResult.new_quantity,
+          lowStockThreshold: product.low_stock_threshold,
+          storeName: settings?.store_name || "SPREAD",
+        }
+      : null;
+
+  after(async () => {
+    const tasks: Promise<unknown>[] = [
+      revalidateStorefront({
+        productSlug,
+        type: "inventory",
+      }),
+    ];
+
+    if (lowStockPayload) {
+      tasks.push(sendLowStockOwnerAlert(lowStockPayload));
+    }
+
+    const results = await Promise.allSettled(tasks);
+    for (const r of results) {
+      if (r.status === "rejected") {
+        console.error("[owner/api/inventory/adjust] Background task failed:", r.reason);
+      }
+    }
   });
 
   return NextResponse.json({ adjustment: rpcResult });

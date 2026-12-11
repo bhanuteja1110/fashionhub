@@ -20,7 +20,7 @@ export default async function EditProductPage({
 
   const [storeMeta, detail, categoriesRes] = await Promise.all([
     getStoreMeta(supabase),
-    getProductForEdit(supabase, id),
+    getProductForEdit(supabase, id, { includeCostPrice: session.isOwner }),
     supabase.from("categories").select("*").order("display_order", { ascending: true }),
   ]);
 

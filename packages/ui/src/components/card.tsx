@@ -23,7 +23,7 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(function Card(
       className={cn(
         "rounded-lg border border-border-subtle bg-bg-primary text-ink-primary shadow-subtle",
         interactive &&
-          "transition-all duration-150 hover:border-[#D5D9E2] hover:shadow-card",
+          "transition-all duration-200 ease-out hover:border-border-strong hover:shadow-card",
         paddingClasses[padding],
         className
       )}
@@ -39,7 +39,7 @@ export const CardHeader = React.forwardRef<HTMLDivElement, CardHeaderProps>(
     return (
       <div
         ref={ref}
-        className={cn("flex flex-col gap-1 px-6 pt-6 pb-4", className)}
+        className={cn("flex flex-col gap-1 px-6 pb-4 pt-6", className)}
         {...props}
       />
     );
@@ -54,7 +54,7 @@ export const CardTitle = React.forwardRef<HTMLHeadingElement, CardTitleProps>(
       <h3
         ref={ref}
         className={cn(
-          "text-base font-semibold leading-snug tracking-[-0.015em] text-ink-primary",
+          "font-display text-base font-semibold leading-snug tracking-[-0.02em] text-ink-primary",
           className
         )}
         {...props}
@@ -85,10 +85,7 @@ export const CardContent = React.forwardRef<HTMLDivElement, CardContentProps>(
     return (
       <div
         ref={ref}
-        className={cn(
-          "px-6 py-4 first:pt-6 last:pb-6",
-          className
-        )}
+        className={cn("px-6 py-4 first:pt-6 last:pb-6", className)}
         {...props}
       />
     );
@@ -107,7 +104,7 @@ export const CardFooter = React.forwardRef<HTMLDivElement, CardFooterProps>(
         className={cn(
           "flex items-center gap-3 px-6 pb-6 pt-2",
           bordered &&
-            "rounded-b-lg border-t border-border-subtle bg-bg-secondary py-4",
+            "rounded-b-lg border-t border-border-subtle bg-bg-secondary/80 py-4",
           className
         )}
         {...props}

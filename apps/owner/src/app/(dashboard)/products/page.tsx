@@ -11,7 +11,7 @@ export default async function ProductsPage() {
   const session = await requireOwnerOrStaff("/products");
   const cookieStore = await cookies();
   const supabase = createOwnerServerClient(cookieStore);
-  const data = await getProductsPageData(supabase);
+  const data = await getProductsPageData(supabase, { includeCostPrice: session.isOwner });
 
   return (
     <ProductsTableClient

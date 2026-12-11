@@ -78,7 +78,7 @@ export const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary",
           "disabled:cursor-not-allowed disabled:opacity-50",
           trackSize,
-          isChecked ? "bg-accent" : "bg-[#D5D9E2]",
+          isChecked ? "bg-accent" : "bg-border-strong",
           !label && !description && className
         )}
         {...props}
@@ -208,12 +208,12 @@ export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
         <span
           aria-hidden="true"
           className={cn(
-            "inline-flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border bg-bg-primary transition-colors duration-150",
-            "border-[#CFD4DF] peer-hover:border-[#9CA3AF]",
+            "inline-flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border bg-bg-primary shadow-subtle transition-colors duration-150",
+            "border-border-strong peer-hover:border-ink-muted",
             "peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-bg-primary",
             "peer-checked:border-accent peer-checked:bg-accent peer-checked:[&>svg]:opacity-100",
             "peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
-            error && "border-[#DC2626] peer-focus-visible:ring-[#DC2626]",
+            error && "border-status-error peer-focus-visible:ring-status-error",
             indeterminate && "border-accent bg-accent [&>svg]:opacity-100"
           )}
         >

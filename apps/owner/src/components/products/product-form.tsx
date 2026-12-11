@@ -72,6 +72,8 @@ interface EditableVariant {
   price_override: string;
   original_price_override: string;
   stock_quantity: string;
+  /** Original loaded DB stock quantity for existing variants so PATCH computes safe deltas */
+  initial_stock_quantity?: number;
   is_available: boolean;
 }
 
@@ -116,6 +118,28 @@ let uidSeq = 1;
 function nextKey(prefix: string): string {
   uidSeq += 1;
   return `${prefix}-${uidSeq}`;
+}
+
+/**
+ * Gentle live slug sanitizer for `onChange` that preserves trailing hyphens
+ * while typing; full `slugify()` runs on `onBlur` and submit.
+ */
+function sanitizeSlugDraft(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9-\s]+/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-{2,}/g, "-");
+}
+
+function generateShortSkuToken(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const bytes = new Uint8Array(4);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => alphabet[b % alphabet.length]!).join("");
+  }
+  return Date.now().toString(36).slice(-4).toUpperCase();
 }
 
 function deriveOptionGroupsFromVariants(variants: ProductVariant[]): OptionGroup[] {
@@ -245,7 +269,7 @@ export function ProductForm({
   const [showUrlBox, setShowUrlBox] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
-  // Section C — Pricing
+  // Section C — Pricing (cost_price strictly hydrated and displayed for owners only)
   const [sellingPrice, setSellingPrice] = React.useState(
     initialProduct ? String(initialProduct.selling_price) : ""
   );
@@ -253,11 +277,14 @@ export function ProductForm({
     initialProduct?.original_price != null ? String(initialProduct.original_price) : ""
   );
   const [costPrice, setCostPrice] = React.useState(
-    initialProduct?.cost_price != null ? String(initialProduct.cost_price) : ""
+    canMutate && initialProduct?.cost_price != null ? String(initialProduct.cost_price) : ""
   );
 
   // Section E — Inventory (defined before variants so baseSku is available)
   const [baseSku, setBaseSku] = React.useState(initialProduct?.sku ?? "");
+  const skuTokenRef = React.useRef<string>("");
+  const baseSkuManuallyEditedRef = React.useRef<boolean>(mode === "edit");
+  const defaultVariantSkuEditedRef = React.useRef<boolean>(mode === "edit");
   const [lowStockThreshold, setLowStockThreshold] = React.useState(
     String(initialProduct?.low_stock_threshold ?? 5)
   );
@@ -284,6 +311,7 @@ export function ProductForm({
         original_price_override:
           v.original_price_override != null ? String(v.original_price_override) : "",
         stock_quantity: String(v.stock_quantity),
+        initial_stock_quantity: v.stock_quantity,
         is_available: v.is_available,
       }));
     }
@@ -291,7 +319,7 @@ export function ProductForm({
       {
         clientKey: nextKey("var"),
         title: "Default",
-        sku: "SPD-001-DEF",
+        sku: "SPD-DEFAULT",
         attributes: {},
         price_override: "",
         original_price_override: "",
@@ -300,6 +328,20 @@ export function ProductForm({
       },
     ];
   });
+
+  // Assign a unique client-side SKU token after mount in create mode (no SSR hydration mismatch)
+  React.useEffect(() => {
+    if (mode !== "create" || skuTokenRef.current) return;
+    const token = generateShortSkuToken();
+    skuTokenRef.current = token;
+
+    setVariants((prev) => {
+      if (defaultVariantSkuEditedRef.current || prev.length !== 1) return prev;
+      const first = prev[0]!;
+      if (first.id || first.sku !== "SPD-DEFAULT") return prev;
+      return [{ ...first, sku: `SPD-${token}-DEF` }];
+    });
+  }, [mode]);
 
   // Inline attribute editor for manually adding an attribute pair to a variant row
   const [editingAttrRowKey, setEditingAttrRowKey] = React.useState<string | null>(null);
@@ -334,21 +376,31 @@ export function ProductForm({
   const [formError, setFormError] = React.useState<string | null>(null);
   const [archiveConfirmOpen, setArchiveConfirmOpen] = React.useState(false);
 
-  // Auto-generate slug while unlocked
+  // Auto-generate slug and unique default SKU while untouched in create mode
   function handleNameChange(nextName: string) {
     setName(nextName);
     if (!slugLocked) {
       setSlug(slugify(nextName));
     }
-    if (mode === "create" && !baseSku.trim() && nextName.trim().length >= 3) {
+    if (mode === "create" && !baseSkuManuallyEditedRef.current) {
       const code = nextName
         .trim()
         .toUpperCase()
         .replace(/[^A-Z0-9]+/g, "-")
         .replace(/^-|-$/g, "")
         .slice(0, 12);
-      if (code) {
-        setBaseSku(`SPD-${code}`);
+      const token = skuTokenRef.current || generateShortSkuToken();
+      skuTokenRef.current = token;
+
+      if (code.length >= 2) {
+        const derivedBase = `SPD-${code}-${token}`;
+        setBaseSku(derivedBase);
+        if (!defaultVariantSkuEditedRef.current) {
+          setVariants((prev) => {
+            if (prev.length !== 1 || prev[0]!.id) return prev;
+            return [{ ...prev[0]!, sku: `${derivedBase}-DEF` }];
+          });
+        }
       }
     }
   }
@@ -462,8 +514,8 @@ export function ProductForm({
   function addManualImageUrl() {
     const trimmed = manualImageUrl.trim();
     if (!trimmed) return;
-    if (!trimmed.startsWith("/") && !/^https?:\/\//i.test(trimmed)) {
-      setImageError("Enter a valid http(s) URL or relative path.");
+    if (!/^\/(?![/\\])/.test(trimmed) && !/^https?:\/\//i.test(trimmed)) {
+      setImageError("Enter a valid http(s) URL or relative path starting with '/'.");
       return;
     }
     setImageError(null);
@@ -616,21 +668,38 @@ export function ProductForm({
   }
 
   function addManualVariantRow() {
-    const skuBase = (baseSku.trim() || "SPD").toUpperCase();
-    const index = variants.length + 1;
-    setVariants((prev) => [
-      ...prev,
-      {
-        clientKey: nextKey("var"),
-        title: `Variant ${index}`,
-        sku: `${skuBase}-V${index}`,
-        attributes: { Option: `Variant ${index}` },
-        price_override: "",
-        original_price_override: "",
-        stock_quantity: "0",
-        is_available: true,
-      },
-    ]);
+    const token = skuTokenRef.current || generateShortSkuToken();
+    skuTokenRef.current = token;
+    const skuBase = (baseSku.trim() || `SPD-${token}`).toUpperCase();
+
+    setVariants((prev) => {
+      const usedSkus = new Set(prev.map((v) => v.sku.trim().toUpperCase()));
+      const usedFingerprints = new Set(
+        prev.map((v) => createAttributesFingerprint(v.attributes))
+      );
+
+      let index = prev.length + 1;
+      while (
+        usedSkus.has(`${skuBase}-V${index}`) ||
+        usedFingerprints.has(createAttributesFingerprint({ Option: `Variant ${index}` }))
+      ) {
+        index += 1;
+      }
+
+      return [
+        ...prev,
+        {
+          clientKey: nextKey("var"),
+          title: `Variant ${index}`,
+          sku: `${skuBase}-V${index}`,
+          attributes: { Option: `Variant ${index}` },
+          price_override: "",
+          original_price_override: "",
+          stock_quantity: "0",
+          is_available: true,
+        },
+      ];
+    });
   }
 
   function addAttributeToVariant(variantKey: string) {
@@ -689,7 +758,12 @@ export function ProductForm({
       return;
     }
 
-    if (!slug.trim()) {
+    const cleanSlug = slugify(slug);
+    if (cleanSlug !== slug) {
+      setSlug(cleanSlug);
+    }
+
+    if (!cleanSlug) {
       setFormError("Product URL slug is required.");
       return;
     }
@@ -752,7 +826,7 @@ export function ProductForm({
     const payload = {
       category_id: categoryId,
       name: name.trim(),
-      slug: slug.trim().toLowerCase(),
+      slug: cleanSlug,
       short_description: shortDescription.trim() || null,
       description: description.trim(),
       brand: brand.trim() || null,
@@ -762,7 +836,7 @@ export function ProductForm({
       size_guide: sizeGuidePayload,
       selling_price: numericSelling,
       original_price: originalPrice.trim() ? Number(originalPrice) : null,
-      cost_price: costPrice.trim() ? Number(costPrice) : null,
+      cost_price: canMutate && costPrice.trim() ? Number(costPrice) : null,
       main_image_url:
         images.find((i) => i.is_primary)?.image_url ?? images[0]?.image_url ?? null,
       product_status: targetStatus,
@@ -796,6 +870,9 @@ export function ProductForm({
           ? Number(v.original_price_override)
           : null,
         stock_quantity: Math.max(0, Math.floor(Number(v.stock_quantity) || 0)),
+        ...(v.id && v.initial_stock_quantity !== undefined
+          ? { initial_stock_quantity: v.initial_stock_quantity }
+          : {}),
         is_available: v.is_available,
       })),
     };
@@ -861,7 +938,7 @@ export function ProductForm({
           </Link>
           <div>
             <div className="flex items-center gap-2.5">
-              <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink-primary">
+              <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-ink-primary">
                 {mode === "create" ? "Add New Product" : initialProduct?.name || "Edit Product"}
               </h2>
               {initialProduct ? (
@@ -962,7 +1039,8 @@ export function ProductForm({
                   placeholder="heavyweight-cotton-overshirt"
                   value={slug}
                   disabled={!canMutate || slugLocked}
-                  onChange={(e) => setSlug(slugify(e.target.value))}
+                  onChange={(e) => setSlug(sanitizeSlugDraft(e.target.value))}
+                  onBlur={() => setSlug((prev) => slugify(prev))}
                 />
                 <Button
                   type="button"
@@ -1506,11 +1584,13 @@ export function ProductForm({
         <CardHeader className="border-b border-border-subtle">
           <CardTitle>C. Pricing</CardTitle>
           <CardDescription>
-            Configure storefront selling price, optional compare-at MRP, and private owner cost.
+            {canMutate
+              ? "Configure storefront selling price, optional compare-at MRP, and private owner cost."
+              : "Storefront selling price and optional compare-at MRP."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 pt-6">
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className={canMutate ? "grid gap-4 md:grid-cols-3" : "grid gap-4 md:grid-cols-2"}>
             <FormField label={`Selling Price (${currency})`} required>
               <Input
                 type="number"
@@ -1538,20 +1618,21 @@ export function ProductForm({
               />
             </FormField>
 
-            <FormField
-              label={`Cost Price (${currency}) — Owner Only`}
-              hint="Private column. Never exposed on storefront APIs or public views."
-            >
-              <Input
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder="650"
-                value={costPrice}
-                disabled={!canMutate}
-                onChange={(e) => setCostPrice(e.target.value)}
-              />
-            </FormField>
+            {canMutate ? (
+              <FormField
+                label={`Cost Price (${currency}) — Owner Only`}
+                hint="Private column. Never exposed on storefront APIs or public views."
+              >
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  placeholder="650"
+                  value={costPrice}
+                  onChange={(e) => setCostPrice(e.target.value)}
+                />
+              </FormField>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-6 rounded-md border border-border-subtle bg-bg-secondary/60 px-4 py-3 text-xs">
@@ -1561,18 +1642,22 @@ export function ProductForm({
                 {discountPercent > 0 ? `${discountPercent}% OFF` : "None"}
               </span>
             </div>
-            <div>
-              <span className="text-ink-secondary">Unit Profit: </span>
-              <span className="font-semibold tabular-nums text-ink-primary">
-                {profitAmount != null ? formatCurrency(profitAmount, currency) : "—"}
-              </span>
-            </div>
-            <div>
-              <span className="text-ink-secondary">Gross Margin: </span>
-              <span className="font-semibold tabular-nums text-ink-primary">
-                {marginPercent != null ? `${marginPercent}%` : "—"}
-              </span>
-            </div>
+            {canMutate ? (
+              <>
+                <div>
+                  <span className="text-ink-secondary">Unit Profit: </span>
+                  <span className="font-semibold tabular-nums text-ink-primary">
+                    {profitAmount != null ? formatCurrency(profitAmount, currency) : "—"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-ink-secondary">Gross Margin: </span>
+                  <span className="font-semibold tabular-nums text-ink-primary">
+                    {marginPercent != null ? `${marginPercent}%` : "—"}
+                  </span>
+                </div>
+              </>
+            ) : null}
           </div>
         </CardContent>
       </Card>
@@ -1776,6 +1861,7 @@ export function ProductForm({
                     <th className="px-3 py-2.5">Variant Title &amp; Options</th>
                     <th className="px-3 py-2.5">SKU</th>
                     <th className="px-3 py-2.5">Price Override</th>
+                    <th className="px-3 py-2.5">MRP Override</th>
                     <th className="px-3 py-2.5">Stock Qty</th>
                     <th className="px-3 py-2.5">Available</th>
                     {canMutate ? <th className="px-3 py-2.5 text-right">Remove</th> : null}
@@ -1867,19 +1953,20 @@ export function ProductForm({
                             className="font-mono uppercase"
                             value={variant.sku}
                             disabled={!canMutate}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              defaultVariantSkuEditedRef.current = true;
                               setVariants((prev) =>
                                 prev.map((v) =>
                                   v.clientKey === variant.clientKey
                                     ? { ...v, sku: e.target.value.toUpperCase() }
                                     : v
                                 )
-                              )
-                            }
+                              );
+                            }}
                           />
                         </td>
 
-                        <td className="min-w-[130px] px-3 py-3">
+                        <td className="min-w-[125px] px-3 py-3">
                           <Input
                             inputSize="sm"
                             type="number"
@@ -1893,6 +1980,27 @@ export function ProductForm({
                                 prev.map((v) =>
                                   v.clientKey === variant.clientKey
                                     ? { ...v, price_override: e.target.value }
+                                    : v
+                                )
+                              )
+                            }
+                          />
+                        </td>
+
+                        <td className="min-w-[125px] px-3 py-3">
+                          <Input
+                            inputSize="sm"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            placeholder="Base MRP"
+                            value={variant.original_price_override}
+                            disabled={!canMutate}
+                            onChange={(e) =>
+                              setVariants((prev) =>
+                                prev.map((v) =>
+                                  v.clientKey === variant.clientKey
+                                    ? { ...v, original_price_override: e.target.value }
                                     : v
                                 )
                               )
@@ -1985,7 +2093,17 @@ export function ProductForm({
                   placeholder="SPD-OVERSHIRT"
                   value={baseSku}
                   disabled={!canMutate}
-                  onChange={(e) => setBaseSku(e.target.value.toUpperCase())}
+                  onChange={(e) => {
+                    const nextBase = e.target.value.toUpperCase();
+                    baseSkuManuallyEditedRef.current = true;
+                    setBaseSku(nextBase);
+                    if (mode === "create" && !defaultVariantSkuEditedRef.current && nextBase.trim()) {
+                      setVariants((prev) => {
+                        if (prev.length !== 1 || prev[0]!.id) return prev;
+                        return [{ ...prev[0]!, sku: `${nextBase.trim()}-DEF` }];
+                      });
+                    }
+                  }}
                 />
               </FormField>
 

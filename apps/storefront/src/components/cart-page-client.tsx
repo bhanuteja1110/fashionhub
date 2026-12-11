@@ -143,7 +143,7 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
           />
         ) : null}
 
-        <div className="divide-y divide-[#E7E9EE] rounded-lg border border-border-subtle bg-bg-primary">
+        <div className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-bg-primary">
           {items.map((item) => {
             const maxQty =
               item.track_inventory && !item.continue_selling_out_of_stock
@@ -164,17 +164,18 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
             return (
               <div
                 key={item.variant_id}
-                className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5"
+                className="flex flex-row items-start gap-3.5 p-4 sm:items-center sm:gap-4 sm:p-5"
               >
                 <Link
                   href={`/product/${item.product_slug}`}
-                  className="relative aspect-[4/5] w-24 shrink-0 overflow-hidden rounded-md border border-border-subtle bg-bg-secondary"
+                  className="relative aspect-[4/5] w-20 shrink-0 overflow-hidden rounded-md border border-border-subtle bg-bg-secondary sm:w-24"
                 >
                   <StoreImage
                     src={item.image_url}
                     alt={item.product_name}
                     fill
-                    sizes="96px"
+                    objectPosition="top"
+                    sizes="(max-width: 640px) 80px, 96px"
                   />
                 </Link>
 
@@ -187,11 +188,11 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
                     ) : null}
                     <Link
                       href={`/product/${item.product_slug}`}
-                      className="block truncate text-sm font-semibold text-ink-primary hover:text-accent"
+                      className="line-clamp-2 text-sm font-semibold leading-snug text-ink-primary transition-colors hover:text-accent sm:truncate"
                     >
                       {item.product_name}
                     </Link>
-                    <p className="text-xs text-ink-secondary">
+                    <p className="truncate text-xs text-ink-secondary">
                       {attrPairs.length > 0
                         ? attrPairs.map(([k, v]) => `${k}: ${v}`).join(" · ")
                         : item.variant_title}
@@ -201,32 +202,34 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
                         {formatCurrency(item.unit_price, currency)}
                       </span>
                       {item.original_price ? (
-                        <span className="spread-tabular text-xs text-ink-secondary line-through">
+                        <span className="spread-tabular text-xs text-ink-muted line-through">
                           {formatCurrency(item.original_price, currency)}
                         </span>
                       ) : null}
                     </div>
                     {isOutOfStock ? (
-                      <p className="text-xs font-medium text-[#DC2626]">Currently out of stock</p>
+                      <p className="text-xs font-medium text-status-error">
+                        Currently out of stock
+                      </p>
                     ) : isOverStock ? (
-                      <p className="text-xs font-medium text-[#B45309]">
+                      <p className="text-xs font-medium text-status-warning">
                         Only {item.stock_quantity} left in stock
                       </p>
                     ) : null}
                   </div>
 
-                  <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end">
+                  <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
                     <div className="inline-flex items-center rounded-md border border-border-subtle bg-bg-primary">
                       <button
                         type="button"
                         aria-label={`Decrease quantity for ${item.product_name}`}
                         disabled={isBusy || item.quantity <= 1}
                         onClick={() => void handleQtyChange(item.variant_id, item.quantity - 1)}
-                        className="inline-flex h-8 w-8 items-center justify-center text-ink-primary hover:bg-bg-secondary disabled:opacity-40"
+                        className="inline-flex h-9 w-9 items-center justify-center text-ink-primary transition-colors hover:bg-bg-secondary disabled:opacity-40 sm:h-8 sm:w-8"
                       >
                         <Minus className="h-3.5 w-3.5" />
                       </button>
-                      <span className="spread-tabular w-9 text-center text-sm font-medium">
+                      <span className="spread-tabular w-8 text-center text-sm font-medium sm:w-9">
                         {item.quantity}
                       </span>
                       <button
@@ -234,13 +237,13 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
                         aria-label={`Increase quantity for ${item.product_name}`}
                         disabled={isBusy || isOutOfStock || item.quantity >= maxQty}
                         onClick={() => void handleQtyChange(item.variant_id, item.quantity + 1)}
-                        className="inline-flex h-8 w-8 items-center justify-center text-ink-primary hover:bg-bg-secondary disabled:opacity-40"
+                        className="inline-flex h-9 w-9 items-center justify-center text-ink-primary transition-colors hover:bg-bg-secondary disabled:opacity-40 sm:h-8 sm:w-8"
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2 sm:gap-3">
                       <span className="spread-tabular text-sm font-semibold text-ink-primary">
                         {formatCurrency(item.unit_price * item.quantity, currency)}
                       </span>
@@ -249,7 +252,7 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
                         aria-label={`Remove ${item.product_name} from cart`}
                         disabled={isBusy}
                         onClick={() => setConfirmRemoveId(item.variant_id)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-[#FEF2F2] hover:text-status-error sm:h-8 sm:w-8"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -349,6 +352,37 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
         confirmLabel="Remove"
         loading={Boolean(confirmRemoveId && busyVariantId === confirmRemoveId)}
       />
+
+      {/* Sticky Mobile Checkout Summary Bar */}
+      {items.length > 0 ? (
+        <div
+          aria-label="Mobile checkout summary"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-border-subtle bg-bg-primary/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-elevated backdrop-blur-md lg:hidden"
+        >
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-ink-secondary">
+                Total ({items.reduce((sum, item) => sum + item.quantity, 0)}{" "}
+                {items.reduce((sum, item) => sum + item.quantity, 0) === 1 ? "item" : "items"})
+              </p>
+              <p className="spread-tabular text-base font-semibold text-ink-primary">
+                {formatCurrency(totals.totalAmount, currency)}
+              </p>
+            </div>
+            <Button
+              size="lg"
+              disabled={hasUnavailableItems || items.length === 0}
+              rightIcon={<ArrowRight className="h-4 w-4" />}
+              onClick={() =>
+                router.push(isAuthenticated ? "/checkout" : "/login?next=/checkout")
+              }
+              className="min-w-[168px] shrink-0"
+            >
+              Checkout
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -18,10 +18,10 @@ export default async function FaqPage() {
 
   return (
     <div className="spread-container max-w-3xl py-12 lg:py-16">
-      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-accent">
+      <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-accent">
         Help Center
       </p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-[-0.025em] text-ink-primary sm:text-4xl">
+      <h1 className="mt-2 font-display spread-balance text-3xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-4xl">
         Frequently Asked Questions
       </h1>
       <p className="mt-2.5 text-sm text-ink-secondary sm:text-base">
@@ -35,7 +35,7 @@ export default async function FaqPage() {
           <EmptyState
             icon={<HelpCircle className="h-6 w-6" />}
             title="FAQs coming soon"
-            description="Store owners can add frequently asked questions anytime from Store Settings."
+            description="Have a question about sizing, orders, shipping, or returns? Reach out to our customer care team directly."
             action={
               <Link href="/contact" className={buttonVariants({ variant: "outline" })}>
                 Contact Support

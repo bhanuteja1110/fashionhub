@@ -59,13 +59,51 @@ export async function POST(request: NextRequest) {
   // Verify order belongs to the authenticated user
   const { data: order } = await supabase
     .from("orders")
-    .select("id, order_number, total_amount, customer_name_snapshot, customer_email_snapshot")
+    .select(
+      "id, order_number, total_amount, payment_method, order_status, payment_status, customer_name_snapshot, customer_email_snapshot"
+    )
     .eq("id", order_id)
     .eq("user_id", user.id)
     .maybeSingle();
 
   if (!order) {
     return NextResponse.json({ error: "Order not found." }, { status: 404 });
+  }
+
+  if (order.payment_method !== "razorpay") {
+    return NextResponse.json(
+      { error: "Razorpay verification is only valid for online payment orders." },
+      { status: 400 }
+    );
+  }
+
+  if (order.order_status === "cancelled" && order.payment_status !== "paid") {
+    return NextResponse.json(
+      { error: "Cannot verify payment for a cancelled order." },
+      { status: 400 }
+    );
+  }
+
+  const admin = createSupabaseAdminClient();
+
+  // Bind razorpay_order_id strictly to the latest payment row for this order (blocks cross-order replay)
+  const { data: latestPayment, error: paymentLookupError } = await admin
+    .from("payments")
+    .select("id, gateway_order_id, payment_status")
+    .eq("order_id", order_id)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (
+    paymentLookupError ||
+    !latestPayment?.gateway_order_id ||
+    latestPayment.gateway_order_id !== razorpay_order_id
+  ) {
+    return NextResponse.json(
+      { error: "Payment order reference does not match this order." },
+      { status: 400 }
+    );
   }
 
   // Verify HMAC-SHA256 signature on the server
@@ -82,7 +120,6 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const admin = createSupabaseAdminClient();
   const { data: verifyData, error: verifyError } = await admin.rpc(
     "verify_payment_and_confirm_order",
     {

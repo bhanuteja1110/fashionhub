@@ -36,7 +36,7 @@ export default async function AccountDashboardPage() {
   return (
     <div className="space-y-8">
       <div className="border-b border-border-subtle pb-5">
-        <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
+        <h1 className="font-display spread-balance text-2xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-[26px]">
           Welcome back{profile?.full_name ? `, ${profile.full_name}` : ""}
         </h1>
         <p className="mt-1 text-sm text-ink-secondary">
@@ -95,7 +95,7 @@ export default async function AccountDashboardPage() {
       {/* Recent Orders */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-ink-primary">Recent Orders</h2>
+          <h2 className="font-display text-base font-semibold text-ink-primary">Recent Orders</h2>
           {orders.length > 0 ? (
             <Link
               href="/account/orders"

@@ -4,12 +4,17 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
+  ArrowUpRight,
   Clock,
   CreditCard,
+  DollarSign,
+  Euro,
   IndianRupee,
   Package,
+  PoundSterling,
   ShoppingBag,
   Users,
+  Wallet,
 } from "lucide-react";
 import {
   formatCurrency,
@@ -49,51 +54,76 @@ const ORDERED_STATUSES: OrderStatus[] = [
 ];
 
 const STATUS_BAR_COLORS: Record<OrderStatus, string> = {
-  pending: "bg-[#D97706]",
-  confirmed: "bg-[#2563EB]",
-  processing: "bg-[#3B82F6]",
-  packed: "bg-[#6366F1]",
+  pending: "bg-[#B45309]",
+  confirmed: "bg-[#1D4ED8]",
+  processing: "bg-[#2563EB]",
+  packed: "bg-[#4F46E5]",
   shipped: "bg-[#0284C7]",
-  delivered: "bg-[#16A34A]",
+  delivered: "bg-[#15803D]",
   cancelled: "bg-[#DC2626]",
 };
 
+function getCurrencyIcon(currency: string) {
+  switch (currency.toUpperCase()) {
+    case "INR":
+      return IndianRupee;
+    case "USD":
+      return DollarSign;
+    case "EUR":
+      return Euro;
+    case "GBP":
+      return PoundSterling;
+    default:
+      return Wallet;
+  }
+}
+
 export function DashboardClient({ data }: { data: DashboardData }) {
   const { currency, kpis } = data;
+  const RevenueIcon = getCurrencyIcon(currency);
 
   const kpiCards = [
     {
       label: "Total Revenue",
       value: formatCurrency(kpis.totalRevenue, currency),
       sub: `Avg. order ${formatCurrency(kpis.averageOrderValue, currency)}`,
-      icon: IndianRupee,
+      icon: RevenueIcon,
       href: "/orders",
     },
     {
       label: "Total Orders",
       value: formatNumber(kpis.totalOrders),
-      sub: `${formatNumber(data.orderStatusCounts.delivered)} delivered`,
+      sub: `${formatNumber(data.orderStatusCounts.delivered)} delivered to date`,
       icon: ShoppingBag,
       href: "/orders",
     },
     {
       label: "Pending Orders",
       value: formatNumber(kpis.pendingOrders),
-      sub: "Awaiting confirmation",
+      sub:
+        kpis.pendingOrders > 0
+          ? "Awaiting confirmation & dispatch"
+          : "All orders confirmed",
       icon: Clock,
       href: "/orders?status=pending",
+      attention: kpis.pendingOrders > 0,
     },
     {
       label: "Total Products",
       value: formatNumber(kpis.totalProducts),
-      sub: `${formatNumber(kpis.publishedProducts)} published`,
+      sub: `${formatNumber(kpis.publishedProducts)} published live on storefront`,
       icon: Package,
       href: "/products",
     },
     {
       label: "Low Stock Products",
       value: formatNumber(kpis.lowStockProducts),
-      sub: `${formatNumber(data.lowStockAlerts.length)} variant alerts`,
+      sub:
+        kpis.lowStockVariants > 0
+          ? `${formatNumber(kpis.lowStockVariants)} active variant ${
+              kpis.lowStockVariants === 1 ? "alert" : "alerts"
+            }`
+          : "All active variants healthy",
       icon: AlertTriangle,
       href: "/inventory",
       alert: kpis.lowStockProducts > 0,
@@ -112,32 +142,46 @@ export function DashboardClient({ data }: { data: DashboardData }) {
 
   return (
     <div className="space-y-6">
-      {/* 6 Top KPI Summary Cards */}
-      <section aria-label="Key store metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      {/* 6 Top KPI Summary Cards — Spacious 2×3 Desktop / 3×2 Tablet / 1-col Mobile Grid */}
+      <section aria-label="Key store metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {kpiCards.map((kpi) => {
           const Icon = kpi.icon;
           return (
-            <Link key={kpi.label} href={kpi.href} className="block">
-              <Card interactive className="h-full">
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-ink-secondary">{kpi.label}</span>
+            <Link key={kpi.label} href={kpi.href} className="group block h-full">
+              <Card
+                interactive
+                className="spread-hover-lift h-full border-border-subtle bg-bg-primary transition-colors group-hover:border-border-strong"
+              >
+                <CardContent className="flex h-full flex-col justify-between gap-4 p-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[13px] font-medium text-ink-secondary">{kpi.label}</span>
                     <span
                       className={
                         kpi.alert
-                          ? "inline-flex h-7 w-7 items-center justify-center rounded-md bg-[#FFFBEB] text-[#D97706]"
-                          : "inline-flex h-7 w-7 items-center justify-center rounded-md bg-bg-secondary text-ink-secondary"
+                          ? "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#FFFBEB] text-[#B45309] ring-1 ring-[#FDE68A]"
+                          : kpi.attention
+                            ? "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent"
+                            : "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-bg-secondary text-ink-secondary"
                       }
                     >
-                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Icon className="h-4 w-4" aria-hidden="true" />
                     </span>
                   </div>
-                  <p className="mt-2.5 text-2xl font-semibold tracking-[-0.02em] tabular-nums text-ink-primary">
-                    {kpi.value}
-                  </p>
-                  <p className="mt-1 truncate text-[11.5px] tabular-nums text-ink-secondary">
-                    {kpi.sub}
-                  </p>
+
+                  <div>
+                    <p className="font-display text-[28px] font-semibold leading-tight tracking-[-0.025em] tabular-nums text-ink-primary">
+                      {kpi.value}
+                    </p>
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <p className="text-xs leading-snug tabular-nums text-ink-secondary">
+                        {kpi.sub}
+                      </p>
+                      <ArrowUpRight
+                        className="h-3.5 w-3.5 shrink-0 text-ink-muted opacity-0 transition-all duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink-primary group-hover:opacity-100"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </div>
                 </CardContent>
               </Card>
             </Link>
@@ -153,10 +197,10 @@ export function DashboardClient({ data }: { data: DashboardData }) {
         {/* Order Status Distribution */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between border-b border-border-subtle pb-4">
-            <CardTitle>Order Status Distribution</CardTitle>
+            <CardTitle className="font-display">Order Status Distribution</CardTitle>
             <Link
               href="/orders"
-              className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:text-accent-hover"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-accent hover:text-accent-hover"
             >
               View All
               <ArrowRight className="h-3.5 w-3.5" />
@@ -187,7 +231,7 @@ export function DashboardClient({ data }: { data: DashboardData }) {
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-bg-secondary">
                       <div
-                        className={`h-full rounded-full ${STATUS_BAR_COLORS[status]}`}
+                        className={`h-full rounded-full transition-all duration-300 ${STATUS_BAR_COLORS[status]}`}
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -201,7 +245,7 @@ export function DashboardClient({ data }: { data: DashboardData }) {
         {/* Sales Breakdown (Category & Payment Method) */}
         <Card>
           <CardHeader className="border-b border-border-subtle pb-4">
-            <CardTitle>Sales Breakdown</CardTitle>
+            <CardTitle className="font-display">Sales Breakdown</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6 pt-5">
             {/* By Payment Method */}
@@ -213,13 +257,13 @@ export function DashboardClient({ data }: { data: DashboardData }) {
                 {data.paymentMethodSales.map((pm) => (
                   <div
                     key={pm.method}
-                    className="rounded-md border border-border-subtle bg-bg-secondary/60 p-3.5"
+                    className="rounded-md border border-border-subtle bg-bg-secondary/70 p-3.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-ink-secondary">{pm.label}</span>
-                      <CreditCard className="h-3.5 w-3.5 text-ink-secondary" aria-hidden="true" />
+                      <CreditCard className="h-3.5 w-3.5 shrink-0 text-ink-secondary" aria-hidden="true" />
                     </div>
-                    <p className="mt-1.5 text-lg font-semibold tabular-nums text-ink-primary">
+                    <p className="mt-1.5 font-display text-lg font-semibold tabular-nums text-ink-primary">
                       {formatCurrency(pm.revenue, currency)}
                     </p>
                     <p className="mt-0.5 text-[11.5px] tabular-nums text-ink-secondary">
@@ -248,9 +292,11 @@ export function DashboardClient({ data }: { data: DashboardData }) {
                         : 0;
                     return (
                       <div key={cat.categoryId} className="space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-medium text-ink-primary">{cat.categoryName}</span>
-                          <span className="tabular-nums text-ink-secondary">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="truncate font-medium text-ink-primary">
+                            {cat.categoryName}
+                          </span>
+                          <span className="shrink-0 tabular-nums text-ink-secondary">
                             {formatCurrency(cat.revenue, currency)} · {cat.unitsSold} sold
                           </span>
                         </div>
@@ -273,10 +319,10 @@ export function DashboardClient({ data }: { data: DashboardData }) {
       {/* Recent Orders Table */}
       <Card>
         <CardHeader className="flex flex-row items-center justify-between border-b border-border-subtle pb-4">
-          <CardTitle>Recent Orders</CardTitle>
+          <CardTitle className="font-display">Recent Orders</CardTitle>
           <Link
             href="/orders"
-            className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:text-accent-hover"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium text-accent hover:text-accent-hover"
           >
             Manage Orders
             <ArrowRight className="h-3.5 w-3.5" />
@@ -353,10 +399,10 @@ export function DashboardClient({ data }: { data: DashboardData }) {
         {/* Best-Selling Products */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between border-b border-border-subtle pb-4">
-            <CardTitle>Best-Selling Products</CardTitle>
+            <CardTitle className="font-display">Best-Selling Products</CardTitle>
             <Link
               href="/products"
-              className="text-xs font-medium text-accent hover:text-accent-hover"
+              className="shrink-0 whitespace-nowrap text-xs font-medium text-accent hover:text-accent-hover"
             >
               Catalog
             </Link>
@@ -373,7 +419,10 @@ export function DashboardClient({ data }: { data: DashboardData }) {
             ) : (
               <ul className="divide-y divide-border-subtle">
                 {data.bestSellingProducts.map((item) => (
-                  <li key={`${item.productId ?? item.sku}`} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                  <li
+                    key={`${item.productId ?? item.sku}`}
+                    className="flex items-center gap-3 py-3 first:pt-0 last:pb-0"
+                  >
                     <div className="h-10 w-10 shrink-0 overflow-hidden rounded-md border border-border-subtle bg-bg-secondary">
                       {item.imageUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
@@ -403,7 +452,7 @@ export function DashboardClient({ data }: { data: DashboardData }) {
                         {item.sku}
                       </p>
                     </div>
-                    <div className="text-right">
+                    <div className="shrink-0 text-right">
                       <p className="text-sm font-semibold tabular-nums text-ink-primary">
                         {item.unitsSold} sold
                       </p>
@@ -421,10 +470,10 @@ export function DashboardClient({ data }: { data: DashboardData }) {
         {/* Low-Stock Alerts */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between border-b border-border-subtle pb-4">
-            <CardTitle>Low-Stock Alerts</CardTitle>
+            <CardTitle className="font-display">Low-Stock Alerts</CardTitle>
             <Link
               href="/inventory"
-              className="text-xs font-medium text-accent hover:text-accent-hover"
+              className="shrink-0 whitespace-nowrap text-xs font-medium text-accent hover:text-accent-hover"
             >
               Adjust Stock
             </Link>
@@ -439,32 +488,44 @@ export function DashboardClient({ data }: { data: DashboardData }) {
                 className="border-0 py-6"
               />
             ) : (
-              <ul className="divide-y divide-border-subtle">
-                {data.lowStockAlerts.map((alert) => (
-                  <li
-                    key={alert.variantId}
-                    className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        href="/inventory"
-                        className="block truncate text-sm font-medium text-ink-primary hover:text-accent"
-                      >
-                        {alert.productName}
-                      </Link>
-                      <p className="truncate text-xs text-ink-secondary">
-                        {alert.variantTitle} · <span className="font-mono">{alert.sku}</span>
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                      <span className="text-xs font-semibold tabular-nums text-ink-primary">
-                        {alert.stockQuantity} left
-                      </span>
-                      <StockStatusBadge status={alert.status} size="sm" />
-                    </div>
-                  </li>
-                ))}
-              </ul>
+              <div>
+                <ul className="divide-y divide-border-subtle">
+                  {data.lowStockAlerts.map((alert) => (
+                    <li
+                      key={alert.variantId}
+                      className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          href="/inventory"
+                          className="block truncate text-sm font-medium text-ink-primary hover:text-accent"
+                        >
+                          {alert.productName}
+                        </Link>
+                        <p className="truncate text-xs text-ink-secondary">
+                          {alert.variantTitle} · <span className="font-mono">{alert.sku}</span>
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        <span className="text-xs font-semibold tabular-nums text-ink-primary">
+                          {alert.stockQuantity} left
+                        </span>
+                        <StockStatusBadge status={alert.status} size="sm" />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                {kpis.lowStockVariants > data.lowStockAlerts.length ? (
+                  <div className="mt-3 border-t border-border-subtle pt-3 text-center">
+                    <Link
+                      href="/inventory"
+                      className="text-xs font-medium text-accent hover:text-accent-hover hover:underline"
+                    >
+                      View all {formatNumber(kpis.lowStockVariants)} variant alerts →
+                    </Link>
+                  </div>
+                ) : null}
+              </div>
             )}
           </CardContent>
         </Card>
@@ -472,10 +533,10 @@ export function DashboardClient({ data }: { data: DashboardData }) {
         {/* Recent Customer Activity */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between border-b border-border-subtle pb-4">
-            <CardTitle>Recent Customers</CardTitle>
+            <CardTitle className="font-display">Recent Customers</CardTitle>
             <Link
               href="/customers"
-              className="text-xs font-medium text-accent hover:text-accent-hover"
+              className="shrink-0 whitespace-nowrap text-xs font-medium text-accent hover:text-accent-hover"
             >
               View All
             </Link>

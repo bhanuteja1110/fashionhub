@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@spread/shared";
@@ -7,6 +8,10 @@ import { getUserProfile } from "@/lib/storefront-data";
 import { getCurrentUser } from "@/lib/supabase-helpers";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 export default async function AccountLayout({
   children,

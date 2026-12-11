@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient, isSupabaseConfigured } from "@spread/shared";
 import { useToast } from "@spread/ui";
 import {
-  clearGuestCart,
   readGuestCart,
   writeGuestCart,
   type GuestCartEntry,
@@ -21,6 +20,7 @@ export interface CartWishlistContextValue {
   currency: string;
   refreshCart: () => Promise<void>;
   refreshWishlist: () => Promise<void>;
+  mergeGuestCart: () => Promise<void>;
   addToCart: (variantId: string, quantity?: number) => Promise<boolean>;
   updateCartQuantity: (variantId: string, quantity: number) => Promise<boolean>;
   removeFromCart: (variantId: string) => Promise<boolean>;
@@ -99,6 +99,8 @@ export function CartWishlistProvider({
     itemsRef.current = items;
   }, [items]);
 
+  const mergeInFlightRef = React.useRef<Promise<void> | null>(null);
+
   // Restore cached badge/items snapshot on mount so header badges never flash 0 across loads
   React.useEffect(() => {
     const hasServerInitialData =
@@ -164,26 +166,80 @@ export function CartWishlistProvider({
     }
   }, []);
 
-  const mergeGuestCartIntoServer = React.useCallback(async () => {
+  const mergeGuestCartIntoServer = React.useCallback(async (): Promise<void> => {
+    if (mergeInFlightRef.current) {
+      return mergeInFlightRef.current;
+    }
+
     const guestEntries = readGuestCart();
     if (guestEntries.length === 0) return;
 
-    for (const entry of guestEntries) {
-      try {
-        await fetch("/api/cart", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            variant_id: entry.variant_id,
-            quantity: entry.quantity,
-          }),
-        });
-      } catch {
-        // Continue merging remaining entries
+    const runMerge = (async () => {
+      const failedEntries: GuestCartEntry[] = [];
+      const failureReasons: string[] = [];
+      let latestServerItems: HydratedCartItem[] | null = null;
+
+      for (const entry of guestEntries) {
+        try {
+          const res = await fetch("/api/cart", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              variant_id: entry.variant_id,
+              quantity: entry.quantity,
+            }),
+          });
+
+          const data = (await res.json().catch(() => ({}))) as {
+            items?: HydratedCartItem[];
+            error?: string;
+          };
+
+          if (res.ok) {
+            if (Array.isArray(data.items)) {
+              latestServerItems = data.items;
+            }
+          } else {
+            failedEntries.push(entry);
+            if (data.error) {
+              failureReasons.push(data.error);
+            }
+          }
+        } catch {
+          failedEntries.push(entry);
+        }
       }
+
+      // Non-destructive: remove only successfully merged entries from localStorage
+      writeGuestCart(failedEntries);
+
+      if (latestServerItems) {
+        setIsAuthenticated(true);
+        itemsRef.current = latestServerItems;
+        setItems(latestServerItems);
+      }
+
+      if (failedEntries.length > 0) {
+        toast({
+          variant: "warning",
+          title:
+            failedEntries.length === 1
+              ? "1 guest cart item could not be merged"
+              : `${failedEntries.length} guest cart items could not be merged`,
+          description:
+            failureReasons[0] ??
+            "Some items hit current stock limits or are no longer available. Please review your cart.",
+        });
+      }
+    })();
+
+    mergeInFlightRef.current = runMerge;
+    try {
+      await runMerge;
+    } finally {
+      mergeInFlightRef.current = null;
     }
-    clearGuestCart();
-  }, []);
+  }, [toast]);
 
   const refreshCart = React.useCallback(async () => {
     if (!isSupabaseConfigured()) return;
@@ -726,6 +782,7 @@ export function CartWishlistProvider({
       currency,
       refreshCart,
       refreshWishlist,
+      mergeGuestCart: mergeGuestCartIntoServer,
       addToCart,
       updateCartQuantity,
       removeFromCart,
@@ -741,6 +798,7 @@ export function CartWishlistProvider({
       currency,
       refreshCart,
       refreshWishlist,
+      mergeGuestCartIntoServer,
       addToCart,
       updateCartQuantity,
       removeFromCart,

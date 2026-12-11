@@ -19,6 +19,8 @@ function isNextOptimizedSrc(src: string): boolean {
   }
 }
 
+export type StoreImageObjectPosition = "center" | "top" | "bottom";
+
 export interface StoreImageProps {
   src: string | null | undefined;
   alt: string;
@@ -27,9 +29,16 @@ export interface StoreImageProps {
   height?: number;
   sizes?: string;
   priority?: boolean;
+  objectPosition?: StoreImageObjectPosition;
   className?: string;
   placeholderClassName?: string;
 }
+
+const OBJECT_POSITION_CLASS: Record<StoreImageObjectPosition, string> = {
+  center: "object-center",
+  top: "object-top",
+  bottom: "object-bottom",
+};
 
 export function StoreImage({
   src,
@@ -39,6 +48,7 @@ export function StoreImage({
   height,
   sizes,
   priority = false,
+  objectPosition = "center",
   className,
   placeholderClassName,
 }: StoreImageProps) {
@@ -64,6 +74,11 @@ export function StoreImage({
   }
 
   const unoptimized = !isNextOptimizedSrc(src);
+  const imageClassName = cn(
+    "object-cover",
+    OBJECT_POSITION_CLASS[objectPosition],
+    className
+  );
 
   if (fill) {
     return (
@@ -73,9 +88,10 @@ export function StoreImage({
         fill
         sizes={sizes ?? "(max-width: 768px) 50vw, 25vw"}
         priority={priority}
+        fetchPriority={priority ? "high" : undefined}
         unoptimized={unoptimized}
         onError={() => setErrored(true)}
-        className={cn("object-cover", className)}
+        className={imageClassName}
       />
     );
   }
@@ -88,9 +104,10 @@ export function StoreImage({
       height={height ?? 750}
       sizes={sizes}
       priority={priority}
+      fetchPriority={priority ? "high" : undefined}
       unoptimized={unoptimized}
       onError={() => setErrored(true)}
-      className={cn("object-cover", className)}
+      className={imageClassName}
     />
   );
 }

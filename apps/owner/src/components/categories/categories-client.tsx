@@ -52,6 +52,18 @@ const EMPTY_FORM: CategoryFormState = {
   display_order: "0",
 };
 
+/**
+ * Gentle live slug sanitizer for `onChange` that preserves trailing hyphens
+ * while typing; full `slugify()` runs on `onBlur` and submit.
+ */
+function sanitizeSlugDraft(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9-\s]+/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-{2,}/g, "-");
+}
+
 export function CategoriesClient({
   initialCategories,
   canMutate,
@@ -103,7 +115,12 @@ export function CategoriesClient({
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.name.trim() || !form.slug.trim()) {
+    const cleanSlug = slugify(form.slug);
+    if (cleanSlug !== form.slug) {
+      setForm((prev) => ({ ...prev, slug: cleanSlug }));
+    }
+
+    if (!form.name.trim() || !cleanSlug) {
       toast({
         variant: "error",
         title: "Name and slug are required",
@@ -115,7 +132,7 @@ export function CategoriesClient({
     try {
       const payload = {
         name: form.name.trim(),
-        slug: form.slug.trim().toLowerCase(),
+        slug: cleanSlug,
         description: form.description.trim() || null,
         image_url: form.image_url,
         banner_url: form.banner_url,
@@ -191,35 +208,55 @@ export function CategoriesClient({
     const current = categories[index]!;
     const neighbor = categories[targetIdx]!;
 
-    const currentNewOrder =
-      current.display_order === neighbor.display_order
-        ? Math.max(0, neighbor.display_order + direction)
-        : neighbor.display_order;
-    const neighborNewOrder = current.display_order;
+    const swapped = [...categories];
+    swapped[index] = neighbor;
+    swapped[targetIdx] = current;
+
+    let nextCategories: CategoryWithCount[];
+    let updates: { id: string; display_order: number }[];
+
+    if (current.display_order !== neighbor.display_order) {
+      const currentNewOrder = neighbor.display_order;
+      const neighborNewOrder = current.display_order;
+      swapped[index] = { ...neighbor, display_order: neighborNewOrder };
+      swapped[targetIdx] = { ...current, display_order: currentNewOrder };
+      nextCategories = swapped;
+      updates = [
+        { id: current.id, display_order: currentNewOrder },
+        { id: neighbor.id, display_order: neighborNewOrder },
+      ];
+    } else {
+      // When adjacent categories share the same display_order (e.g. both 0),
+      // normalize sequential display_order indices so reordering always persists deterministically.
+      nextCategories = swapped.map((cat, idx) => ({
+        ...cat,
+        display_order: idx,
+      }));
+      updates = nextCategories
+        .filter((cat, idx) => {
+          const original = swapped[idx]!;
+          return original.display_order !== cat.display_order;
+        })
+        .map((cat) => ({ id: cat.id, display_order: cat.display_order }));
+    }
 
     setBusyId(current.id);
     try {
-      const [resA, resB] = await Promise.all([
-        fetch(`/api/categories/${current.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ display_order: currentNewOrder }),
-        }),
-        fetch(`/api/categories/${neighbor.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ display_order: neighborNewOrder }),
-        }),
-      ]);
+      const responses = await Promise.all(
+        updates.map((u) =>
+          fetch(`/api/categories/${u.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ display_order: u.display_order }),
+          })
+        )
+      );
 
-      if (!resA.ok || !resB.ok) {
+      if (responses.some((res) => !res.ok)) {
         throw new Error("Could not reorder categories.");
       }
 
-      const next = [...categories];
-      next[index] = { ...neighbor, display_order: neighborNewOrder };
-      next[targetIdx] = { ...current, display_order: currentNewOrder };
-      setCategories(next);
+      setCategories(nextCategories);
       router.refresh();
     } catch (err) {
       toast({
@@ -268,7 +305,7 @@ export function CategoriesClient({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink-primary">
+          <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-ink-primary">
             Categories
           </h2>
           <p className="mt-0.5 text-sm text-ink-secondary">
@@ -452,8 +489,11 @@ export function CategoriesClient({
                 value={form.slug}
                 onChange={(e) => {
                   setSlugTouched(true);
-                  setForm((prev) => ({ ...prev, slug: slugify(e.target.value) }));
+                  setForm((prev) => ({ ...prev, slug: sanitizeSlugDraft(e.target.value) }));
                 }}
+                onBlur={() =>
+                  setForm((prev) => ({ ...prev, slug: slugify(prev.slug) }))
+                }
               />
             </FormField>
           </div>

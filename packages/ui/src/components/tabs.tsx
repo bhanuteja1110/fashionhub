@@ -173,8 +173,8 @@ export const TabsTrigger = React.forwardRef<
           ? cn(
               "relative -mb-px border-b-2 pb-3 pt-1",
               isActive
-                ? "border-accent text-ink-primary"
-                : "border-transparent text-ink-secondary hover:border-[#D5D9E2] hover:text-ink-primary"
+                ? "border-ink-primary text-ink-primary"
+                : "border-transparent text-ink-secondary hover:border-border-strong hover:text-ink-primary"
             )
           : cn(
               "rounded-sm px-3 py-1.5",
@@ -193,7 +193,7 @@ export const TabsTrigger = React.forwardRef<
             "inline-flex min-w-[20px] items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums leading-none",
             isActive
               ? "bg-accent-soft text-accent"
-              : "bg-bg-secondary text-ink-secondary"
+              : "bg-bg-tertiary text-ink-secondary"
           )}
         >
           {badge}

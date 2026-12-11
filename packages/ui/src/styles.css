@@ -1,25 +1,55 @@
 :root {
-  --bg-primary: #ffffff;
-  --bg-secondary: #f7f8fa;
-  --text-primary: #111318;
-  --text-secondary: #747985;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --accent-soft: #eff6ff;
-  --border-subtle: #e7e9ee;
+  /* Space-separated RGB channels for Tailwind v3 opacity modifier support */
+  --bg-primary-rgb: 255 255 255;
+  --bg-secondary-rgb: 248 248 247;
+  --bg-tertiary-rgb: 241 241 238;
 
-  --status-success: #16a34a;
-  --status-warning: #d97706;
+  --text-primary-rgb: 15 17 21;
+  --text-secondary-rgb: 82 88 102;
+  --text-muted-rgb: 100 106 120;
+
+  --border-subtle-rgb: 229 231 235;
+  --border-strong-rgb: 209 213 219;
+
+  --accent-rgb: 29 78 216;
+  --accent-hover-rgb: 25 67 186;
+  --accent-soft-rgb: 237 241 252;
+
+  --status-success-rgb: 21 128 61;
+  --status-warning-rgb: 180 83 9;
+  --status-error-rgb: 220 38 38;
+
+  /* Direct CSS variables (preserved for direct CSS consumers) */
+  --bg-primary: #ffffff;
+  --bg-secondary: #f8f8f7;
+  --bg-tertiary: #f1f1ee;
+
+  --text-primary: #0f1115;
+  --text-secondary: #525866;
+  --text-muted: #646a78;
+
+  --border-subtle: #e5e7eb;
+  --border-strong: #d1d5db;
+
+  --accent: #1d4ed8;
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, black);
+  --accent-soft: color-mix(in srgb, var(--accent) 8%, white);
+
+  --status-success: #15803d;
+  --status-warning: #b45309;
   --status-error: #dc2626;
 
+  /* Refined architectural radii */
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
 
-  --shadow-subtle: 0 1px 2px rgba(17, 19, 24, 0.04);
-  --shadow-card: 0 2px 8px rgba(17, 19, 24, 0.05);
-  --shadow-modal: 0 16px 40px rgba(17, 19, 24, 0.14);
+  /* Multi-layered architectural shadows */
+  --shadow-subtle: 0 1px 2px rgba(15, 17, 21, 0.05), 0 1px 1px rgba(15, 17, 21, 0.02);
+  --shadow-card: 0 1px 2px rgba(15, 17, 21, 0.04), 0 4px 12px rgba(15, 17, 21, 0.05);
+  --shadow-elevated: 0 2px 4px rgba(15, 17, 21, 0.04), 0 8px 24px rgba(15, 17, 21, 0.08);
+  --shadow-modal: 0 4px 12px rgba(15, 17, 21, 0.06), 0 20px 48px rgba(15, 17, 21, 0.14);
 }
 
 :where(html) {
@@ -42,9 +72,14 @@
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
+:where(h1, h2, h3, h4) {
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
 ::selection {
   background-color: var(--accent-soft);
-  color: var(--accent-hover);
+  color: var(--text-primary);
 }
 
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
@@ -52,17 +87,27 @@
   outline-offset: 2px;
 }
 
+/* Suppress native browser select arrow so custom chevron renders cleanly */
 select.spread-select {
   -webkit-appearance: none;
   -moz-appearance: none;
   appearance: none;
   background-image: none;
+  vertical-align: middle;
+}
+
+select.spread-select::-ms-expand {
+  display: none;
+}
+
+select.spread-select::picker-icon {
+  display: none;
 }
 
 /* Consistent subtle scrollbars */
 .spread-scrollbar {
   scrollbar-width: thin;
-  scrollbar-color: #d5d9e2 transparent;
+  scrollbar-color: #d1d5db transparent;
 }
 
 .spread-scrollbar::-webkit-scrollbar {
@@ -75,12 +120,12 @@ select.spread-select {
 }
 
 .spread-scrollbar::-webkit-scrollbar-thumb {
-  background-color: #d5d9e2;
+  background-color: #d1d5db;
   border-radius: 9999px;
 }
 
 .spread-scrollbar::-webkit-scrollbar-thumb:hover {
-  background-color: #b5bccb;
+  background-color: #9ca3af;
 }
 
 .spread-scrollbar-none {
@@ -92,9 +137,17 @@ select.spread-select {
   display: none;
 }
 
-/* Tabular numeral helper for prices, counts, and analytics */
+/* Typographic helpers */
 .spread-tabular {
   font-variant-numeric: tabular-nums;
+}
+
+.spread-balance {
+  text-wrap: balance;
+}
+
+.spread-pretty {
+  text-wrap: pretty;
 }
 
 /* Restrained motion primitives */
@@ -104,6 +157,28 @@ select.spread-select {
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes spread-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes spread-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -148,7 +223,15 @@ select.spread-select {
 }
 
 .spread-animate-fade {
-  animation: spread-fade-in 150ms ease-out both;
+  animation: spread-fade-in 160ms ease-out both;
+}
+
+.spread-animate-fade-up {
+  animation: spread-fade-up 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.spread-animate-dropdown {
+  animation: spread-dropdown-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .spread-animate-dialog {
@@ -167,12 +250,35 @@ select.spread-select {
   animation: spread-toast-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.spread-hover-lift {
+  transition:
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 150ms ease;
+}
+
+.spread-hover-lift:hover {
+  transform: translateY(-2px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .spread-animate-fade,
+  .spread-animate-fade-up,
+  .spread-animate-dropdown,
   .spread-animate-dialog,
   .spread-animate-slide-right,
   .spread-animate-slide-left,
   .spread-animate-toast {
     animation: none;
+  }
+
+  .spread-hover-lift {
+    transition:
+      box-shadow 150ms ease,
+      border-color 150ms ease;
+  }
+
+  .spread-hover-lift:hover {
+    transform: none;
   }
 }

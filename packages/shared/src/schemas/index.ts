@@ -15,25 +15,108 @@ const optionalTrimmedString = (max: number) =>
     .nullable()
     .transform((val) => (val && val.length > 0 ? val : null));
 
-const optionalUrlSchema = z
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHAR_REGEX = /[\u0000-\u001f\u007f]/;
+const SINGLE_LEADING_SLASH_PATH_REGEX = /^\/(?![/\\])/;
+
+/**
+ * Returns true only for safe http(s) URLs or single-leading-slash relative paths.
+ * Strictly rejects `javascript:`, `data:`, `vbscript:`, protocol-relative `//`,
+ * backslash tricks (`/\evil.com`), and control characters.
+ */
+export function isSafeUrlOrPath(raw: string): boolean {
+  const val = raw.trim();
+  if (!val || CONTROL_CHAR_REGEX.test(val) || val.includes("\\")) {
+    return false;
+  }
+
+  if (val.startsWith("/")) {
+    if (!SINGLE_LEADING_SLASH_PATH_REGEX.test(val)) return false;
+    if (/^\/(?:%2f|%5c)/i.test(val)) return false;
+    return true;
+  }
+
+  try {
+    const parsed = new URL(val);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Hardened open-redirect guard for auth callback `?next=` targets.
+ * Permits only same-origin relative paths starting with a single `/` and
+ * strictly blocks `//evil.com`, `/\evil.com`, encoded slashes, control chars,
+ * and external origins.
+ */
+export function sanitizeRedirectPath(
+  rawNext: string | null | undefined,
+  fallback = "/"
+): string {
+  if (typeof rawNext !== "string" || rawNext.length === 0) {
+    return fallback;
+  }
+  if (CONTROL_CHAR_REGEX.test(rawNext) || rawNext.includes("\\")) {
+    return fallback;
+  }
+  if (!SINGLE_LEADING_SLASH_PATH_REGEX.test(rawNext)) {
+    return fallback;
+  }
+  if (/^\/(?:%2f|%5c)/i.test(rawNext)) {
+    return fallback;
+  }
+
+  try {
+    const resolved = new URL(rawNext, "https://spread.local");
+    if (resolved.origin !== "https://spread.local") {
+      return fallback;
+    }
+    return rawNext;
+  } catch {
+    return fallback;
+  }
+}
+
+export const safeHrefSchema = z
   .string()
   .trim()
+  .min(1, "Link URL or path is required.")
+  .max(200, "Link URL or path is too long.")
+  .refine(isSafeUrlOrPath, {
+    message: "Must be a valid http(s) URL or relative path starting with '/'.",
+  });
+
+export const optionalSafeHrefSchema = z
+  .string()
+  .trim()
+  .max(200, "Link URL or path is too long.")
   .optional()
   .nullable()
   .transform((val) => (val && val.length > 0 ? val : null))
-  .refine(
-    (val) => {
-      if (val === null) return true;
-      if (val.startsWith("/")) return true;
-      try {
-        const parsed = new URL(val);
-        return parsed.protocol === "http:" || parsed.protocol === "https:";
-      } catch {
-        return false;
-      }
-    },
-    { message: "Must be a valid URL or relative path." }
-  );
+  .refine((val) => val === null || isSafeUrlOrPath(val), {
+    message: "Must be a valid http(s) URL or relative path starting with '/'.",
+  });
+
+export const safeImageUrlSchema = z
+  .string()
+  .trim()
+  .min(1, "Image URL is required.")
+  .max(2048, "Image URL is too long.")
+  .refine(isSafeUrlOrPath, {
+    message: "Image URL must be a valid http(s) URL or relative path starting with '/'.",
+  });
+
+const optionalUrlSchema = z
+  .string()
+  .trim()
+  .max(2048, "URL is too long.")
+  .optional()
+  .nullable()
+  .transform((val) => (val && val.length > 0 ? val : null))
+  .refine((val) => val === null || isSafeUrlOrPath(val), {
+    message: "Must be a valid http(s) URL or relative path starting with '/'.",
+  });
 
 const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const hexColorRegex = /^#[0-9A-Fa-f]{6}$/;
@@ -226,7 +309,7 @@ export const sizeGuideSchema = z.object({
 
 export const productImageInputSchema = z.object({
   id: uuidSchema.optional(),
-  image_url: z.string().trim().min(1, "Image URL is required."),
+  image_url: safeImageUrlSchema,
   alt_text: optionalTrimmedString(200),
   display_order: z.coerce.number().int().min(0).default(0),
   is_primary: z.boolean().default(false),
@@ -250,6 +333,11 @@ export const productVariantInputSchema = z
       .int("Stock quantity must be a whole number.")
       .min(0, "Stock quantity cannot be negative.")
       .default(0),
+    initial_stock_quantity: z.coerce
+      .number()
+      .int("Initial stock quantity must be a whole number.")
+      .min(0, "Initial stock quantity cannot be negative.")
+      .optional(),
     is_available: z.boolean().default(true),
   })
   .refine(
@@ -517,14 +605,14 @@ export const storeSettingsSchema = z.object({
   hero_description: z.string().trim().max(500).default(""),
   hero_image_url: optionalUrlSchema,
   hero_cta_label: z.string().trim().min(1).max(60),
-  hero_cta_href: z.string().trim().min(1).max(200),
+  hero_cta_href: safeHrefSchema,
   hero_secondary_label: optionalTrimmedString(60),
-  hero_secondary_href: optionalTrimmedString(200),
+  hero_secondary_href: optionalSafeHrefSchema,
   promo_banner_title: optionalTrimmedString(160),
   promo_banner_description: optionalTrimmedString(400),
   promo_banner_image_url: optionalUrlSchema,
   promo_banner_cta_label: optionalTrimmedString(60),
-  promo_banner_cta_href: optionalTrimmedString(200),
+  promo_banner_cta_href: optionalSafeHrefSchema,
   shipping_charge: nonNegativeMoneySchema,
   free_shipping_threshold: nonNegativeMoneySchema,
   expected_delivery_text: z.string().trim().min(2).max(120),

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Loader2, Search, SlidersHorizontal, X } from "lucide-react";
+import { Check, ChevronDown, Loader2, Search, SlidersHorizontal, X } from "lucide-react";
 import {
   Button,
   cn,
@@ -10,7 +10,6 @@ import {
   EmptyState,
   Input,
   Pagination,
-  Select,
   Switch,
 } from "@spread/ui";
 import type {
@@ -50,7 +49,31 @@ export function CatalogView({
   const [isPending, startTransition] = React.useTransition();
 
   const [mobileFiltersOpen, setMobileFiltersOpen] = React.useState(false);
+  const [sortMenuOpen, setSortMenuOpen] = React.useState(false);
+  const sortMenuRef = React.useRef<HTMLDivElement | null>(null);
   const [searchDraft, setSearchDraft] = React.useState(activeFilters.q ?? "");
+
+  React.useEffect(() => {
+    if (!sortMenuOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (sortMenuRef.current && !sortMenuRef.current.contains(event.target as Node)) {
+        setSortMenuOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSortMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [sortMenuOpen]);
+
+  const activeSortValue = activeFilters.sort ?? "recommended";
+  const activeSortLabel =
+    SORT_OPTIONS.find((opt) => opt.value === activeSortValue)?.label ?? "Recommended";
   const [minPriceDraft, setMinPriceDraft] = React.useState(
     activeFilters.minPrice !== undefined ? String(activeFilters.minPrice) : ""
   );
@@ -403,10 +426,10 @@ export function CatalogView({
           <div className="flex items-center gap-3">
             <Button
               variant="outline"
-              size="sm"
-              leftIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
+              size="md"
+              leftIcon={<SlidersHorizontal className="h-4 w-4" />}
               onClick={() => setMobileFiltersOpen(true)}
-              className="lg:hidden"
+              className="h-11 px-3.5 lg:hidden"
             >
               Filters
               {activePills.length > 0 ? ` (${activePills.length})` : ""}
@@ -429,17 +452,67 @@ export function CatalogView({
           </div>
 
           <div className="flex items-center gap-2">
-            <label htmlFor="catalog-sort" className="text-xs font-medium text-ink-secondary">
+            <span
+              id="catalog-sort-label"
+              className="hidden text-xs font-medium text-ink-secondary sm:inline"
+            >
               Sort by
-            </label>
-            <div className="w-44">
-              <Select
+            </span>
+            <div className="relative w-44 sm:w-48" ref={sortMenuRef}>
+              <button
                 id="catalog-sort"
-                selectSize="sm"
-                value={activeFilters.sort ?? "recommended"}
-                options={SORT_OPTIONS}
-                onChange={(e) => updateParams({ sort: e.target.value })}
-              />
+                type="button"
+                aria-labelledby="catalog-sort-label catalog-sort"
+                aria-haspopup="listbox"
+                aria-expanded={sortMenuOpen}
+                onClick={() => setSortMenuOpen((prev) => !prev)}
+                className="flex h-11 w-full items-center justify-between gap-2 rounded-md border border-border-subtle bg-bg-primary px-3 text-sm font-medium text-ink-primary shadow-subtle transition-colors duration-150 hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 sm:h-10"
+              >
+                <span className="truncate">{activeSortLabel}</span>
+                <ChevronDown
+                  className={cn(
+                    "h-4 w-4 shrink-0 text-ink-muted transition-transform duration-150",
+                    sortMenuOpen && "rotate-180"
+                  )}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {sortMenuOpen ? (
+                <ul
+                  role="listbox"
+                  aria-label="Sort products"
+                  className="spread-animate-dropdown absolute right-0 top-full z-30 mt-1.5 w-full min-w-[196px] rounded-lg border border-border-subtle bg-bg-primary p-1.5 shadow-modal"
+                >
+                  {SORT_OPTIONS.map((opt) => {
+                    const selected = opt.value === activeSortValue;
+                    return (
+                      <li key={opt.value} role="option" aria-selected={selected}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSortMenuOpen(false);
+                            if (!selected) {
+                              updateParams({ sort: opt.value });
+                            }
+                          }}
+                          className={cn(
+                            "flex w-full items-center justify-between gap-2 rounded-sm px-2.5 py-2 text-left text-sm transition-colors",
+                            selected
+                              ? "bg-bg-secondary font-semibold text-ink-primary"
+                              : "text-ink-secondary hover:bg-bg-secondary hover:text-ink-primary"
+                          )}
+                        >
+                          <span className="truncate">{opt.label}</span>
+                          {selected ? (
+                            <Check className="h-3.5 w-3.5 shrink-0 text-ink-primary" aria-hidden="true" />
+                          ) : null}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
             </div>
           </div>
         </div>
@@ -450,14 +523,14 @@ export function CatalogView({
             {activePills.map((pill) => (
               <span
                 key={pill.key}
-                className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-bg-secondary py-1 pl-3 pr-2 text-xs font-medium text-ink-primary"
+                className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-bg-secondary py-1 pl-3 pr-1.5 text-xs font-medium text-ink-primary"
               >
                 {pill.label}
                 <button
                   type="button"
                   onClick={pill.onRemove}
                   aria-label={`Remove filter ${pill.label}`}
-                  className="inline-flex h-4 w-4 items-center justify-center rounded-full text-ink-secondary hover:bg-[#E2E5EB] hover:text-ink-primary"
+                  className="inline-flex h-5 w-5 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-bg-tertiary hover:text-ink-primary"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -466,9 +539,9 @@ export function CatalogView({
             <button
               type="button"
               onClick={clearAllFilters}
-              className="text-xs font-medium text-accent hover:text-accent-hover"
+              className="inline-flex h-7 items-center rounded-full px-2.5 text-xs font-medium text-accent transition-colors hover:bg-accent-soft hover:text-accent-hover"
             >
-              Clear filters
+              Clear all
             </button>
           </div>
         ) : null}
@@ -484,8 +557,13 @@ export function CatalogView({
           {result.products.length > 0 ? (
             <>
               <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3">
-                {result.products.map((product) => (
-                  <ProductCard key={product.id} product={product} currency={currency} />
+                {result.products.map((product, index) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    currency={currency}
+                    priority={index < 2}
+                  />
                 ))}
               </div>
 

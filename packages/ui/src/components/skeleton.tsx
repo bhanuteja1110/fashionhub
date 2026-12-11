@@ -7,7 +7,10 @@ export function Skeleton({ className, ...props }: SkeletonProps) {
   return (
     <div
       aria-hidden="true"
-      className={cn("animate-pulse rounded-md bg-[#ECEEF2]", className)}
+      className={cn(
+        "animate-pulse rounded-md bg-bg-tertiary motion-reduce:animate-none",
+        className
+      )}
       {...props}
     />
   );
@@ -64,7 +67,7 @@ export function TableSkeleton({
     >
       {showHeader ? (
         <div
-          className="grid gap-4 border-b border-border-subtle bg-bg-secondary px-4 py-3"
+          className="grid gap-4 border-b border-border-subtle bg-bg-secondary/80 px-4 py-3"
           style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
         >
           {Array.from({ length: columns }).map((_, colIndex) => (
@@ -73,7 +76,7 @@ export function TableSkeleton({
         </div>
       ) : null}
 
-      <div className="divide-y divide-[#E7E9EE]">
+      <div className="divide-y divide-border-subtle">
         {Array.from({ length: rows }).map((_, rowIndex) => (
           <div
             key={rowIndex}
@@ -84,8 +87,9 @@ export function TableSkeleton({
           >
             {Array.from({ length: columns }).map((_, colIndex) => {
               const widthClass =
-                columnWidthPattern[(rowIndex + colIndex) % columnWidthPattern.length] ??
-                "w-1/2";
+                columnWidthPattern[
+                  (rowIndex + colIndex) % columnWidthPattern.length
+                ] ?? "w-1/2";
               return (
                 <Skeleton
                   key={colIndex}

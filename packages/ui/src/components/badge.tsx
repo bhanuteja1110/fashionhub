@@ -21,21 +21,21 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 const variantClasses: Record<BadgeVariant, string> = {
   default: "border-transparent bg-[#111318] text-white",
   secondary: "border-border-subtle bg-bg-secondary text-ink-primary",
-  accent: "border-[#DBEAFE] bg-accent-soft text-accent",
-  success: "border-[#BBF7D0] bg-[#F0FDF4] text-[#15803D]",
-  warning: "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]",
-  error: "border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]",
-  outline: "border-border-subtle bg-transparent text-ink-secondary",
+  accent: "border-accent/20 bg-accent-soft text-accent",
+  success: "border-status-success/20 bg-[#F0FDF4] text-status-success",
+  warning: "border-status-warning/25 bg-[#FFFBEB] text-status-warning",
+  error: "border-status-error/20 bg-[#FEF2F2] text-[#B91C1C]",
+  outline: "border-border-subtle bg-bg-primary text-ink-secondary",
 };
 
 const dotClasses: Record<BadgeVariant, string> = {
   default: "bg-white",
-  secondary: "bg-[#747985]",
-  accent: "bg-[#2563EB]",
-  success: "bg-[#16A34A]",
-  warning: "bg-[#D97706]",
-  error: "bg-[#DC2626]",
-  outline: "bg-[#747985]",
+  secondary: "bg-ink-muted",
+  accent: "bg-accent",
+  success: "bg-status-success",
+  warning: "bg-status-warning",
+  error: "bg-status-error",
+  outline: "bg-ink-muted",
 };
 
 const sizeClasses: Record<BadgeSize, string> = {
@@ -54,7 +54,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center whitespace-nowrap rounded-full border font-medium leading-5",
+        "inline-flex items-center whitespace-nowrap rounded-full border font-medium leading-5 tracking-[-0.005em]",
         variantClasses[variant],
         sizeClasses[size],
         className

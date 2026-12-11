@@ -7,15 +7,16 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: "Shopping Cart",
   description: "Review your selected SPREAD items before checkout.",
+  robots: { index: false, follow: false },
 };
 
 export default async function CartPage() {
   const settings = await getStoreSettings();
 
   return (
-    <div className="spread-container py-10 lg:py-12">
+    <div className="spread-container py-10 pb-28 lg:py-12 lg:pb-12">
       <div className="mb-8 border-b border-border-subtle pb-5">
-        <h1 className="text-3xl font-semibold tracking-[-0.025em] text-ink-primary">
+        <h1 className="font-display spread-balance text-3xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-[34px]">
           Shopping Cart
         </h1>
         <p className="mt-1 text-sm text-ink-secondary">

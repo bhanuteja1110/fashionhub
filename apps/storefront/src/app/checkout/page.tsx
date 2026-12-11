@@ -18,6 +18,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Checkout",
   description: "Complete your SPREAD order with verified live pricing and secure payment.",
+  robots: { index: false, follow: false },
 };
 
 const UUID_REGEX =
@@ -64,6 +65,7 @@ export default async function CheckoutPage({
   ]);
 
   let isBuyNow = false;
+  let buyNowUnavailable = false;
   let items = await getUserCart(user.id);
 
   if (rawBuyNow && supabase) {
@@ -73,9 +75,12 @@ export default async function CheckoutPage({
       const hydratedBuyNow = await hydrateVariantsForCart(supabase, [
         { variant_id: variantId.trim(), quantity: qty },
       ]);
+      isBuyNow = true;
       if (hydratedBuyNow.length > 0) {
         items = hydratedBuyNow;
-        isBuyNow = true;
+      } else {
+        items = [];
+        buyNowUnavailable = true;
       }
     }
   }
@@ -89,7 +94,7 @@ export default async function CheckoutPage({
   return (
     <div className="spread-container py-10 lg:py-12">
       <div className="mb-8 border-b border-border-subtle pb-5">
-        <h1 className="text-3xl font-semibold tracking-[-0.025em] text-ink-primary">
+        <h1 className="font-display spread-balance text-3xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-[34px]">
           Checkout
         </h1>
         <p className="mt-1 text-sm text-ink-secondary">
@@ -102,6 +107,7 @@ export default async function CheckoutPage({
       <CheckoutClient
         items={items}
         isBuyNow={isBuyNow}
+        buyNowUnavailable={buyNowUnavailable}
         initialAddresses={addresses}
         userEmail={profile?.email || user.email || ""}
         userName={profile?.full_name || ""}

@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
-import { productStatusSchema } from "@spread/shared";
+import { PUBLIC_PRODUCT_COLUMNS, productStatusSchema } from "@spread/shared";
 import { requireOwnerApi } from "@/lib/owner-auth";
 import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
@@ -64,7 +64,7 @@ export async function PATCH(
     .from("products")
     .update({ product_status: parsed.data.product_status })
     .eq("id", id)
-    .select("*")
+    .select(PUBLIC_PRODUCT_COLUMNS)
     .single();
 
   if (error || !updated) {
@@ -80,10 +80,17 @@ export async function PATCH(
     .eq("id", product.category_id)
     .maybeSingle();
 
-  void revalidateStorefront({
-    productSlug: product.slug,
-    categorySlug: category?.slug ?? null,
-    type: "product",
+  const categorySlug = category?.slug ?? null;
+  after(async () => {
+    try {
+      await revalidateStorefront({
+        productSlug: product.slug,
+        categorySlug,
+        type: "product",
+      });
+    } catch (err) {
+      console.error("[owner/api/products/[id]/status] Storefront revalidation failed:", err);
+    }
   });
 
   return NextResponse.json({ product: updated });

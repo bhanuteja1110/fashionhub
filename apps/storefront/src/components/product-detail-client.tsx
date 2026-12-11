@@ -209,18 +209,26 @@ export function ProductDetailClient({
         <div className="space-y-3 lg:col-span-7">
           <div className="group relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-border-subtle bg-bg-secondary">
             <StoreImage
+              key={currentImage?.url ?? "empty"}
               src={currentImage?.url}
               alt={currentImage?.alt || product.name}
               fill
               priority
+              objectPosition="top"
               sizes="(max-width: 1024px) 100vw, 56vw"
+              className="spread-animate-fade object-top"
             />
+            {gallery.length > 1 ? (
+              <span className="spread-tabular pointer-events-none absolute bottom-3.5 left-3.5 rounded-full border border-border-subtle bg-bg-primary/90 px-2.5 py-1 text-[11px] font-medium text-ink-primary shadow-subtle backdrop-blur-sm">
+                {activeImageIdx + 1} / {gallery.length}
+              </span>
+            ) : null}
             {currentImage ? (
               <button
                 type="button"
                 onClick={() => setLightboxOpen(true)}
                 aria-label="Zoom product image"
-                className="absolute bottom-3.5 right-3.5 inline-flex h-10 items-center gap-1.5 rounded-md border border-border-subtle bg-bg-primary/95 px-3 text-xs font-medium text-ink-primary shadow-card transition-colors hover:bg-bg-primary"
+                className="absolute bottom-3.5 right-3.5 inline-flex h-10 items-center gap-1.5 rounded-md border border-border-subtle bg-bg-primary/95 px-3 text-xs font-medium text-ink-primary shadow-card backdrop-blur-sm transition-colors hover:bg-bg-primary"
               >
                 <ZoomIn className="h-4 w-4" aria-hidden="true" />
                 Zoom
@@ -235,7 +243,7 @@ export function ProductDetailClient({
                   onClick={() =>
                     setActiveImageIdx((i) => (i - 1 + gallery.length) % gallery.length)
                   }
-                  className="absolute left-3 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-border-subtle bg-bg-primary/90 text-ink-primary shadow-subtle transition-colors hover:bg-bg-primary"
+                  className="absolute left-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-border-subtle bg-bg-primary/90 text-ink-primary shadow-subtle backdrop-blur-sm transition-colors hover:bg-bg-primary"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -243,7 +251,7 @@ export function ProductDetailClient({
                   type="button"
                   aria-label="Next image"
                   onClick={() => setActiveImageIdx((i) => (i + 1) % gallery.length)}
-                  className="absolute right-3 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-border-subtle bg-bg-primary/90 text-ink-primary shadow-subtle transition-colors hover:bg-bg-primary"
+                  className="absolute right-3 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-border-subtle bg-bg-primary/90 text-ink-primary shadow-subtle backdrop-blur-sm transition-colors hover:bg-bg-primary"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -263,13 +271,19 @@ export function ProductDetailClient({
                     aria-label={`View image ${idx + 1}`}
                     aria-current={isActive ? "true" : undefined}
                     className={cn(
-                      "relative aspect-[4/5] overflow-hidden rounded-md border bg-bg-secondary transition-all",
+                      "relative aspect-[4/5] overflow-hidden rounded-md border bg-bg-secondary transition-all duration-150",
                       isActive
-                        ? "border-accent ring-2 ring-accent/20"
-                        : "border-border-subtle opacity-75 hover:opacity-100"
+                        ? "border-ink-primary ring-2 ring-ink-primary/15"
+                        : "border-border-subtle opacity-75 hover:border-border-strong hover:opacity-100"
                     )}
                   >
-                    <StoreImage src={img.url} alt={img.alt} fill sizes="120px" />
+                    <StoreImage
+                      src={img.url}
+                      alt={img.alt}
+                      fill
+                      objectPosition="top"
+                      sizes="120px"
+                    />
                   </button>
                 );
               })}
@@ -299,7 +313,7 @@ export function ProductDetailClient({
                 ) : null}
               </div>
 
-              <h1 className="mt-2 text-2xl font-semibold tracking-[-0.025em] text-ink-primary sm:text-3xl">
+              <h1 className="mt-2 font-display spread-balance text-2xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-3xl lg:text-[32px]">
                 {product.name}
               </h1>
 
@@ -454,14 +468,14 @@ export function ProductDetailClient({
 
             {/* Primary Actions */}
             <div className="space-y-2.5">
-              <div className="flex gap-2.5">
+              <div className="flex w-full items-center gap-2.5">
                 <Button
                   size="lg"
-                  fullWidth
                   loading={addingToCart}
                   disabled={!purchasability.purchasable}
                   leftIcon={<ShoppingBag className="h-4 w-4" />}
                   onClick={handleAddToCart}
+                  className="min-w-0 flex-1 shrink"
                 >
                   {purchasability.purchasable
                     ? "Add to Cart"
@@ -686,6 +700,46 @@ export function ProductDetailClient({
           </Table>
         </Dialog>
       ) : null}
+      {/* Sticky Mobile Bottom Add-to-Cart Bar */}
+      <div
+        aria-label="Quick purchase bar"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border-subtle bg-bg-primary/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-elevated backdrop-blur-md lg:hidden"
+      >
+        <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-1.5">
+              <span className="spread-tabular text-base font-semibold text-ink-primary">
+                {formatCurrency(sellingPrice, currency)}
+              </span>
+              {originalPrice ? (
+                <span className="spread-tabular text-xs text-ink-muted line-through">
+                  {formatCurrency(originalPrice, currency)}
+                </span>
+              ) : null}
+            </div>
+            <p className="truncate text-[11px] text-ink-secondary">
+              {activeVariant && attributeKeys.length > 0
+                ? attributeKeys
+                    .map((k) => selectedAttrs[k])
+                    .filter(Boolean)
+                    .join(" · ")
+                : stockStatus === "out_of_stock"
+                  ? "Out of stock"
+                  : "In stock"}
+            </p>
+          </div>
+          <Button
+            size="lg"
+            loading={addingToCart}
+            disabled={!purchasability.purchasable}
+            leftIcon={<ShoppingBag className="h-4 w-4" />}
+            onClick={handleAddToCart}
+            className="min-w-[160px] shrink-0"
+          >
+            {purchasability.purchasable ? "Add to Cart" : "Out of Stock"}
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }

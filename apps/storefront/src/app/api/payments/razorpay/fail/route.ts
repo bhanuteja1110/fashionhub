@@ -45,16 +45,37 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Valid order_id is required." }, { status: 400 });
   }
 
-  // Confirm order belongs to the authenticated customer
+  // Confirm order belongs to the authenticated customer and is eligible for online payment failure
   const { data: order } = await supabase
     .from("orders")
-    .select("id")
+    .select("id, payment_method, order_status, payment_status")
     .eq("id", parsed.data.order_id)
     .eq("user_id", user.id)
     .maybeSingle();
 
   if (!order) {
     return NextResponse.json({ error: "Order not found." }, { status: 404 });
+  }
+
+  if (order.payment_method !== "razorpay") {
+    return NextResponse.json(
+      { error: "Payment failure reporting is only valid for online Razorpay orders." },
+      { status: 400 }
+    );
+  }
+
+  if (order.payment_status === "paid") {
+    return NextResponse.json(
+      { error: "Cannot mark an already paid order as failed." },
+      { status: 400 }
+    );
+  }
+
+  if (order.order_status !== "pending") {
+    return NextResponse.json(
+      { error: "Only pending orders awaiting payment can be marked as failed." },
+      { status: 400 }
+    );
   }
 
   const admin = createSupabaseAdminClient();

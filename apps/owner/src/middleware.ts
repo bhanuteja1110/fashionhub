@@ -22,8 +22,8 @@ function isProtectedRoute(pathname: string): boolean {
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Allow unconfigured setup screens to load cleanly with HTTP 200.
-  if (!isSupabaseConfigured()) {
+  // Allow unconfigured setup screens and PKCE auth callbacks to proceed uninterrupted.
+  if (!isSupabaseConfigured() || pathname === "/auth/callback") {
     return NextResponse.next();
   }
 

@@ -115,7 +115,7 @@ export function Pagination({
             aria-label="Previous page"
             className={cn(
               "inline-flex h-9 items-center gap-1 rounded-md border border-border-subtle bg-bg-primary px-2.5 text-[13px] font-medium text-ink-primary shadow-subtle transition-colors",
-              "hover:border-[#D5D9E2] hover:bg-bg-secondary",
+              "hover:border-border-strong hover:bg-bg-secondary",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1",
               "disabled:pointer-events-none disabled:opacity-45"
             )}
@@ -131,7 +131,7 @@ export function Pagination({
                   <span
                     key={token}
                     aria-hidden="true"
-                    className="inline-flex h-9 w-8 items-center justify-center text-ink-secondary"
+                    className="inline-flex h-9 w-8 items-center justify-center text-ink-muted"
                   >
                     <MoreHorizontal className="h-4 w-4" />
                   </span>
@@ -156,7 +156,7 @@ export function Pagination({
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1",
                     "disabled:pointer-events-none disabled:opacity-50",
                     isCurrent
-                      ? "border border-accent bg-accent text-white shadow-subtle"
+                      ? "border border-[#111318] bg-[#111318] text-white shadow-subtle"
                       : "border border-transparent text-ink-primary hover:bg-bg-secondary"
                   )}
                 >
@@ -173,7 +173,7 @@ export function Pagination({
             aria-label="Next page"
             className={cn(
               "inline-flex h-9 items-center gap-1 rounded-md border border-border-subtle bg-bg-primary px-2.5 text-[13px] font-medium text-ink-primary shadow-subtle transition-colors",
-              "hover:border-[#D5D9E2] hover:bg-bg-secondary",
+              "hover:border-border-strong hover:bg-bg-secondary",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1",
               "disabled:pointer-events-none disabled:opacity-45"
             )}

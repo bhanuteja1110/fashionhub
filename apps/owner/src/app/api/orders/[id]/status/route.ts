@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import {
   canTransitionOrderStatus,
   orderStatusUpdateSchema,
@@ -77,7 +77,9 @@ export async function PATCH(
     );
   }
 
-  // Trigger customer notification honestly on shipped / delivered transitions (non-blocking)
+  // Prepare customer notification & storefront inventory revalidation safely inside after()
+  let notificationTask: (() => Promise<unknown>) | null = null;
+
   if (order.customer_email_snapshot && (new_status === "shipped" || new_status === "delivered")) {
     const { data: settings } = await auth.supabase
       .from("store_settings")
@@ -96,18 +98,31 @@ export async function PATCH(
     };
 
     if (new_status === "shipped") {
-      void sendOrderShippedNotification({
+      const shippedPayload = {
         ...basePayload,
         courierName: courier_name || order.courier_name,
         trackingNumber: tracking_number || order.tracking_number,
-      });
+      };
+      notificationTask = () => sendOrderShippedNotification(shippedPayload);
     } else if (new_status === "delivered") {
-      void sendOrderDeliveredNotification(basePayload);
+      notificationTask = () => sendOrderDeliveredNotification(basePayload);
     }
   }
 
-  if (result.stock_restored) {
-    void revalidateStorefront({ type: "inventory" });
+  const stockRestored = Boolean(result.stock_restored);
+  if (notificationTask || stockRestored) {
+    after(async () => {
+      const tasks: Promise<unknown>[] = [];
+      if (notificationTask) tasks.push(notificationTask());
+      if (stockRestored) tasks.push(revalidateStorefront({ type: "inventory" }));
+
+      const settled = await Promise.allSettled(tasks);
+      for (const item of settled) {
+        if (item.status === "rejected") {
+          console.error("[owner/api/orders/[id]/status] Background task failed:", item.reason);
+        }
+      }
+    });
   }
 
   return NextResponse.json({ result });

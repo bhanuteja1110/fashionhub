@@ -164,7 +164,7 @@ export function AddressesClient({
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 border-b border-border-subtle pb-5 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
+          <h1 className="font-display spread-balance text-2xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-[26px]">
             Saved Addresses
           </h1>
           <p className="mt-1 text-sm text-ink-secondary">

@@ -1,13 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isSupabaseConfigured } from "@spread/shared";
+import { isSupabaseConfigured, sanitizeRedirectPath } from "@spread/shared";
 import { getRequestSupabaseClient } from "@/lib/supabase-helpers";
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
   const code = searchParams.get("code");
-  const rawNext = searchParams.get("next") ?? "/";
-  // Prevent open redirects
-  const safeNext = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
+  const safeNext = sanitizeRedirectPath(searchParams.get("next"), "/");
 
   if (!isSupabaseConfigured()) {
     return NextResponse.redirect(`${origin}/login`);

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireOwnerApi } from "@/lib/owner-auth";
 
+const orderIdSchema = z.string().uuid("Invalid order identifier.");
+
 const codSettlementSchema = z.object({
   reference: z
     .string()
@@ -24,6 +26,9 @@ export async function POST(
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
+  if (!orderIdSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Invalid order identifier." }, { status: 400 });
+  }
 
   let body: unknown = {};
   try {
@@ -82,7 +87,7 @@ export async function POST(
     );
   }
 
-  await auth.supabase
+  const { error: paymentErr } = await auth.supabase
     .from("payments")
     .update({
       payment_status: "paid",
@@ -90,6 +95,37 @@ export async function POST(
       verified_at: nowIso,
     })
     .eq("order_id", id);
+
+  if (paymentErr) {
+    // Roll back order payment_status to preserve orders <-> payments consistency
+    await auth.supabase
+      .from("orders")
+      .update({ payment_status: order.payment_status })
+      .eq("id", id);
+
+    return NextResponse.json(
+      { error: paymentErr.message || "Failed to record COD payment confirmation." },
+      { status: 500 }
+    );
+  }
+
+  const auditNote = parsed.data.reference
+    ? `COD payment confirmed by owner (Ref: ${parsed.data.reference})`
+    : "COD payment confirmed by owner";
+
+  const { error: historyErr } = await auth.supabase
+    .from("order_status_history")
+    .insert({
+      order_id: id,
+      previous_status: order.order_status,
+      new_status: order.order_status,
+      note: auditNote,
+      changed_by: auth.session.user.id,
+    });
+
+  if (historyErr) {
+    console.error("[owner/api/orders/cod-payment] Failed to insert audit history:", historyErr);
+  }
 
   return NextResponse.json({
     order_id: id,

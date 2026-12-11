@@ -56,10 +56,10 @@ const positionClasses: Record<ToastPosition, string> = {
 
 const variantIconStyles: Record<ToastVariant, string> = {
   default: "text-ink-primary",
-  info: "text-[#2563EB]",
-  success: "text-[#16A34A]",
-  warning: "text-[#D97706]",
-  error: "text-[#DC2626]",
+  info: "text-accent",
+  success: "text-status-success",
+  warning: "text-status-warning",
+  error: "text-status-error",
 };
 
 function ToastIcon({ variant }: { variant: ToastVariant }) {
@@ -183,8 +183,8 @@ export function ToastProvider({
               key={item.id}
               role={isAlert ? "alert" : "status"}
               className={cn(
-                "spread-animate-toast pointer-events-auto flex w-full items-start gap-3 rounded-lg border border-border-subtle bg-bg-primary p-4 text-ink-primary shadow-modal",
-                item.variant === "error" && "border-[#FECACA]"
+                "spread-animate-toast pointer-events-auto flex w-full items-start gap-3 rounded-lg border border-border-subtle bg-bg-primary p-4 text-ink-primary shadow-elevated",
+                item.variant === "error" && "border-status-error/30"
               )}
             >
               {item.variant !== "default" ? (

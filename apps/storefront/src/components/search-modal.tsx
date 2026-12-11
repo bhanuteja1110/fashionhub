@@ -4,13 +4,14 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Clock, Loader2, Search, X } from "lucide-react";
-import { formatCurrency, getEffectiveVariantPrice } from "@spread/shared";
+import { formatCurrency } from "@spread/shared";
 import { Dialog, Input } from "@spread/ui";
 import {
   clearRecentSearches,
   pushRecentSearch,
   readRecentSearches,
 } from "@/lib/guest-cart";
+import { getProductDisplayPrice } from "@/lib/product-pricing";
 import type { CategoryWithCount, StorefrontProduct } from "@/lib/types";
 import { useCartWishlist } from "./cart-wishlist-provider";
 import { StoreImage } from "./store-image";
@@ -260,9 +261,14 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
-                <ul className="mt-2.5 divide-y divide-[#E7E9EE] rounded-lg border border-border-subtle">
+                <ul className="mt-2.5 divide-y divide-border-subtle rounded-lg border border-border-subtle">
                   {products.map((product) => {
-                    const { sellingPrice, originalPrice } = getEffectiveVariantPrice(product);
+                    const { sellingPrice, originalPrice } = getProductDisplayPrice(product);
+                    const thumbSrc =
+                      product.main_image_url ||
+                      product.images?.find((img) => img.is_primary)?.image_url ||
+                      product.images?.[0]?.image_url ||
+                      null;
                     return (
                       <li key={product.id}>
                         <Link
@@ -275,10 +281,11 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
                         >
                           <div className="relative h-14 w-11 shrink-0 overflow-hidden rounded-sm border border-border-subtle bg-bg-secondary">
                             <StoreImage
-                              src={product.main_image_url}
+                              src={thumbSrc}
                               alt={product.name}
                               fill
                               sizes="44px"
+                              objectPosition="top"
                             />
                           </div>
                           <div className="min-w-0 flex-1">

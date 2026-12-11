@@ -4,6 +4,7 @@ import { cn } from "../utils/cn";
 
 export type ButtonVariant =
   | "primary"
+  | "accent"
   | "secondary"
   | "outline"
   | "ghost"
@@ -23,15 +24,17 @@ export interface ButtonProps
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "border border-transparent bg-accent text-white shadow-subtle hover:bg-accent-hover active:bg-[#1E40AF] focus-visible:ring-accent",
+    "border border-[#111318] bg-[#111318] text-white shadow-subtle hover:border-[#232730] hover:bg-[#232730] active:border-[#090A0D] active:bg-[#090A0D] focus-visible:ring-accent",
+  accent:
+    "border border-transparent bg-accent text-white shadow-subtle hover:bg-accent-hover active:brightness-95 focus-visible:ring-accent",
   secondary:
-    "border border-transparent bg-bg-secondary text-ink-primary hover:bg-[#ECEEF2] active:bg-[#E2E5EB] focus-visible:ring-accent",
+    "border border-transparent bg-bg-secondary text-ink-primary hover:bg-bg-tertiary active:bg-[#E7E7E2] focus-visible:ring-accent",
   outline:
-    "border border-border-subtle bg-bg-primary text-ink-primary shadow-subtle hover:border-[#D5D9E2] hover:bg-bg-secondary active:bg-[#ECEEF2] focus-visible:ring-accent",
+    "border border-border-subtle bg-bg-primary text-ink-primary shadow-subtle hover:border-border-strong hover:bg-bg-secondary active:bg-bg-tertiary focus-visible:ring-accent",
   ghost:
-    "border border-transparent bg-transparent text-ink-primary hover:bg-bg-secondary active:bg-[#ECEEF2] focus-visible:ring-accent",
+    "border border-transparent bg-transparent text-ink-primary hover:bg-bg-secondary active:bg-bg-tertiary focus-visible:ring-accent",
   danger:
-    "border border-transparent bg-[#DC2626] text-white shadow-subtle hover:bg-[#B91C1C] active:bg-[#991B1B] focus-visible:ring-[#DC2626]",
+    "border border-transparent bg-status-error text-white shadow-subtle hover:bg-[#B91C1C] active:bg-[#991B1B] focus-visible:ring-status-error",
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
@@ -51,7 +54,7 @@ export function buttonVariants(options?: {
   const size = options?.size ?? "md";
 
   return cn(
-    "inline-flex shrink-0 items-center justify-center whitespace-nowrap font-medium transition-colors duration-150 select-none",
+    "inline-flex shrink-0 items-center justify-center whitespace-nowrap font-medium tracking-[-0.005em] transition-all duration-150 ease-out select-none active:scale-[0.985] motion-reduce:active:scale-100",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-bg-primary",
     "disabled:pointer-events-none disabled:opacity-50",
     variantClasses[variant],

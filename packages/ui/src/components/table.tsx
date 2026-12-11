@@ -37,7 +37,10 @@ export const TableHeader = React.forwardRef<
   return (
     <thead
       ref={ref}
-      className={cn("border-b border-border-subtle bg-bg-secondary", className)}
+      className={cn(
+        "border-b border-border-subtle bg-bg-secondary/80",
+        className
+      )}
       {...props}
     />
   );
@@ -52,7 +55,7 @@ export const TableBody = React.forwardRef<
   return (
     <tbody
       ref={ref}
-      className={cn("divide-y divide-[#E7E9EE] bg-bg-primary", className)}
+      className={cn("divide-y divide-border-subtle bg-bg-primary", className)}
       {...props}
     />
   );
@@ -70,7 +73,7 @@ export const TableRow = React.forwardRef<HTMLTableRowElement, TableRowProps>(
         ref={ref}
         data-selected={selected ? "true" : undefined}
         className={cn(
-          "transition-colors duration-100 hover:bg-bg-secondary data-[selected=true]:bg-accent-soft",
+          "transition-colors duration-100 hover:bg-bg-secondary/70 data-[selected=true]:bg-accent-soft/75",
           className
         )}
         {...props}
@@ -96,7 +99,7 @@ export const TableHead = React.forwardRef<HTMLTableCellElement, TableHeadProps>(
       <th
         ref={ref}
         className={cn(
-          "h-10 whitespace-nowrap px-4 align-middle text-[11.5px] font-semibold uppercase tracking-[0.05em] text-ink-secondary",
+          "h-10 whitespace-nowrap px-4 align-middle text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-secondary",
           alignClasses[align],
           className
         )}

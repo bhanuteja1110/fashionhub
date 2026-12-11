@@ -117,7 +117,7 @@ export default async function CategoryPage({
 
           <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
             <div className="space-y-2 lg:col-span-7">
-              <h1 className="text-3xl font-semibold tracking-[-0.025em] text-ink-primary sm:text-4xl">
+              <h1 className="font-display spread-balance text-3xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-4xl">
                 {category.name}
               </h1>
               {category.description ? (
@@ -135,6 +135,7 @@ export default async function CategoryPage({
                     alt={category.name}
                     fill
                     priority
+                    objectPosition="top"
                     sizes="(max-width: 1024px) 100vw, 40vw"
                   />
                 </div>

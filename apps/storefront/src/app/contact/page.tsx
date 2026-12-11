@@ -16,10 +16,10 @@ export default async function ContactPage() {
 
   return (
     <div className="spread-container max-w-4xl py-12 lg:py-16">
-      <p className="text-xs font-semibold uppercase tracking-[0.12em] text-accent">
+      <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-accent">
         Customer Support
       </p>
-      <h1 className="mt-2 text-3xl font-semibold tracking-[-0.025em] text-ink-primary sm:text-4xl">
+      <h1 className="mt-2 font-display spread-balance text-3xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-4xl">
         Contact {storeName}
       </h1>
       <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-secondary sm:text-base">
@@ -31,7 +31,9 @@ export default async function ContactPage() {
           <div className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-bg-secondary text-accent">
             <Mail className="h-5 w-5" aria-hidden="true" />
           </div>
-          <h2 className="mt-4 text-sm font-semibold text-ink-primary">Email Support</h2>
+          <h2 className="mt-4 font-display text-sm font-semibold text-ink-primary">
+            Email Support
+          </h2>
           <p className="mt-1 text-xs text-ink-secondary">
             Direct assistance for orders and product questions.
           </p>
@@ -49,7 +51,7 @@ export default async function ContactPage() {
           <div className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-bg-secondary text-accent">
             <Phone className="h-5 w-5" aria-hidden="true" />
           </div>
-          <h2 className="mt-4 text-sm font-semibold text-ink-primary">Phone</h2>
+          <h2 className="mt-4 font-display text-sm font-semibold text-ink-primary">Phone</h2>
           <p className="mt-1 text-xs text-ink-secondary">
             Speak with our store team during business hours.
           </p>
@@ -67,7 +69,7 @@ export default async function ContactPage() {
           <div className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-bg-secondary text-accent">
             <MapPin className="h-5 w-5" aria-hidden="true" />
           </div>
-          <h2 className="mt-4 text-sm font-semibold text-ink-primary">Address</h2>
+          <h2 className="mt-4 font-display text-sm font-semibold text-ink-primary">Address</h2>
           <p className="mt-1 text-xs text-ink-secondary">Registered business address.</p>
           <p className="mt-3 text-sm text-ink-primary">
             {settings.business_address || "Available upon request via email support."}
@@ -76,7 +78,9 @@ export default async function ContactPage() {
       </div>
 
       <div className="mt-10 rounded-lg border border-border-subtle bg-bg-secondary p-6">
-        <h2 className="text-sm font-semibold text-ink-primary">Helpful Quick Links</h2>
+        <h2 className="font-display text-sm font-semibold text-ink-primary">
+          Helpful Quick Links
+        </h2>
         <div className="mt-3 flex flex-wrap gap-4 text-sm">
           <Link href="/account/orders" className="font-medium text-accent hover:underline">
             Track My Orders

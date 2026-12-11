@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  PUBLIC_PRODUCT_COLUMNS,
   createAttributesFingerprint,
   getPublicEnv,
   getServerEnv,
@@ -196,9 +197,18 @@ describe.skipIf(!LIVE_TESTS_ENABLED)(
       });
       expect(custCatErr).not.toBeNull();
 
-      // Anon cannot select cost_price from products directly
+      // Neither anon nor authenticated customers can select cost_price from products directly
       const { error: anonCostErr } = await anon.from("products").select("id, cost_price").limit(1);
       expect(anonCostErr).not.toBeNull();
+
+      const { error: custCostErr } = await customerAClient
+        .from("products")
+        .select("id, cost_price")
+        .limit(1);
+      expect(custCostErr).not.toBeNull();
+
+      const { error: custCostRpcErr } = await customerAClient.rpc("get_owner_product_costs", {});
+      expect(custCostRpcErr).not.toBeNull();
 
       // store_settings rejects secret payment credentials via DB CHECK constraint
       const { error: secretSettingsErr } = await ownerClient
@@ -241,10 +251,18 @@ describe.skipIf(!LIVE_TESTS_ENABLED)(
           product_status: "published",
           track_inventory: true,
         })
-        .select("*")
+        .select(PUBLIC_PRODUCT_COLUMNS)
         .single();
       expect(prodErr).toBeNull();
       createdProductId = prod!.id;
+
+      // Owner can read cost_price exclusively via SECURITY DEFINER RPC
+      const { data: costRows, error: ownerCostErr } = await ownerClient.rpc(
+        "get_owner_product_costs",
+        { p_product_ids: [createdProductId] }
+      );
+      expect(ownerCostErr).toBeNull();
+      expect(costRows?.[0]?.cost_price).toBe(500);
 
       const attrs = { Color: "Obsidian Black", Size: "M" };
       const { data: variant, error: varErr } = await ownerClient

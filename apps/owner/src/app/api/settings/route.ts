@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { storeSettingsSchema } from "@spread/shared";
 import { requireOwnerApi, requireOwnerOrStaffApi } from "@/lib/owner-auth";
 import { getServerIntegrationStatus } from "@/lib/owner-data";
@@ -110,9 +110,25 @@ export async function PATCH(request: Request) {
     );
   }
 
-  void revalidateStorefront({
-    paths: ["/", "/shop", "/about", "/contact", "/faq", "/policies/privacy", "/policies/terms", "/policies/shipping", "/policies/returns"],
-    type: "settings",
+  after(async () => {
+    try {
+      await revalidateStorefront({
+        paths: [
+          "/",
+          "/shop",
+          "/about",
+          "/contact",
+          "/faq",
+          "/policies/privacy",
+          "/policies/terms",
+          "/policies/shipping",
+          "/policies/returns",
+        ],
+        type: "settings",
+      });
+    } catch (err) {
+      console.error("[owner/api/settings] Storefront revalidation failed:", err);
+    }
   });
 
   return NextResponse.json({

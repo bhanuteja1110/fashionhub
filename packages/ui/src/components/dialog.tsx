@@ -138,7 +138,7 @@ export function Dialog({
 
   return createPortal(
     <div
-      className="spread-animate-fade fixed inset-0 z-50 flex items-center justify-center bg-[#111318]/45 p-4 sm:p-6"
+      className="spread-animate-fade fixed inset-0 z-50 flex items-center justify-center bg-[#0F1115]/45 p-4 backdrop-blur-[2px] sm:p-6"
       onMouseDown={(event) => {
         if (closeOnBackdrop && event.target === event.currentTarget) {
           onClose();
@@ -150,7 +150,9 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={ariaLabelledBy ?? (title ? titleId : undefined)}
-        aria-describedby={ariaDescribedBy ?? (description ? descriptionId : undefined)}
+        aria-describedby={
+          ariaDescribedBy ?? (description ? descriptionId : undefined)
+        }
         tabIndex={-1}
         className={cn(
           "spread-animate-dialog relative flex max-h-[calc(100vh-2rem)] w-full flex-col overflow-hidden rounded-xl border border-border-subtle bg-bg-primary text-ink-primary shadow-modal outline-none sm:max-h-[calc(100vh-3rem)]",
@@ -166,7 +168,7 @@ export function Dialog({
               {title ? (
                 <h2
                   id={titleId}
-                  className="text-[17px] font-semibold leading-snug tracking-[-0.015em] text-ink-primary"
+                  className="font-display text-[17px] font-semibold leading-snug tracking-[-0.02em] text-ink-primary"
                 >
                   {title}
                 </h2>
@@ -200,7 +202,7 @@ export function Dialog({
         ) : null}
 
         {footer !== undefined && footer !== null ? (
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-border-subtle bg-bg-secondary px-6 py-4">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-border-subtle bg-bg-secondary/80 px-6 py-4">
             {footer}
           </div>
         ) : null}
@@ -262,7 +264,7 @@ export function ConfirmDialog({
         <div className="flex items-start gap-3.5 py-1">
           {tone === "danger" ? (
             <div
-              className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]"
+              className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-status-error/25 bg-[#FEF2F2] text-status-error"
               aria-hidden="true"
             >
               <AlertTriangle className="h-5 w-5" />
@@ -271,7 +273,7 @@ export function ConfirmDialog({
           <div className="min-w-0 flex-1">
             <h2
               id={titleId}
-              className="text-base font-semibold leading-snug tracking-[-0.015em] text-ink-primary"
+              className="font-display text-base font-semibold leading-snug tracking-[-0.02em] text-ink-primary"
             >
               {title}
             </h2>

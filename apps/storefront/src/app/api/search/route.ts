@@ -1,8 +1,26 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isSupabaseConfigured } from "@spread/shared";
+import {
+  buildRateLimitHeaders,
+  createRateLimiter,
+  getClientIp,
+  isSupabaseConfigured,
+} from "@spread/shared";
 import { getActiveCategories, getPublishedProducts } from "@/lib/storefront-data";
 
+const searchRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 60,
+});
+
 export async function GET(request: NextRequest) {
+  const rateLimit = searchRateLimiter.check(`search:${getClientIp(request)}`);
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many search requests. Please slow down and try again." },
+      { status: 429, headers: buildRateLimitHeaders(rateLimit) }
+    );
+  }
+
   const q = request.nextUrl.searchParams.get("q")?.trim() ?? "";
 
   if (!isSupabaseConfigured()) {

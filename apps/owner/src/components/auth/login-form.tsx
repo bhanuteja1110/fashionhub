@@ -9,6 +9,7 @@ import { useForm } from "react-hook-form";
 import {
   createSupabaseBrowserClient,
   loginSchema,
+  sanitizeRedirectPath,
   type LoginInput,
 } from "@spread/shared";
 import { Alert, BrandLogo, Button, Card, CardContent, FormField, Input } from "@spread/ui";
@@ -17,8 +18,13 @@ export function LoginForm({ storeUrl }: { storeUrl: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") || "/dashboard";
+  const authErrorParam = searchParams.get("error");
 
-  const [serverError, setServerError] = React.useState<string | null>(null);
+  const [serverError, setServerError] = React.useState<string | null>(
+    authErrorParam === "auth_callback_failed"
+      ? "Your sign-in or password recovery link is invalid or has expired. Please try again or request a new recovery link."
+      : null
+  );
   const [submitting, setSubmitting] = React.useState(false);
 
   const {
@@ -68,10 +74,8 @@ export function LoginForm({ storeUrl }: { storeUrl: string }) {
         return;
       }
 
-      const safeNext =
-        nextPath.startsWith("/") && !nextPath.startsWith("//") && nextPath !== "/login"
-          ? nextPath
-          : "/dashboard";
+      const sanitizedNext = sanitizeRedirectPath(nextPath, "/dashboard");
+      const safeNext = sanitizedNext === "/login" ? "/dashboard" : sanitizedNext;
       router.replace(safeNext);
       router.refresh();
     } catch (err) {
@@ -85,7 +89,7 @@ export function LoginForm({ storeUrl }: { storeUrl: string }) {
       <div className="w-full max-w-[420px] space-y-6">
         <div className="flex flex-col items-center text-center">
           <BrandLogo size="lg" subtitle="Owner" />
-          <h1 className="mt-5 text-[22px] font-semibold tracking-[-0.02em] text-ink-primary">
+          <h1 className="mt-5 font-display text-[22px] font-semibold tracking-[-0.025em] text-ink-primary">
             Sign in to Owner Portal
           </h1>
           <p className="mt-1.5 text-sm text-ink-secondary">

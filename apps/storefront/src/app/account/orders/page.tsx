@@ -36,11 +36,11 @@ export default async function AccountOrdersPage() {
   return (
     <div className="space-y-6">
       <div className="border-b border-border-subtle pb-5">
-        <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
+        <h1 className="font-display spread-balance text-2xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-[26px]">
           Order History
         </h1>
         <p className="mt-1 text-sm text-ink-secondary">
-          Track live order statuses, shipment details, and receipts.
+          Order history &amp; live status — track fulfillment progress and shipment details.
         </p>
       </div>
 
@@ -48,7 +48,7 @@ export default async function AccountOrdersPage() {
         <EmptyState
           icon={<Package className="h-6 w-6" />}
           title="You have no orders yet"
-          description="When you place an order, it will appear here with full tracking and invoice details."
+          description="When you place an order, it will appear here with full order details and live fulfillment tracking."
           action={
             <Link href="/shop" className={buttonVariants({ variant: "primary" })}>
               Explore Catalogue

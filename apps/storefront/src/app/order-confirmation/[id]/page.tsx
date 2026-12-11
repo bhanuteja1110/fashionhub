@@ -17,6 +17,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Order Confirmation",
+  robots: { index: false, follow: false },
 };
 
 export default async function OrderConfirmationPage({
@@ -66,7 +67,7 @@ export default async function OrderConfirmationPage({
               <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#15803D]">
                 Order Confirmed
               </p>
-              <h1 className="mt-1 text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
+              <h1 className="mt-1 font-display spread-balance text-2xl font-semibold tracking-[-0.03em] text-ink-primary">
                 Thank you, {order.customer_name_snapshot}
               </h1>
               <p className="mt-1 text-sm text-ink-secondary">
@@ -137,6 +138,7 @@ export default async function OrderConfirmationPage({
                       src={item.image_snapshot}
                       alt={item.product_name_snapshot}
                       fill
+                      objectPosition="top"
                       sizes="48px"
                     />
                   </div>

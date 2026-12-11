@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { categoryUpdateSchema } from "@spread/shared";
 import { requireOwnerApi } from "@/lib/owner-auth";
 import { revalidateStorefront } from "@/lib/revalidate-storefront";
@@ -53,10 +53,16 @@ export async function PATCH(
     return NextResponse.json({ error: message }, { status });
   }
 
-  void revalidateStorefront({
-    paths: [`/category/${existing.slug}`, `/category/${category.slug}`],
-    categorySlug: category.slug,
-    type: "category",
+  after(async () => {
+    try {
+      await revalidateStorefront({
+        paths: [`/category/${existing.slug}`, `/category/${category.slug}`],
+        categorySlug: category.slug,
+        type: "category",
+      });
+    } catch (err) {
+      console.error("[owner/api/categories/[id]] Storefront revalidation failed:", err);
+    }
   });
 
   return NextResponse.json({ category });
@@ -104,9 +110,15 @@ export async function DELETE(
     );
   }
 
-  void revalidateStorefront({
-    categorySlug: existing.slug,
-    type: "category",
+  after(async () => {
+    try {
+      await revalidateStorefront({
+        categorySlug: existing.slug,
+        type: "category",
+      });
+    } catch (err) {
+      console.error("[owner/api/categories/[id]] Storefront delete revalidation failed:", err);
+    }
   });
 
   return NextResponse.json({ deleted: true, id });

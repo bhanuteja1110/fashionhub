@@ -29,6 +29,7 @@ import {
   Input,
   Pagination,
   Select,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -42,7 +43,7 @@ import {
   Textarea,
   useToast,
 } from "@spread/ui";
-import { StockStatusBadge } from "@/components/common/status-badge";
+import { ProductStatusBadge, StockStatusBadge } from "@/components/common/status-badge";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import type { InventoryPageData, InventoryStockRow } from "@/lib/owner-data";
 
@@ -73,6 +74,7 @@ export function InventoryClient({
   const [search, setSearch] = React.useState("");
   const [stockFilter, setStockFilter] = React.useState<"all" | StockStatus>("all");
   const [categoryFilter, setCategoryFilter] = React.useState("all");
+  const [includeArchived, setIncludeArchived] = React.useState(false);
   const [page, setPage] = React.useState(1);
 
   // Adjustment modal state
@@ -89,21 +91,31 @@ export function InventoryClient({
     setAdjustments(initialData.adjustments);
   }, [initialData]);
 
+  const archivedCount = React.useMemo(
+    () => stockRows.filter((row) => row.productStatus === "archived").length,
+    [stockRows]
+  );
+
+  // Active (non-archived) KPI counts — matches Dashboard low-stock alert semantics
   const summary = React.useMemo(() => {
+    let total = 0;
     let inStock = 0;
     let lowStock = 0;
     let outOfStock = 0;
     for (const row of stockRows) {
+      if (row.productStatus === "archived") continue;
+      total += 1;
       if (row.stockStatus === "in_stock") inStock += 1;
       else if (row.stockStatus === "low_stock") lowStock += 1;
       else outOfStock += 1;
     }
-    return { total: stockRows.length, inStock, lowStock, outOfStock };
+    return { total, inStock, lowStock, outOfStock };
   }, [stockRows]);
 
   const filteredStock = React.useMemo(() => {
     const q = search.trim().toLowerCase();
     return stockRows.filter((row) => {
+      if (!includeArchived && row.productStatus === "archived") return false;
       if (q) {
         const hit =
           row.productName.toLowerCase().includes(q) ||
@@ -115,7 +127,7 @@ export function InventoryClient({
       if (categoryFilter !== "all" && row.categoryId !== categoryFilter) return false;
       return true;
     });
-  }, [stockRows, search, stockFilter, categoryFilter]);
+  }, [stockRows, search, stockFilter, categoryFilter, includeArchived]);
 
   const totalPages = Math.max(1, Math.ceil(filteredStock.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -123,7 +135,7 @@ export function InventoryClient({
 
   React.useEffect(() => {
     setPage(1);
-  }, [search, stockFilter, categoryFilter]);
+  }, [search, stockFilter, categoryFilter, includeArchived]);
 
   function openAdjustModal(row: InventoryStockRow) {
     setSelectedRow(row);
@@ -250,37 +262,38 @@ export function InventoryClient({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink-primary">
+        <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-ink-primary">
           Inventory Management
         </h2>
         <p className="mt-0.5 text-sm text-ink-secondary">
-          Monitor live variant stock levels and perform audited transactional stock adjustments.
+          Monitor live variant stock levels for active products and perform audited transactional
+          stock adjustments.
         </p>
       </div>
 
-      {/* Summary Strip */}
+      {/* Summary Strip (Active non-archived products, matching Dashboard counts) */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Card padding="sm">
-          <p className="text-xs font-medium text-ink-secondary">Total Variant SKUs</p>
-          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-ink-primary">
+          <p className="text-xs font-medium text-ink-secondary">Active Variant SKUs</p>
+          <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-ink-primary">
             {formatNumber(summary.total)}
           </p>
         </Card>
         <Card padding="sm">
           <p className="text-xs font-medium text-ink-secondary">In Stock</p>
-          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-[#15803D]">
+          <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-[#15803D]">
             {formatNumber(summary.inStock)}
           </p>
         </Card>
         <Card padding="sm">
           <p className="text-xs font-medium text-ink-secondary">Low Stock</p>
-          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-[#B45309]">
+          <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-[#B45309]">
             {formatNumber(summary.lowStock)}
           </p>
         </Card>
         <Card padding="sm">
           <p className="text-xs font-medium text-ink-secondary">Out of Stock</p>
-          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-[#DC2626]">
+          <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-[#DC2626]">
             {formatNumber(summary.outOfStock)}
           </p>
         </Card>
@@ -288,7 +301,7 @@ export function InventoryClient({
 
       <Tabs defaultValue="stock">
         <TabsList>
-          <TabsTrigger value="stock" badge={stockRows.length}>
+          <TabsTrigger value="stock" badge={includeArchived ? stockRows.length : summary.total}>
             Stock Levels
           </TabsTrigger>
           <TabsTrigger value="history" badge={adjustments.length}>
@@ -299,33 +312,48 @@ export function InventoryClient({
         {/* Tab 1: Stock Levels */}
         <TabsContent value="stock" className="space-y-4">
           <Card padding="sm">
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Input
-                placeholder="Search product, variant, or SKU..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                leftIcon={<Search className="h-4 w-4" />}
-              />
-              <Select
-                aria-label="Filter by stock status"
-                value={stockFilter}
-                onChange={(e) => setStockFilter(e.target.value as "all" | StockStatus)}
-                options={[
-                  { value: "all", label: "All Stock Statuses" },
-                  { value: "in_stock", label: "In Stock" },
-                  { value: "low_stock", label: "Low Stock" },
-                  { value: "out_of_stock", label: "Out of Stock" },
-                ]}
-              />
-              <Select
-                aria-label="Filter by category"
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                options={[
-                  { value: "all", label: "All Categories" },
-                  ...initialData.categories.map((c) => ({ value: c.id, label: c.name })),
-                ]}
-              />
+            <div className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Input
+                  placeholder="Search product, variant, or SKU..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  leftIcon={<Search className="h-4 w-4" />}
+                />
+                <Select
+                  aria-label="Filter by stock status"
+                  value={stockFilter}
+                  onChange={(e) => setStockFilter(e.target.value as "all" | StockStatus)}
+                  options={[
+                    { value: "all", label: "All Stock Statuses" },
+                    { value: "in_stock", label: "In Stock" },
+                    { value: "low_stock", label: "Low Stock" },
+                    { value: "out_of_stock", label: "Out of Stock" },
+                  ]}
+                />
+                <Select
+                  aria-label="Filter by category"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  options={[
+                    { value: "all", label: "All Categories" },
+                    ...initialData.categories.map((c) => ({ value: c.id, label: c.name })),
+                  ]}
+                />
+              </div>
+
+              {archivedCount > 0 ? (
+                <div className="flex items-center justify-between border-t border-border-subtle pt-2.5">
+                  <Switch
+                    size="sm"
+                    checked={includeArchived}
+                    onCheckedChange={setIncludeArchived}
+                    label={`Include archived products (${formatNumber(archivedCount)} ${
+                      archivedCount === 1 ? "variant" : "variants"
+                    })`}
+                  />
+                </div>
+              ) : null}
             </div>
           </Card>
 
@@ -374,13 +402,18 @@ export function InventoryClient({
                                 </div>
                               )}
                             </div>
-                            <div className="min-w-0 max-w-[220px]">
-                              <Link
-                                href={`/products/${row.productId}/edit`}
-                                className="block truncate font-medium text-ink-primary hover:text-accent"
-                              >
-                                {row.productName}
-                              </Link>
+                            <div className="min-w-0 max-w-[240px]">
+                              <div className="flex items-center gap-1.5">
+                                <Link
+                                  href={`/products/${row.productId}/edit`}
+                                  className="block truncate font-medium text-ink-primary hover:text-accent"
+                                >
+                                  {row.productName}
+                                </Link>
+                                {row.productStatus !== "published" ? (
+                                  <ProductStatusBadge status={row.productStatus} size="sm" />
+                                ) : null}
+                              </div>
                               <p className="truncate text-xs text-ink-secondary">
                                 {row.categoryName}
                               </p>
@@ -536,21 +569,21 @@ export function InventoryClient({
           <form id="stock-adjust-form" onSubmit={handleRequestAdjustSubmit} className="space-y-4">
             {modalError ? <Alert variant="error" description={modalError} /> : null}
 
-            {/* Mode Selector */}
-            <div className="grid grid-cols-3 gap-2">
+            {/* Mode Selector (wraps cleanly on narrow mobile viewports) */}
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setMode("increase");
                   setQuantityInput("1");
                 }}
-                className={`flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold transition-colors ${
+                className={`flex min-w-[112px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-2.5 text-xs font-semibold transition-colors ${
                   mode === "increase"
                     ? "border-accent bg-accent-soft text-accent"
                     : "border-border-subtle bg-bg-primary text-ink-secondary hover:bg-bg-secondary"
                 }`}
               >
-                <Plus className="h-3.5 w-3.5" />
+                <Plus className="h-3.5 w-3.5 shrink-0" />
                 Increase (+)
               </button>
               <button
@@ -559,13 +592,13 @@ export function InventoryClient({
                   setMode("decrease");
                   setQuantityInput("1");
                 }}
-                className={`flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold transition-colors ${
+                className={`flex min-w-[112px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-2.5 text-xs font-semibold transition-colors ${
                   mode === "decrease"
                     ? "border-[#DC2626] bg-[#FEF2F2] text-[#B91C1C]"
                     : "border-border-subtle bg-bg-primary text-ink-secondary hover:bg-bg-secondary"
                 }`}
               >
-                <Minus className="h-3.5 w-3.5" />
+                <Minus className="h-3.5 w-3.5 shrink-0" />
                 Decrease (-)
               </button>
               <button
@@ -574,7 +607,7 @@ export function InventoryClient({
                   setMode("set");
                   setQuantityInput(String(selectedRow.stockQuantity));
                 }}
-                className={`flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold transition-colors ${
+                className={`flex min-w-[112px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-2.5 text-xs font-semibold transition-colors ${
                   mode === "set"
                     ? "border-accent bg-accent-soft text-accent"
                     : "border-border-subtle bg-bg-primary text-ink-secondary hover:bg-bg-secondary"

@@ -249,7 +249,7 @@ export function CouponsClient({
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink-primary">
+          <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-ink-primary">
             Coupons &amp; Discounts
           </h2>
           <p className="mt-0.5 text-sm text-ink-secondary">
@@ -265,22 +265,22 @@ export function CouponsClient({
       </div>
 
       {/* Summary Strip */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card padding="sm">
           <p className="text-xs font-medium text-ink-secondary">Total Coupons</p>
-          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-ink-primary">
+          <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-ink-primary">
             {formatNumber(stats.total)}
           </p>
         </Card>
         <Card padding="sm">
           <p className="text-xs font-medium text-ink-secondary">Currently Active</p>
-          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-[#15803D]">
+          <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-[#15803D]">
             {formatNumber(stats.active)}
           </p>
         </Card>
         <Card padding="sm">
           <p className="text-xs font-medium text-ink-secondary">Total Redemptions</p>
-          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-ink-primary">
+          <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-ink-primary">
             {formatNumber(stats.redemptions)}
           </p>
         </Card>

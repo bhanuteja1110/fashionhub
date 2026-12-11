@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Archive,
+  CheckCircle2,
   Copy,
   ExternalLink,
   Package,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
   Trash2,
 } from "lucide-react";
@@ -161,6 +163,41 @@ export function ProductsTableClient({
     }
   }
 
+  async function handleQuickPublish(product: OwnerProductRow) {
+    setBusyId(product.id);
+    const wasArchived = product.product_status === "archived";
+    try {
+      const res = await fetch(`/api/products/${product.id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product_status: "published" }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to publish product.");
+      }
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === product.id ? { ...p, product_status: "published" } : p
+        )
+      );
+      toast({
+        variant: "success",
+        title: wasArchived ? "Product restored & published" : "Product published",
+        description: `"${product.name}" is now live on the storefront.`,
+      });
+      router.refresh();
+    } catch (err) {
+      toast({
+        variant: "error",
+        title: "Publish failed",
+        description: err instanceof Error ? err.message : "Could not publish product.",
+      });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function handleConfirmArchive() {
     if (!archiveTarget) return;
     setBusyId(archiveTarget.id);
@@ -240,7 +277,7 @@ export function ProductsTableClient({
       {/* Header Row */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink-primary">
+          <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-ink-primary">
             Product Catalog
           </h2>
           <p className="mt-0.5 text-sm text-ink-secondary">
@@ -250,7 +287,7 @@ export function ProductsTableClient({
         {canMutate ? (
           <Link
             href="/products/new"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-white shadow-subtle transition-colors hover:bg-accent-hover"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#111318] px-4 text-sm font-medium text-white shadow-subtle transition-colors hover:bg-[#232730]"
           >
             <Plus className="h-4 w-4" />
             Add Product
@@ -262,25 +299,25 @@ export function ProductsTableClient({
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Card padding="sm">
           <p className="text-xs font-medium text-ink-secondary">Total Products</p>
-          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-ink-primary">
+          <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-ink-primary">
             {formatNumber(summary.total)}
           </p>
         </Card>
         <Card padding="sm">
           <p className="text-xs font-medium text-ink-secondary">Published</p>
-          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-[#15803D]">
+          <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-[#15803D]">
             {formatNumber(summary.published)}
           </p>
         </Card>
         <Card padding="sm">
           <p className="text-xs font-medium text-ink-secondary">Drafts</p>
-          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-[#B45309]">
+          <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-[#B45309]">
             {formatNumber(summary.draft)}
           </p>
         </Card>
         <Card padding="sm">
           <p className="text-xs font-medium text-ink-secondary">Low / Out of Stock</p>
-          <p className="mt-1.5 text-2xl font-semibold tabular-nums text-[#DC2626]">
+          <p className="mt-1.5 font-display text-2xl font-semibold tabular-nums text-[#DC2626]">
             {formatNumber(summary.lowStock)}
           </p>
         </Card>
@@ -353,7 +390,7 @@ export function ProductsTableClient({
             products.length === 0 && canMutate ? (
               <Link
                 href="/products/new"
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-white shadow-subtle hover:bg-accent-hover"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-[#111318] px-4 text-sm font-medium text-white shadow-subtle transition-colors hover:bg-[#232730]"
               >
                 <Plus className="h-4 w-4" />
                 Create First Product
@@ -488,6 +525,31 @@ export function ProductsTableClient({
                           >
                             <Copy className="h-3.5 w-3.5" />
                           </button>
+
+                          {product.product_status !== "published" ? (
+                            <button
+                              type="button"
+                              disabled={busyId === product.id}
+                              onClick={() => void handleQuickPublish(product)}
+                              title={
+                                product.product_status === "archived"
+                                  ? "Unarchive & publish product"
+                                  : "Publish product"
+                              }
+                              aria-label={
+                                product.product_status === "archived"
+                                  ? `Unarchive and publish ${product.name}`
+                                  : `Publish ${product.name}`
+                              }
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-ink-secondary transition-colors hover:bg-[#F0FDF4] hover:text-[#15803D] disabled:opacity-40"
+                            >
+                              {product.product_status === "archived" ? (
+                                <RotateCcw className="h-3.5 w-3.5" />
+                              ) : (
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                          ) : null}
 
                           {product.product_status !== "archived" ? (
                             <button

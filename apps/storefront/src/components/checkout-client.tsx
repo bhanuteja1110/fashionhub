@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import {
   Check,
+  ChevronDown,
   CreditCard,
   Lock,
   MapPin,
@@ -39,9 +40,25 @@ import {
   Textarea,
   useToast,
 } from "@spread/ui";
+import { readGuestCart } from "@/lib/guest-cart";
 import type { HydratedCartItem } from "@/lib/types";
 import { useCartWishlist } from "./cart-wishlist-provider";
 import { StoreImage } from "./store-image";
+
+function getItemAvailabilityIssue(item: HydratedCartItem): string | null {
+  if (!item.is_available) {
+    return "Currently unavailable";
+  }
+  if (item.track_inventory && !item.continue_selling_out_of_stock) {
+    if (item.stock_quantity <= 0) {
+      return "Out of stock";
+    }
+    if (item.quantity > item.stock_quantity) {
+      return `Only ${item.stock_quantity} left in stock`;
+    }
+  }
+  return null;
+}
 
 declare global {
   interface Window {
@@ -114,6 +131,7 @@ function generateIdempotencyKey(): string {
 export interface CheckoutClientProps {
   items: HydratedCartItem[];
   isBuyNow: boolean;
+  buyNowUnavailable?: boolean;
   initialAddresses: Address[];
   userEmail: string;
   userName: string;
@@ -125,6 +143,7 @@ export interface CheckoutClientProps {
 export function CheckoutClient({
   items,
   isBuyNow,
+  buyNowUnavailable = false,
   initialAddresses,
   userEmail,
   userName,
@@ -134,8 +153,33 @@ export function CheckoutClient({
 }: CheckoutClientProps) {
   const router = useRouter();
   const { toast } = useToast();
-  const { refreshCart } = useCartWishlist();
+  const { refreshCart, mergeGuestCart } = useCartWishlist();
   const currency = settings.currency || "INR";
+
+  const [mobileSummaryOpen, setMobileSummaryOpen] = React.useState(false);
+  const [syncingGuestCart, setSyncingGuestCart] = React.useState(false);
+
+  // Safeguard for OAuth / email-link sign-ins landing directly on /checkout with unmerged guest cart items
+  React.useEffect(() => {
+    if (isBuyNow || items.length > 0) return;
+    if (readGuestCart().length === 0) return;
+    let active = true;
+    setSyncingGuestCart(true);
+    void mergeGuestCart()
+      .then(() => {
+        if (active) {
+          router.refresh();
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setSyncingGuestCart(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [isBuyNow, items.length, mergeGuestCart, router]);
 
   const [addresses, setAddresses] = React.useState<Address[]>(initialAddresses);
   const [selectedAddressId, setSelectedAddressId] = React.useState<string>(
@@ -207,6 +251,21 @@ export function CheckoutClient({
   const codSelectable = codEnabled && !codOverLimit;
   const noPaymentMethodsAvailable = !codSelectable && !onlinePaymentAvailable;
 
+  const unavailableItems = React.useMemo(
+    () =>
+      items
+        .map((item) => ({ item, reason: getItemAvailabilityIssue(item) }))
+        .filter((entry): entry is { item: HydratedCartItem; reason: string } =>
+          Boolean(entry.reason)
+        ),
+    [items]
+  );
+  const hasUnavailableItems = unavailableItems.length > 0;
+  const totalQuantity = React.useMemo(
+    () => items.reduce((sum, item) => sum + item.quantity, 0),
+    [items]
+  );
+
   React.useEffect(() => {
     if (paymentMethod === "cod" && !codSelectable && onlinePaymentAvailable) {
       setPaymentMethod("razorpay");
@@ -215,12 +274,24 @@ export function CheckoutClient({
     }
   }, [codSelectable, onlinePaymentAvailable, paymentMethod]);
 
+  if (syncingGuestCart) {
+    return (
+      <div className="rounded-lg border border-border-subtle bg-bg-secondary p-8 text-center text-sm text-ink-secondary">
+        Syncing your cart items...
+      </div>
+    );
+  }
+
   if (items.length === 0) {
     return (
       <EmptyState
         icon={<ShoppingBag className="h-6 w-6" />}
-        title="Nothing to check out"
-        description="Your cart is currently empty. Add products before proceeding to checkout."
+        title={buyNowUnavailable ? "Selected item is unavailable" : "Nothing to check out"}
+        description={
+          buyNowUnavailable
+            ? "This product or variant is no longer available for purchase. Explore similar items in our catalogue."
+            : "Your cart is currently empty. Add products before proceeding to checkout."
+        }
         action={
           <Link href="/shop" className={buttonVariants({ variant: "primary" })}>
             Browse Products
@@ -323,6 +394,13 @@ export function CheckoutClient({
 
   const handlePlaceOrder = async () => {
     setCheckoutError(null);
+
+    if (hasUnavailableItems) {
+      setCheckoutError(
+        "One or more items in this order are out of stock or exceed live inventory. Please review your selection before placing the order."
+      );
+      return;
+    }
 
     if (!selectedAddress) {
       setCheckoutError("Please select or add a delivery address.");
@@ -452,7 +530,7 @@ export function CheckoutClient({
           contact: selectedAddress.phone,
         },
         theme: {
-          color: settings.accent_color || "#2563EB",
+          color: settings.accent_color || "#1D4ED8",
         },
         modal: {
           ondismiss: () => {
@@ -512,10 +590,211 @@ export function CheckoutClient({
     }
   };
 
+  const orderSummaryDetails = (
+    <div className="space-y-5">
+      <ul className="divide-y divide-border-subtle border-y border-border-subtle">
+        {items.map((item) => {
+          const itemIssue = getItemAvailabilityIssue(item);
+          return (
+            <li key={item.variant_id} className="flex items-center gap-3 py-3">
+              <div className="relative h-14 w-11 shrink-0 overflow-hidden rounded-sm border border-border-subtle bg-bg-secondary">
+                <StoreImage
+                  src={item.image_url}
+                  alt={item.product_name}
+                  fill
+                  objectPosition="top"
+                  sizes="44px"
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-ink-primary">
+                  {item.product_name}
+                </p>
+                <p className="truncate text-xs text-ink-secondary">
+                  {item.variant_title} &times; {item.quantity}
+                </p>
+                {itemIssue ? (
+                  <p className="mt-0.5 text-xs font-medium text-status-error">
+                    {itemIssue}
+                  </p>
+                ) : null}
+              </div>
+              <span className="spread-tabular text-sm font-semibold text-ink-primary">
+                {formatCurrency(item.unit_price * item.quantity, currency)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* Coupon Code */}
+      <div>
+        {appliedCoupon ? (
+          <div className="flex items-center justify-between rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-2.5 text-xs">
+            <div className="flex items-center gap-2 text-[#14532D]">
+              <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="font-semibold">{appliedCoupon.code}</span>
+              <span>
+                (&minus;{formatCurrency(appliedCoupon.discountAmount, currency)})
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setAppliedCoupon(null);
+                setIdempotencyKey(generateIdempotencyKey());
+              }}
+              className="font-medium text-[#15803D] hover:underline"
+            >
+              Remove
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleApplyCoupon} className="space-y-1.5">
+            <div className="flex gap-2">
+              <Input
+                value={couponInput}
+                onChange={(e) => {
+                  setCouponInput(e.target.value.toUpperCase());
+                  if (couponError) setCouponError(null);
+                }}
+                placeholder="Coupon code"
+                aria-label="Coupon code"
+                inputSize="sm"
+                error={Boolean(couponError)}
+              />
+              <Button
+                type="submit"
+                variant="outline"
+                size="sm"
+                loading={validatingCoupon}
+                disabled={!couponInput.trim()}
+              >
+                Apply
+              </Button>
+            </div>
+            {couponError ? (
+              <p role="alert" className="text-xs text-status-error">
+                {couponError}
+              </p>
+            ) : null}
+          </form>
+        )}
+      </div>
+
+      {/* Totals */}
+      <dl className="space-y-2.5 border-t border-border-subtle pt-4 text-sm">
+        <div className="flex items-center justify-between">
+          <dt className="text-ink-secondary">Subtotal</dt>
+          <dd className="spread-tabular font-medium text-ink-primary">
+            {formatCurrency(totals.subtotal, currency)}
+          </dd>
+        </div>
+
+        {totals.discountAmount > 0 ? (
+          <div className="flex items-center justify-between text-status-success">
+            <dt>Coupon Discount</dt>
+            <dd className="spread-tabular font-medium">
+              &minus;{formatCurrency(totals.discountAmount, currency)}
+            </dd>
+          </div>
+        ) : null}
+
+        <div className="flex items-center justify-between">
+          <dt className="text-ink-secondary">Shipping</dt>
+          <dd className="spread-tabular font-medium text-ink-primary">
+            {totals.shippingCharge === 0
+              ? "Free"
+              : formatCurrency(totals.shippingCharge, currency)}
+          </dd>
+        </div>
+
+        {settings.tax_configuration.enabled && totals.taxAmount > 0 ? (
+          <div className="flex items-center justify-between">
+            <dt className="text-ink-secondary">
+              {settings.tax_configuration.label || "Tax"}
+              {settings.tax_configuration.inclusive ? " (included)" : ""}
+            </dt>
+            <dd className="spread-tabular font-medium text-ink-primary">
+              {formatCurrency(totals.taxAmount, currency)}
+            </dd>
+          </div>
+        ) : null}
+
+        <div className="flex items-center justify-between border-t border-border-subtle pt-3 text-base font-semibold text-ink-primary">
+          <dt>Total Payable</dt>
+          <dd className="spread-tabular text-lg">
+            {formatCurrency(totals.totalAmount, currency)}
+          </dd>
+        </div>
+      </dl>
+    </div>
+  );
+
   return (
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
+      {/* Mobile-only Top Collapsible Order Summary Accordion */}
+      <div className="lg:hidden">
+        <div className="overflow-hidden rounded-lg border border-border-subtle bg-bg-secondary">
+          <button
+            type="button"
+            aria-expanded={mobileSummaryOpen}
+            onClick={() => setMobileSummaryOpen((open) => !open)}
+            className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-bg-tertiary/60"
+          >
+            <div className="flex items-center gap-2 text-sm font-medium text-ink-primary">
+              <ShoppingBag className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+              <span>
+                {mobileSummaryOpen ? "Hide order summary" : "Show order summary"}
+              </span>
+              <span className="spread-tabular text-xs text-ink-secondary">
+                ({totalQuantity} {totalQuantity === 1 ? "item" : "items"})
+              </span>
+              <ChevronDown
+                className={cn(
+                  "h-4 w-4 shrink-0 text-ink-secondary transition-transform duration-150",
+                  mobileSummaryOpen && "rotate-180"
+                )}
+                aria-hidden="true"
+              />
+            </div>
+            <span className="spread-tabular shrink-0 text-base font-semibold text-ink-primary">
+              {formatCurrency(totals.totalAmount, currency)}
+            </span>
+          </button>
+
+          {mobileSummaryOpen ? (
+            <div className="border-t border-border-subtle bg-bg-primary p-4">
+              {orderSummaryDetails}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
       {/* Left column: Customer info, Delivery address, Payment method */}
       <div className="space-y-6 lg:col-span-7">
+        {hasUnavailableItems ? (
+          <Alert
+            variant="error"
+            title="Item availability changed"
+            description={`${unavailableItems
+              .map(({ item, reason }) => `${item.product_name} (${reason})`)
+              .join("; ")}. Update quantities or choose another variant before placing your order.`}
+            action={
+              <Link
+                href={
+                  isBuyNow && unavailableItems[0]
+                    ? `/product/${unavailableItems[0].item.product_slug}`
+                    : "/cart"
+                }
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                {isBuyNow ? "Return to Product" : "Review Cart"}
+              </Link>
+            }
+          />
+        ) : null}
+
         {checkoutError ? (
           <Alert
             variant="error"
@@ -527,7 +806,9 @@ export function CheckoutClient({
 
         {/* Customer Info */}
         <section className="rounded-lg border border-border-subtle bg-bg-primary p-6">
-          <h2 className="text-base font-semibold text-ink-primary">Customer Information</h2>
+          <h2 className="font-display text-base font-semibold text-ink-primary">
+            Customer Information
+          </h2>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-secondary">
             <div>
               <p className="font-medium text-ink-primary">{userName || "SPREAD Customer"}</p>
@@ -547,7 +828,9 @@ export function CheckoutClient({
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-2">
               <MapPin className="h-4 w-4 text-accent" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-ink-primary">Delivery Address</h2>
+              <h2 className="font-display text-base font-semibold text-ink-primary">
+                Delivery Address
+              </h2>
             </div>
             {addresses.length > 0 ? (
               <Button
@@ -718,7 +1001,9 @@ export function CheckoutClient({
         <section className="rounded-lg border border-border-subtle bg-bg-primary p-6">
           <div className="flex items-center gap-2">
             <CreditCard className="h-4 w-4 text-accent" aria-hidden="true" />
-            <h2 className="text-base font-semibold text-ink-primary">Payment Method</h2>
+            <h2 className="font-display text-base font-semibold text-ink-primary">
+              Payment Method
+            </h2>
           </div>
 
           {noPaymentMethodsAvailable ? (
@@ -828,134 +1113,15 @@ export function CheckoutClient({
       <div className="lg:col-span-5">
         <div className="sticky top-24 space-y-5 rounded-lg border border-border-subtle bg-bg-primary p-6 shadow-subtle">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-ink-primary">Order Summary</h2>
+            <h2 className="font-display text-base font-semibold text-ink-primary">
+              Order Summary
+            </h2>
             <Badge variant="secondary" size="sm">
-              {items.reduce((s, i) => s + i.quantity, 0)} items
+              {totalQuantity} {totalQuantity === 1 ? "item" : "items"}
             </Badge>
           </div>
 
-          <ul className="divide-y divide-[#E7E9EE] border-y border-border-subtle">
-            {items.map((item) => (
-              <li key={item.variant_id} className="flex items-center gap-3 py-3">
-                <div className="relative h-14 w-11 shrink-0 overflow-hidden rounded-sm border border-border-subtle bg-bg-secondary">
-                  <StoreImage src={item.image_url} alt={item.product_name} fill sizes="44px" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-ink-primary">
-                    {item.product_name}
-                  </p>
-                  <p className="truncate text-xs text-ink-secondary">
-                    {item.variant_title} &times; {item.quantity}
-                  </p>
-                </div>
-                <span className="spread-tabular text-sm font-semibold text-ink-primary">
-                  {formatCurrency(item.unit_price * item.quantity, currency)}
-                </span>
-              </li>
-            ))}
-          </ul>
-
-          {/* Coupon Code */}
-          <div>
-            {appliedCoupon ? (
-              <div className="flex items-center justify-between rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-2.5 text-xs">
-                <div className="flex items-center gap-2 text-[#14532D]">
-                  <Tag className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="font-semibold">{appliedCoupon.code}</span>
-                  <span>
-                    (&minus;{formatCurrency(appliedCoupon.discountAmount, currency)})
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAppliedCoupon(null);
-                    setIdempotencyKey(generateIdempotencyKey());
-                  }}
-                  className="font-medium text-[#15803D] hover:underline"
-                >
-                  Remove
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleApplyCoupon} className="space-y-1.5">
-                <div className="flex gap-2">
-                  <Input
-                    value={couponInput}
-                    onChange={(e) => {
-                      setCouponInput(e.target.value.toUpperCase());
-                      if (couponError) setCouponError(null);
-                    }}
-                    placeholder="Coupon code"
-                    aria-label="Coupon code"
-                    inputSize="sm"
-                    error={Boolean(couponError)}
-                  />
-                  <Button
-                    type="submit"
-                    variant="outline"
-                    size="sm"
-                    loading={validatingCoupon}
-                    disabled={!couponInput.trim()}
-                  >
-                    Apply
-                  </Button>
-                </div>
-                {couponError ? (
-                  <p role="alert" className="text-xs text-[#DC2626]">
-                    {couponError}
-                  </p>
-                ) : null}
-              </form>
-            )}
-          </div>
-
-          {/* Totals */}
-          <dl className="space-y-2.5 border-t border-border-subtle pt-4 text-sm">
-            <div className="flex items-center justify-between">
-              <dt className="text-ink-secondary">Subtotal</dt>
-              <dd className="spread-tabular font-medium text-ink-primary">
-                {formatCurrency(totals.subtotal, currency)}
-              </dd>
-            </div>
-
-            {totals.discountAmount > 0 ? (
-              <div className="flex items-center justify-between text-[#15803D]">
-                <dt>Coupon Discount</dt>
-                <dd className="spread-tabular font-medium">
-                  &minus;{formatCurrency(totals.discountAmount, currency)}
-                </dd>
-              </div>
-            ) : null}
-
-            <div className="flex items-center justify-between">
-              <dt className="text-ink-secondary">Shipping</dt>
-              <dd className="spread-tabular font-medium text-ink-primary">
-                {totals.shippingCharge === 0
-                  ? "Free"
-                  : formatCurrency(totals.shippingCharge, currency)}
-              </dd>
-            </div>
-
-            {settings.tax_configuration.enabled && totals.taxAmount > 0 ? (
-              <div className="flex items-center justify-between">
-                <dt className="text-ink-secondary">
-                  {settings.tax_configuration.label || "Tax"}
-                  {settings.tax_configuration.inclusive ? " (included)" : ""}
-                </dt>
-                <dd className="spread-tabular font-medium text-ink-primary">
-                  {formatCurrency(totals.taxAmount, currency)}
-                </dd>
-              </div>
-            ) : null}
-
-            <div className="flex items-center justify-between border-t border-border-subtle pt-3 text-base font-semibold text-ink-primary">
-              <dt>Total Payable</dt>
-              <dd className="spread-tabular text-lg">
-                {formatCurrency(totals.totalAmount, currency)}
-              </dd>
-            </div>
-          </dl>
+          {orderSummaryDetails}
 
           {settings.expected_delivery_text ? (
             <div className="flex items-center gap-2 rounded-md bg-bg-secondary px-3 py-2 text-xs text-ink-secondary">
@@ -968,13 +1134,15 @@ export function CheckoutClient({
             size="lg"
             fullWidth
             loading={submitting}
-            disabled={!selectedAddress || noPaymentMethodsAvailable}
+            disabled={!selectedAddress || noPaymentMethodsAvailable || hasUnavailableItems}
             leftIcon={<Lock className="h-4 w-4" />}
             onClick={handlePlaceOrder}
           >
-            {paymentMethod === "razorpay"
-              ? `Pay ${formatCurrency(totals.totalAmount, currency)}`
-              : `Place Order (${formatCurrency(totals.totalAmount, currency)})`}
+            {hasUnavailableItems
+              ? "Item Unavailable"
+              : paymentMethod === "razorpay"
+                ? `Pay ${formatCurrency(totals.totalAmount, currency)}`
+                : `Place Order (${formatCurrency(totals.totalAmount, currency)})`}
           </Button>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import {
+  PUBLIC_PRODUCT_COLUMNS,
   addMoney,
   calculateAverageOrderValue,
   calculateRealizedRevenue,
@@ -21,10 +22,109 @@ import {
   type ProductImage,
   type ProductVariant,
   type Profile,
+  type PublicProduct,
   type StockStatus,
   type StoreSettings,
   type TypedSupabaseClient,
 } from "@spread/shared";
+
+// -----------------------------------------------------------------------------
+// Query Helpers (Pagination beyond PostgREST 1,000-row default + Error Logging)
+// -----------------------------------------------------------------------------
+
+const FETCH_PAGE_SIZE = 1000;
+const FETCH_MAX_ROWS = 10000;
+const COST_RPC_CHUNK_SIZE = 500;
+
+interface QueryErrorLike {
+  message?: string;
+  code?: string;
+}
+
+function logQueryError(context: string, error: QueryErrorLike | null | undefined): void {
+  if (!error) return;
+  const detail = error.code ? `${error.code}: ${error.message ?? "Unknown error"}` : error.message;
+  console.error(`[owner-data] ${context} failed:`, detail);
+}
+
+/**
+ * Fetches all rows for analytics/list queries by paginating through PostgREST
+ * `.range(from, to)` slices (preventing silent truncation at the 1,000-row cap)
+ * up to a safe ceiling (`maxRows`).
+ */
+async function fetchAllRows<T>(
+  context: string,
+  fetchPage: (
+    from: number,
+    to: number
+  ) => PromiseLike<{
+    data: T[] | null;
+    error: QueryErrorLike | null;
+  }>,
+  maxRows = FETCH_MAX_ROWS
+): Promise<T[]> {
+  const rows: T[] = [];
+
+  for (let from = 0; from < maxRows; from += FETCH_PAGE_SIZE) {
+    const to = Math.min(from + FETCH_PAGE_SIZE - 1, maxRows - 1);
+    const expectedCount = to - from + 1;
+    const { data, error } = await fetchPage(from, to);
+
+    if (error) {
+      logQueryError(`${context} (range ${from}-${to})`, error);
+      break;
+    }
+
+    if (!data || data.length === 0) {
+      break;
+    }
+
+    rows.push(...data);
+
+    if (data.length < expectedCount) {
+      break;
+    }
+  }
+
+  return rows;
+}
+
+/**
+ * Hydrates wholesale `cost_price` strictly for authenticated owners via the
+ * SECURITY DEFINER RPC `get_owner_product_costs`.
+ *
+ * Safely falls back to an empty map (`cost_price: null`) if migration 000005
+ * has not yet been applied on a remote database instead of crashing the page.
+ * NEVER invoke this for `staff` users.
+ */
+async function fetchOwnerProductCosts(
+  supabase: TypedSupabaseClient,
+  productIds: string[]
+): Promise<Map<string, number | null>> {
+  const costMap = new Map<string, number | null>();
+  if (productIds.length === 0) return costMap;
+
+  for (let i = 0; i < productIds.length; i += COST_RPC_CHUNK_SIZE) {
+    const chunk = productIds.slice(i, i + COST_RPC_CHUNK_SIZE);
+    const { data, error } = await supabase.rpc("get_owner_product_costs", {
+      p_product_ids: chunk,
+    });
+
+    if (error) {
+      logQueryError("get_owner_product_costs RPC", error);
+      // Graceful fallback when RPC doesn't exist yet or fails
+      break;
+    }
+
+    if (Array.isArray(data)) {
+      for (const row of data) {
+        costMap.set(row.product_id, row.cost_price ?? null);
+      }
+    }
+  }
+
+  return costMap;
+}
 
 // -----------------------------------------------------------------------------
 // Shared Store Settings & Integration Status
@@ -37,7 +137,9 @@ export interface StoreMeta {
 }
 
 export async function getStoreMeta(supabase: TypedSupabaseClient): Promise<StoreMeta> {
-  const { data } = await supabase.from("store_settings").select("*").limit(1).maybeSingle();
+  const { data, error } = await supabase.from("store_settings").select("*").limit(1).maybeSingle();
+  logQueryError("getStoreMeta(store_settings)", error);
+
   return {
     storeName: data?.store_name || "SPREAD",
     currency: data?.currency || "INR",
@@ -126,6 +228,7 @@ export interface DashboardData {
     totalProducts: number;
     publishedProducts: number;
     lowStockProducts: number;
+    lowStockVariants: number;
     registeredCustomers: number;
   };
   revenueOrders: RevenueOrderPoint[];
@@ -139,41 +242,65 @@ export interface DashboardData {
 }
 
 export async function getDashboardData(supabase: TypedSupabaseClient): Promise<DashboardData> {
-  const [
-    storeMeta,
-    ordersRes,
-    orderItemsRes,
-    productsRes,
-    variantsRes,
-    categoriesRes,
-    customersRes,
-  ] = await Promise.all([
-    getStoreMeta(supabase),
-    supabase.from("orders").select("*").order("created_at", { ascending: false }),
-    supabase.from("order_items").select("*"),
-    supabase.from("products").select("*"),
-    supabase.from("product_variants").select("*"),
-    supabase.from("categories").select("*"),
-    supabase
-      .from("profiles")
-      .select("*")
-      .eq("role", "customer")
-      .order("created_at", { ascending: false }),
-  ]);
-
-  const orders = ordersRes.data ?? [];
-  const orderItems = orderItemsRes.data ?? [];
-  const products = productsRes.data ?? [];
-  const variants = variantsRes.data ?? [];
-  const categories = categoriesRes.data ?? [];
-  const customers = customersRes.data ?? [];
+  const [storeMeta, orders, orderItems, products, variants, categories, customers] =
+    await Promise.all([
+      getStoreMeta(supabase),
+      fetchAllRows<Order>("getDashboardData(orders)", (from, to) =>
+        supabase
+          .from("orders")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to)
+      ),
+      fetchAllRows<OrderItem>("getDashboardData(order_items)", (from, to) =>
+        supabase
+          .from("order_items")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to)
+      ),
+      fetchAllRows<PublicProduct>("getDashboardData(products)", (from, to) =>
+        supabase
+          .from("products")
+          .select(PUBLIC_PRODUCT_COLUMNS)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to)
+      ),
+      fetchAllRows<ProductVariant>("getDashboardData(product_variants)", (from, to) =>
+        supabase
+          .from("product_variants")
+          .select("*")
+          .order("id", { ascending: true })
+          .range(from, to)
+      ),
+      fetchAllRows<Category>("getDashboardData(categories)", (from, to) =>
+        supabase
+          .from("categories")
+          .select("*")
+          .order("display_order", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to)
+      ),
+      fetchAllRows<Profile>("getDashboardData(customers)", (from, to) =>
+        supabase
+          .from("profiles")
+          .select("*")
+          .eq("role", "customer")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to)
+      ),
+    ]);
 
   const categoryMap = new Map<string, Category>();
   for (const cat of categories) {
     categoryMap.set(cat.id, cat);
   }
 
-  const productMap = new Map<string, Product>();
+  const productMap = new Map<string, PublicProduct>();
   for (const prod of products) {
     productMap.set(prod.id, prod);
   }
@@ -191,7 +318,7 @@ export async function getDashboardData(supabase: TypedSupabaseClient): Promise<D
   const pendingOrders = orders.filter((o) => o.order_status === "pending").length;
   const publishedProducts = products.filter((p) => p.product_status === "published").length;
 
-  // Count low-stock or out-of-stock active products and gather variant alerts
+  // Count low-stock or out-of-stock active products and gather ALL variant alerts
   let lowStockProducts = 0;
   const lowStockAlerts: LowStockAlertItem[] = [];
 
@@ -230,6 +357,7 @@ export async function getDashboardData(supabase: TypedSupabaseClient): Promise<D
   }
 
   lowStockAlerts.sort((a, b) => a.stockQuantity - b.stockQuantity);
+  const totalLowStockVariants = lowStockAlerts.length;
 
   // Order status distribution across all 7 statuses
   const orderStatusCounts: Record<OrderStatus, number> = {
@@ -370,6 +498,7 @@ export async function getDashboardData(supabase: TypedSupabaseClient): Promise<D
       totalProducts: products.length,
       publishedProducts,
       lowStockProducts,
+      lowStockVariants: totalLowStockVariants,
       registeredCustomers: customers.length,
     },
     revenueOrders,
@@ -408,18 +537,45 @@ export interface ProductsPageData {
 }
 
 export async function getProductsPageData(
-  supabase: TypedSupabaseClient
+  supabase: TypedSupabaseClient,
+  options?: { includeCostPrice?: boolean }
 ): Promise<ProductsPageData> {
-  const [storeMeta, productsRes, variantsRes, categoriesRes] = await Promise.all([
+  const includeCostPrice = options?.includeCostPrice === true;
+
+  const [storeMeta, products, variants, categories] = await Promise.all([
     getStoreMeta(supabase),
-    supabase.from("products").select("*").order("created_at", { ascending: false }),
-    supabase.from("product_variants").select("*"),
-    supabase.from("categories").select("*").order("display_order", { ascending: true }),
+    fetchAllRows<PublicProduct>("getProductsPageData(products)", (from, to) =>
+      supabase
+        .from("products")
+        .select(PUBLIC_PRODUCT_COLUMNS)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to)
+    ),
+    fetchAllRows<ProductVariant>("getProductsPageData(product_variants)", (from, to) =>
+      supabase
+        .from("product_variants")
+        .select("*")
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllRows<Category>("getProductsPageData(categories)", (from, to) =>
+      supabase
+        .from("categories")
+        .select("*")
+        .order("display_order", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
   ]);
 
-  const products = productsRes.data ?? [];
-  const variants = variantsRes.data ?? [];
-  const categories = categoriesRes.data ?? [];
+  // SECURITY: Only owners hydrate wholesale cost_price via SECURITY DEFINER RPC
+  const costMap = includeCostPrice
+    ? await fetchOwnerProductCosts(
+        supabase,
+        products.map((p) => p.id)
+      )
+    : new Map<string, number | null>();
 
   const categoryMap = new Map<string, string>();
   for (const c of categories) {
@@ -456,6 +612,7 @@ export async function getProductsPageData(
 
     return {
       ...product,
+      cost_price: includeCostPrice ? (costMap.get(product.id) ?? null) : null,
       category_name: categoryMap.get(product.category_id) ?? "Unknown",
       total_stock: totalStock,
       variant_count: pVariants.length,
@@ -485,10 +642,17 @@ export interface ProductDetailForEdit {
 
 export async function getProductForEdit(
   supabase: TypedSupabaseClient,
-  productId: string
+  productId: string,
+  options?: { includeCostPrice?: boolean }
 ): Promise<ProductDetailForEdit | null> {
-  const [productRes, imagesRes, variantsRes] = await Promise.all([
-    supabase.from("products").select("*").eq("id", productId).maybeSingle(),
+  const includeCostPrice = options?.includeCostPrice === true;
+
+  const [productRes, imagesRes, variantsRes, costMap] = await Promise.all([
+    supabase
+      .from("products")
+      .select(PUBLIC_PRODUCT_COLUMNS)
+      .eq("id", productId)
+      .maybeSingle(),
     supabase
       .from("product_images")
       .select("*")
@@ -499,12 +663,22 @@ export async function getProductForEdit(
       .select("*")
       .eq("product_id", productId)
       .order("created_at", { ascending: true }),
+    includeCostPrice
+      ? fetchOwnerProductCosts(supabase, [productId])
+      : Promise.resolve(new Map<string, number | null>()),
   ]);
+
+  logQueryError("getProductForEdit(products)", productRes.error);
+  logQueryError("getProductForEdit(product_images)", imagesRes.error);
+  logQueryError("getProductForEdit(product_variants)", variantsRes.error);
 
   if (!productRes.data) return null;
 
   return {
-    product: productRes.data,
+    product: {
+      ...productRes.data,
+      cost_price: includeCostPrice ? (costMap.get(productId) ?? null) : null,
+    },
     images: imagesRes.data ?? [],
     variants: variantsRes.data ?? [],
   };
@@ -521,17 +695,26 @@ export interface CategoryWithCount extends Category {
 export async function getCategoriesWithCounts(
   supabase: TypedSupabaseClient
 ): Promise<CategoryWithCount[]> {
-  const [categoriesRes, productsRes] = await Promise.all([
-    supabase
-      .from("categories")
-      .select("*")
-      .order("display_order", { ascending: true })
-      .order("created_at", { ascending: true }),
-    supabase.from("products").select("id, category_id"),
+  const [categories, products] = await Promise.all([
+    fetchAllRows<Category>("getCategoriesWithCounts(categories)", (from, to) =>
+      supabase
+        .from("categories")
+        .select("*")
+        .order("display_order", { ascending: true })
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllRows<{ id: string; category_id: string }>(
+      "getCategoriesWithCounts(products)",
+      (from, to) =>
+        supabase
+          .from("products")
+          .select("id, category_id")
+          .order("id", { ascending: true })
+          .range(from, to)
+    ),
   ]);
-
-  const categories = categoriesRes.data ?? [];
-  const products = productsRes.data ?? [];
 
   const counts = new Map<string, number>();
   for (const prod of products) {
@@ -584,29 +767,50 @@ export interface InventoryPageData {
 export async function getInventoryPageData(
   supabase: TypedSupabaseClient
 ): Promise<InventoryPageData> {
-  const [productsRes, variantsRes, categoriesRes, adjustmentsRes, profilesRes] =
-    await Promise.all([
-      supabase.from("products").select("*"),
+  const [products, variants, categories, adjustmentsRes, profiles] = await Promise.all([
+    fetchAllRows<PublicProduct>("getInventoryPageData(products)", (from, to) =>
+      supabase
+        .from("products")
+        .select(PUBLIC_PRODUCT_COLUMNS)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllRows<ProductVariant>("getInventoryPageData(product_variants)", (from, to) =>
       supabase
         .from("product_variants")
         .select("*")
-        .order("stock_quantity", { ascending: true }),
-      supabase.from("categories").select("*").order("display_order", { ascending: true }),
+        .order("stock_quantity", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    fetchAllRows<Category>("getInventoryPageData(categories)", (from, to) =>
       supabase
-        .from("inventory_adjustments")
+        .from("categories")
         .select("*")
-        .order("created_at", { ascending: false })
-        .limit(200),
-      supabase.from("profiles").select("id, full_name, email"),
-    ]);
+        .order("display_order", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+    supabase
+      .from("inventory_adjustments")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(200),
+    fetchAllRows<{ id: string; full_name: string | null; email: string }>(
+      "getInventoryPageData(profiles)",
+      (from, to) =>
+        supabase
+          .from("profiles")
+          .select("id, full_name, email")
+          .order("id", { ascending: true })
+          .range(from, to)
+    ),
+  ]);
 
-  const products = productsRes.data ?? [];
-  const variants = variantsRes.data ?? [];
-  const categories = categoriesRes.data ?? [];
+  logQueryError("getInventoryPageData(inventory_adjustments)", adjustmentsRes.error);
   const adjustments = adjustmentsRes.data ?? [];
-  const profiles = profilesRes.data ?? [];
 
-  const productMap = new Map<string, Product>();
+  const productMap = new Map<string, PublicProduct>();
   for (const p of products) productMap.set(p.id, p);
 
   const variantMap = new Map<string, ProductVariant>();
@@ -685,14 +889,26 @@ export async function getOrdersListData(supabase: TypedSupabaseClient): Promise<
   currency: string;
   orders: OwnerOrderListItem[];
 }> {
-  const [storeMeta, ordersRes, itemsRes] = await Promise.all([
+  const [storeMeta, orders, items] = await Promise.all([
     getStoreMeta(supabase),
-    supabase.from("orders").select("*").order("created_at", { ascending: false }),
-    supabase.from("order_items").select("order_id, quantity"),
+    fetchAllRows<Order>("getOrdersListData(orders)", (from, to) =>
+      supabase
+        .from("orders")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to)
+    ),
+    fetchAllRows<{ order_id: string; quantity: number }>(
+      "getOrdersListData(order_items)",
+      (from, to) =>
+        supabase
+          .from("order_items")
+          .select("order_id, quantity")
+          .order("id", { ascending: true })
+          .range(from, to)
+    ),
   ]);
-
-  const orders = ordersRes.data ?? [];
-  const items = itemsRes.data ?? [];
 
   const countMap = new Map<string, number>();
   for (const item of items) {
@@ -745,6 +961,11 @@ export async function getOrderDetail(
       .order("created_at", { ascending: true }),
   ]);
 
+  logQueryError("getOrderDetail(orders)", orderRes.error);
+  logQueryError("getOrderDetail(order_items)", itemsRes.error);
+  logQueryError("getOrderDetail(payments)", paymentsRes.error);
+  logQueryError("getOrderDetail(order_status_history)", historyRes.error);
+
   if (!orderRes.data) return null;
 
   const order = orderRes.data;
@@ -760,7 +981,8 @@ export async function getOrderDetail(
 
   let profiles: Profile[] = [];
   if (actorIds.length > 0) {
-    const { data } = await supabase.from("profiles").select("*").in("id", actorIds);
+    const { data, error } = await supabase.from("profiles").select("*").in("id", actorIds);
+    logQueryError("getOrderDetail(profiles)", error);
     profiles = data ?? [];
   }
 
@@ -804,21 +1026,31 @@ export async function getCustomersListData(supabase: TypedSupabaseClient): Promi
   currency: string;
   customers: OwnerCustomerRow[];
 }> {
-  const [storeMeta, profilesRes, ordersRes] = await Promise.all([
+  const [storeMeta, profiles, orders] = await Promise.all([
     getStoreMeta(supabase),
-    supabase
-      .from("profiles")
-      .select("*")
-      .eq("role", "customer")
-      .order("created_at", { ascending: false }),
-    supabase
-      .from("orders")
-      .select("user_id, total_amount, order_status, payment_method, payment_status, created_at")
-      .order("created_at", { ascending: false }),
+    fetchAllRows<Profile>("getCustomersListData(profiles)", (from, to) =>
+      supabase
+        .from("profiles")
+        .select("*")
+        .eq("role", "customer")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to)
+    ),
+    fetchAllRows<
+      Pick<
+        Order,
+        "user_id" | "total_amount" | "order_status" | "payment_method" | "payment_status" | "created_at"
+      >
+    >("getCustomersListData(orders)", (from, to) =>
+      supabase
+        .from("orders")
+        .select("user_id, total_amount, order_status, payment_method, payment_status, created_at")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to)
+    ),
   ]);
-
-  const profiles = profilesRes.data ?? [];
-  const orders = ordersRes.data ?? [];
 
   const statsMap = new Map<
     string,
@@ -876,7 +1108,7 @@ export async function getCustomerDetail(
   supabase: TypedSupabaseClient,
   customerId: string
 ): Promise<OwnerCustomerDetail | null> {
-  const [storeMeta, profileRes, ordersRes] = await Promise.all([
+  const [storeMeta, profileRes, orders] = await Promise.all([
     getStoreMeta(supabase),
     supabase
       .from("profiles")
@@ -884,16 +1116,20 @@ export async function getCustomerDetail(
       .eq("id", customerId)
       .eq("role", "customer")
       .maybeSingle(),
-    supabase
-      .from("orders")
-      .select("*")
-      .eq("user_id", customerId)
-      .order("created_at", { ascending: false }),
+    fetchAllRows<Order>("getCustomerDetail(orders)", (from, to) =>
+      supabase
+        .from("orders")
+        .select("*")
+        .eq("user_id", customerId)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to)
+    ),
   ]);
 
-  if (!profileRes.data) return null;
+  logQueryError("getCustomerDetail(profiles)", profileRes.error);
 
-  const orders = ordersRes.data ?? [];
+  if (!profileRes.data) return null;
 
   return {
     currency: storeMeta.currency,
@@ -913,13 +1149,20 @@ export async function getCouponsListData(supabase: TypedSupabaseClient): Promise
   currency: string;
   coupons: Coupon[];
 }> {
-  const [storeMeta, couponsRes] = await Promise.all([
+  const [storeMeta, coupons] = await Promise.all([
     getStoreMeta(supabase),
-    supabase.from("coupons").select("*").order("created_at", { ascending: false }),
+    fetchAllRows<Coupon>("getCouponsListData(coupons)", (from, to) =>
+      supabase
+        .from("coupons")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, to)
+    ),
   ]);
 
   return {
     currency: storeMeta.currency,
-    coupons: couponsRes.data ?? [],
+    coupons,
   };
 }

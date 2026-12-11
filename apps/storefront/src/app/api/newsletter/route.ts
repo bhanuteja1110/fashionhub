@@ -1,8 +1,27 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isSupabaseConfigured, newsletterSubscribeSchema } from "@spread/shared";
+import {
+  buildRateLimitHeaders,
+  createRateLimiter,
+  getClientIp,
+  isSupabaseConfigured,
+  newsletterSubscribeSchema,
+} from "@spread/shared";
 import { getPublicSupabaseClient, getSafeErrorMessage } from "@/lib/supabase-helpers";
 
+const newsletterRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 5,
+});
+
 export async function POST(request: NextRequest) {
+  const rateLimit = newsletterRateLimiter.check(`newsletter:${getClientIp(request)}`);
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many subscription requests. Please try again shortly." },
+      { status: 429, headers: buildRateLimitHeaders(rateLimit) }
+    );
+  }
+
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
       { error: "Newsletter subscription requires a configured Supabase backend." },

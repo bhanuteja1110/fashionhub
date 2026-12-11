@@ -53,7 +53,7 @@ export function CustomersClient({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink-primary">Customers</h2>
+        <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-ink-primary">Customers</h2>
         <p className="mt-0.5 text-sm text-ink-secondary">
           Privacy-respecting directory of registered storefront customers and lifetime order spend.
         </p>

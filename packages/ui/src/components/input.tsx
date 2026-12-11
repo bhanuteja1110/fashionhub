@@ -11,10 +11,10 @@ const fieldSizeClasses: Record<FieldSize, string> = {
 };
 
 const baseControlClasses =
-  "w-full border border-border-subtle bg-bg-primary text-ink-primary placeholder:text-[#98A0AE] transition-colors duration-150 hover:border-[#CFD4DF] focus:border-accent focus:outline-none focus:ring-2 focus:ring-[#2563EB]/15 disabled:cursor-not-allowed disabled:bg-bg-secondary disabled:text-ink-secondary";
+  "w-full border border-border-subtle bg-bg-primary text-ink-primary placeholder:text-ink-muted shadow-subtle transition-colors duration-150 hover:border-border-strong focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-bg-secondary disabled:text-ink-secondary disabled:shadow-none";
 
 const errorControlClasses =
-  "border-[#DC2626] hover:border-[#DC2626] focus:border-[#DC2626] focus:ring-[#DC2626]/15";
+  "border-status-error hover:border-status-error focus:border-status-error focus:ring-status-error/15";
 
 export interface LabelProps
   extends React.LabelHTMLAttributes<HTMLLabelElement> {
@@ -27,14 +27,14 @@ export const Label = React.forwardRef<HTMLLabelElement, LabelProps>(
       <label
         ref={ref}
         className={cn(
-          "inline-flex items-center gap-1 text-[13px] font-medium leading-none text-ink-primary peer-disabled:cursor-not-allowed peer-disabled:opacity-60",
+          "inline-flex items-center gap-1 text-[13px] font-medium leading-none tracking-[-0.005em] text-ink-primary peer-disabled:cursor-not-allowed peer-disabled:opacity-60",
           className
         )}
         {...props}
       >
         <span>{children}</span>
         {required ? (
-          <span className="text-[#DC2626]" aria-hidden="true">
+          <span className="text-status-error" aria-hidden="true">
             *
           </span>
         ) : null}
@@ -65,7 +65,9 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     },
     ref
   ) {
-    const isInvalid = Boolean(error || ariaInvalid === true || ariaInvalid === "true");
+    const isInvalid = Boolean(
+      error || ariaInvalid === true || ariaInvalid === "true"
+    );
     const inputElement = (
       <input
         ref={ref}
@@ -91,7 +93,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       <div className="relative flex w-full items-center">
         {leftIcon ? (
           <span
-            className="pointer-events-none absolute left-3 inline-flex items-center text-ink-secondary"
+            className="pointer-events-none absolute left-3 inline-flex items-center text-ink-muted"
             aria-hidden="true"
           >
             {leftIcon}
@@ -99,7 +101,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
         ) : null}
         {inputElement}
         {rightIcon ? (
-          <span className="absolute right-3 inline-flex items-center text-ink-secondary">
+          <span className="absolute right-3 inline-flex items-center text-ink-muted">
             {rightIcon}
           </span>
         ) : null}
@@ -118,7 +120,9 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
     { className, error = false, rows = 4, "aria-invalid": ariaInvalid, ...props },
     ref
   ) {
-    const isInvalid = Boolean(error || ariaInvalid === true || ariaInvalid === "true");
+    const isInvalid = Boolean(
+      error || ariaInvalid === true || ariaInvalid === "true"
+    );
 
     return (
       <textarea
@@ -165,7 +169,9 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     },
     ref
   ) {
-    const isInvalid = Boolean(error || ariaInvalid === true || ariaInvalid === "true");
+    const isInvalid = Boolean(
+      error || ariaInvalid === true || ariaInvalid === "true"
+    );
 
     return (
       <div className="relative w-full">
@@ -175,7 +181,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           className={cn(
             baseControlClasses,
             fieldSizeClasses[selectSize],
-            "spread-select appearance-none pr-9",
+            "spread-select cursor-pointer appearance-none bg-none [background-image:none] pr-9",
             isInvalid && errorControlClasses,
             className
           )}
@@ -199,7 +205,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             : children}
         </select>
         <ChevronDown
-          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-secondary"
+          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
           aria-hidden="true"
         />
       </div>
@@ -281,7 +287,7 @@ export function FormField({
         <p
           id={errorId}
           role="alert"
-          className="text-[12.5px] leading-snug text-[#DC2626]"
+          className="text-[12.5px] leading-snug text-status-error"
         >
           {error}
         </p>

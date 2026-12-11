@@ -10,6 +10,7 @@ import {
   Search,
   ShoppingBag,
   User,
+  X,
 } from "lucide-react";
 import type { StoreSettings } from "@spread/shared";
 import { BrandLogo, cn, Drawer } from "@spread/ui";
@@ -22,18 +23,84 @@ export interface SiteHeaderProps {
   categories: CategoryWithCount[];
 }
 
+const ANNOUNCEMENT_DISMISSED_KEY = "spread_announcement_dismissed_v1";
+
 export function SiteHeader({ settings, categories }: SiteHeaderProps) {
   const pathname = usePathname();
   const { cartCount, wishlistIds, isAuthenticated } = useCartWishlist();
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [categoriesOpen, setCategoriesOpen] = React.useState(false);
+  const [announcementDismissed, setAnnouncementDismissed] = React.useState(false);
   const dropdownRef = React.useRef<HTMLDivElement | null>(null);
+
+  const announcementText = settings.announcement_text?.trim() || "";
+
+  React.useEffect(() => {
+    if (!announcementText) return;
+    try {
+      const stored = window.sessionStorage.getItem(ANNOUNCEMENT_DISMISSED_KEY);
+      if (stored === announcementText) {
+        setAnnouncementDismissed(true);
+      } else {
+        setAnnouncementDismissed(false);
+      }
+    } catch {
+      // Ignore private browsing storage failures
+    }
+  }, [announcementText]);
+
+  const handleDismissAnnouncement = () => {
+    setAnnouncementDismissed(true);
+    try {
+      window.sessionStorage.setItem(ANNOUNCEMENT_DISMISSED_KEY, announcementText);
+    } catch {
+      // Ignore
+    }
+  };
 
   React.useEffect(() => {
     setCategoriesOpen(false);
     setMobileMenuOpen(false);
   }, [pathname]);
+
+  // Global keyboard shortcuts: Cmd/Ctrl + K and "/" (outside text inputs) open SearchModal
+  React.useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCategoriesOpen(false);
+        setMobileMenuOpen(false);
+        setSearchOpen((prev) => !prev);
+        return;
+      }
+
+      if (
+        event.key === "/" &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !searchOpen
+      ) {
+        const target = event.target as HTMLElement | null;
+        const tag = target?.tagName?.toLowerCase();
+        const isEditable =
+          tag === "input" ||
+          tag === "textarea" ||
+          tag === "select" ||
+          Boolean(target?.isContentEditable);
+        if (!isEditable) {
+          event.preventDefault();
+          setCategoriesOpen(false);
+          setMobileMenuOpen(false);
+          setSearchOpen(true);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [searchOpen]);
 
   React.useEffect(() => {
     if (!categoriesOpen) return;
@@ -58,42 +125,74 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
 
   const navLinkClass = (active: boolean) =>
     cn(
-      "text-sm font-medium transition-colors",
-      active ? "text-ink-primary" : "text-ink-secondary hover:text-ink-primary"
+      "relative py-1 text-sm font-medium transition-colors",
+      active
+        ? "text-ink-primary after:absolute after:inset-x-0 after:-bottom-[21px] after:h-[2px] after:rounded-full after:bg-ink-primary"
+        : "text-ink-secondary hover:text-ink-primary"
     );
+
+  const categoriesActive = pathname.startsWith("/category");
 
   return (
     <>
-      {settings.announcement_text ? (
-        <div className="bg-[#111318] px-4 py-2 text-center text-xs font-medium tracking-[0.02em] text-white">
-          <div className="spread-container">{settings.announcement_text}</div>
+      {announcementText && !announcementDismissed ? (
+        <div
+          role="region"
+          aria-label="Store announcement"
+          className="bg-[#111318] text-white"
+        >
+          <div className="spread-container relative flex min-h-[36px] items-center justify-center py-1.5 pr-9 sm:px-10">
+            <p className="text-center text-xs font-medium tracking-[0.02em] text-white/95">
+              {announcementText}
+            </p>
+            <button
+              type="button"
+              onClick={handleDismissAnnouncement}
+              aria-label="Dismiss announcement"
+              className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-sm text-white/75 transition-colors hover:bg-white/10 hover:text-white sm:right-4"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       ) : null}
 
-      <header className="sticky top-0 z-40 border-b border-border-subtle bg-bg-primary/95 backdrop-blur-sm">
-        <div className="spread-container flex h-16 items-center justify-between gap-4">
-          {/* Left: Mobile menu toggle + Brand Logo */}
-          <div className="flex items-center gap-2.5">
+      <header className="sticky top-0 z-40 border-b border-border-subtle bg-bg-primary/95 backdrop-blur-md">
+        <div className="spread-container flex h-16 items-center justify-between gap-3">
+          {/* Left: Mobile menu toggle (≥44px tap target) + Brand Logo */}
+          <div className="flex items-center gap-1.5 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md text-ink-primary transition-colors hover:bg-bg-secondary lg:hidden"
+              className="-ml-2 inline-flex h-11 min-w-[44px] items-center justify-center rounded-md text-ink-primary transition-colors hover:bg-bg-secondary lg:hidden"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
 
-            <Link href="/" className="inline-flex items-center" aria-label={settings.store_name || "SPREAD"}>
+            <Link
+              href="/"
+              className="inline-flex items-center"
+              aria-label={settings.store_name || "SPREAD"}
+            >
               <BrandLogo size="md" />
             </Link>
           </div>
 
           {/* Center: Desktop horizontal navigation */}
           <nav aria-label="Main navigation" className="hidden items-center gap-7 lg:flex">
-            <Link href="/" className={navLinkClass(pathname === "/")}>
+            <Link
+              href="/"
+              aria-current={pathname === "/" ? "page" : undefined}
+              className={navLinkClass(pathname === "/")}
+            >
               Home
             </Link>
-            <Link href="/shop" className={navLinkClass(pathname === "/shop")}>
+            <Link
+              href="/shop"
+              aria-current={pathname === "/shop" ? "page" : undefined}
+              className={navLinkClass(pathname === "/shop")}
+            >
               Shop
             </Link>
 
@@ -104,10 +203,12 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
                 aria-expanded={categoriesOpen}
                 aria-haspopup="menu"
                 className={cn(
-                  "inline-flex items-center gap-1 text-sm font-medium transition-colors",
-                  pathname.startsWith("/category") || categoriesOpen
+                  "relative inline-flex items-center gap-1 py-1 text-sm font-medium transition-colors",
+                  categoriesActive || categoriesOpen
                     ? "text-ink-primary"
-                    : "text-ink-secondary hover:text-ink-primary"
+                    : "text-ink-secondary hover:text-ink-primary",
+                  categoriesActive &&
+                    "after:absolute after:inset-x-0 after:-bottom-[21px] after:h-[2px] after:rounded-full after:bg-ink-primary"
                 )}
               >
                 Categories
@@ -123,24 +224,32 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
               {categoriesOpen ? (
                 <div
                   role="menu"
-                  className="absolute left-0 top-full mt-3 w-64 rounded-lg border border-border-subtle bg-bg-primary p-2 shadow-modal"
+                  className="spread-animate-dropdown absolute left-0 top-full mt-3.5 w-64 rounded-lg border border-border-subtle bg-bg-primary p-2 shadow-modal"
                 >
                   {categories.length > 0 ? (
                     <>
-                      {categories.map((category) => (
-                        <Link
-                          key={category.id}
-                          href={`/category/${category.slug}`}
-                          role="menuitem"
-                          onClick={() => setCategoriesOpen(false)}
-                          className="flex items-center justify-between rounded-md px-3 py-2 text-sm text-ink-primary transition-colors hover:bg-bg-secondary"
-                        >
-                          <span className="truncate font-medium">{category.name}</span>
-                          <span className="spread-tabular text-xs text-ink-secondary">
-                            {category.product_count}
-                          </span>
-                        </Link>
-                      ))}
+                      {categories.map((category) => {
+                        const isCurrentCat = pathname === `/category/${category.slug}`;
+                        return (
+                          <Link
+                            key={category.id}
+                            href={`/category/${category.slug}`}
+                            role="menuitem"
+                            onClick={() => setCategoriesOpen(false)}
+                            className={cn(
+                              "flex items-center justify-between rounded-md px-3 py-2 text-sm transition-colors",
+                              isCurrentCat
+                                ? "bg-accent-soft font-semibold text-accent"
+                                : "text-ink-primary hover:bg-bg-secondary"
+                            )}
+                          >
+                            <span className="truncate font-medium">{category.name}</span>
+                            <span className="spread-tabular text-xs text-ink-secondary">
+                              {category.product_count}
+                            </span>
+                          </Link>
+                        );
+                      })}
                       <div className="mt-1 border-t border-border-subtle pt-1">
                         <Link
                           href="/shop"
@@ -161,42 +270,65 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
               ) : null}
             </div>
 
-            <Link href="/about" className={navLinkClass(pathname === "/about")}>
+            <Link
+              href="/about"
+              aria-current={pathname === "/about" ? "page" : undefined}
+              className={navLinkClass(pathname === "/about")}
+            >
               About
             </Link>
-            <Link href="/contact" className={navLinkClass(pathname === "/contact")}>
+            <Link
+              href="/contact"
+              aria-current={pathname === "/contact" ? "page" : undefined}
+              className={navLinkClass(pathname === "/contact")}
+            >
               Contact
             </Link>
           </nav>
 
-          {/* Right: Search, Account, Wishlist, Cart */}
-          <div className="flex items-center gap-1 sm:gap-1.5">
+          {/* Right: Search, Account, Wishlist, Cart (≥44px touch targets on < lg) */}
+          <div className="flex items-center gap-0.5 sm:gap-1">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Search products"
-              className="inline-flex h-9 items-center gap-2 rounded-md border border-transparent px-2.5 text-sm text-ink-secondary transition-colors hover:bg-bg-secondary hover:text-ink-primary md:border-border-subtle md:bg-bg-secondary/60 md:px-3"
+              aria-keyshortcuts="Meta+K Control+K /"
+              className="inline-flex h-11 min-w-[44px] items-center justify-center gap-2 rounded-md border border-transparent px-2 text-sm text-ink-secondary transition-colors hover:bg-bg-secondary hover:text-ink-primary md:border-border-subtle md:bg-bg-secondary/70 md:px-3 lg:h-9 lg:min-w-0"
             >
-              <Search className="h-4 w-4 text-ink-primary" aria-hidden="true" />
-              <span className="hidden text-xs md:inline">Search</span>
+              <Search className="h-[18px] w-[18px] text-ink-primary md:h-4 md:w-4" aria-hidden="true" />
+              <span className="hidden text-xs font-medium text-ink-secondary md:inline">
+                Search
+              </span>
+              <kbd className="hidden items-center rounded border border-border-subtle bg-bg-primary px-1.5 py-0.5 font-sans text-[10px] font-medium text-ink-muted lg:inline-flex">
+                ⌘K
+              </kbd>
             </button>
 
             <Link
               href={isAuthenticated ? "/account" : "/login"}
               aria-label={isAuthenticated ? "My Account" : "Sign in"}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md text-ink-primary transition-colors hover:bg-bg-secondary"
+              className={cn(
+                "inline-flex h-11 min-w-[44px] items-center justify-center rounded-md text-ink-primary transition-colors hover:bg-bg-secondary lg:h-9 lg:w-9 lg:min-w-0",
+                pathname.startsWith("/account") && "bg-bg-secondary"
+              )}
             >
-              <User className="h-[18px] w-[18px]" aria-hidden="true" />
+              <User className="h-[19px] w-[19px] lg:h-[18px] lg:w-[18px]" aria-hidden="true" />
             </Link>
 
             <Link
               href={isAuthenticated ? "/account/wishlist" : "/login?next=/account/wishlist"}
-              aria-label="Wishlist"
-              className="relative hidden h-9 w-9 items-center justify-center rounded-md text-ink-primary transition-colors hover:bg-bg-secondary sm:inline-flex"
+              aria-label={`Wishlist (${wishlistIds.length} saved)`}
+              className={cn(
+                "relative hidden h-11 min-w-[44px] items-center justify-center rounded-md text-ink-primary transition-colors hover:bg-bg-secondary sm:inline-flex lg:h-9 lg:w-9 lg:min-w-0",
+                pathname === "/account/wishlist" && "bg-bg-secondary"
+              )}
             >
-              <Heart className="h-[18px] w-[18px]" aria-hidden="true" />
+              <Heart className="h-[19px] w-[19px] lg:h-[18px] lg:w-[18px]" aria-hidden="true" />
               {wishlistIds.length > 0 ? (
-                <span className="spread-tabular absolute right-1 top-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-ink-primary px-1 text-[10px] font-semibold leading-none text-white">
+                <span
+                  aria-hidden="true"
+                  className="spread-tabular absolute right-1.5 top-1.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-ink-primary px-1 text-[10px] font-semibold leading-none text-white lg:right-0.5 lg:top-0.5"
+                >
                   {wishlistIds.length > 99 ? "99+" : wishlistIds.length}
                 </span>
               ) : null}
@@ -205,14 +337,18 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
             <Link
               href="/cart"
               aria-label={`Shopping cart (${cartCount} items)`}
-              className="relative inline-flex h-9 items-center gap-1.5 rounded-md px-2.5 text-ink-primary transition-colors hover:bg-bg-secondary"
+              className={cn(
+                "relative inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-md px-2 text-ink-primary transition-colors hover:bg-bg-secondary lg:h-9 lg:min-w-0 lg:px-2.5",
+                pathname === "/cart" && "bg-bg-secondary"
+              )}
             >
-              <ShoppingBag className="h-[18px] w-[18px]" aria-hidden="true" />
+              <ShoppingBag className="h-[19px] w-[19px] lg:h-[18px] lg:w-[18px]" aria-hidden="true" />
               <span
+                aria-hidden="true"
                 className={cn(
                   "spread-tabular inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold leading-none",
                   cartCount > 0
-                    ? "bg-accent text-white"
+                    ? "bg-[#111318] text-white"
                     : "bg-bg-secondary text-ink-secondary"
                 )}
               >
@@ -248,49 +384,61 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
               setMobileMenuOpen(false);
               setSearchOpen(true);
             }}
-            className="flex h-10 w-full items-center gap-2.5 rounded-md border border-border-subtle bg-bg-secondary px-3 text-sm text-ink-secondary"
+            className="flex h-11 w-full items-center gap-2.5 rounded-md border border-border-subtle bg-bg-secondary px-3.5 text-sm text-ink-secondary transition-colors hover:border-border-strong"
           >
             <Search className="h-4 w-4 text-ink-primary" aria-hidden="true" />
             Search products...
           </button>
 
-          <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
+          <nav aria-label="Mobile navigation" className="flex flex-col gap-0.5">
             <Link
               href="/"
               onClick={() => setMobileMenuOpen(false)}
-              className="rounded-md px-3 py-2.5 text-sm font-medium text-ink-primary hover:bg-bg-secondary"
+              className={cn(
+                "flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium transition-colors",
+                pathname === "/"
+                  ? "bg-bg-secondary text-ink-primary"
+                  : "text-ink-primary hover:bg-bg-secondary"
+              )}
             >
               Home
             </Link>
             <Link
               href="/shop"
               onClick={() => setMobileMenuOpen(false)}
-              className="rounded-md px-3 py-2.5 text-sm font-medium text-ink-primary hover:bg-bg-secondary"
+              className={cn(
+                "flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium transition-colors",
+                pathname === "/shop"
+                  ? "bg-bg-secondary text-ink-primary"
+                  : "text-ink-primary hover:bg-bg-secondary"
+              )}
             >
               Shop All
             </Link>
             <Link
               href="/cart"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center justify-between rounded-md px-3 py-2.5 text-sm font-medium text-ink-primary hover:bg-bg-secondary"
+              className="flex min-h-[44px] items-center justify-between rounded-md px-3 text-sm font-medium text-ink-primary hover:bg-bg-secondary"
             >
               <span>Cart</span>
-              <span className="spread-tabular text-xs text-ink-secondary">{cartCount}</span>
+              <span className="spread-tabular text-xs font-semibold text-ink-secondary">
+                {cartCount}
+              </span>
             </Link>
             <Link
               href={isAuthenticated ? "/account/wishlist" : "/login?next=/account/wishlist"}
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center justify-between rounded-md px-3 py-2.5 text-sm font-medium text-ink-primary hover:bg-bg-secondary"
+              className="flex min-h-[44px] items-center justify-between rounded-md px-3 text-sm font-medium text-ink-primary hover:bg-bg-secondary"
             >
               <span>Wishlist</span>
-              <span className="spread-tabular text-xs text-ink-secondary">
+              <span className="spread-tabular text-xs font-semibold text-ink-secondary">
                 {wishlistIds.length}
               </span>
             </Link>
             <Link
               href={isAuthenticated ? "/account" : "/login"}
               onClick={() => setMobileMenuOpen(false)}
-              className="rounded-md px-3 py-2.5 text-sm font-medium text-ink-primary hover:bg-bg-secondary"
+              className="flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-ink-primary hover:bg-bg-secondary"
             >
               {isAuthenticated ? "My Account" : "Sign In / Register"}
             </Link>
@@ -307,7 +455,12 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
                     key={cat.id}
                     href={`/category/${cat.slug}`}
                     onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center justify-between rounded-md px-3 py-2 text-sm text-ink-primary hover:bg-bg-secondary"
+                    className={cn(
+                      "flex min-h-[42px] items-center justify-between rounded-md px-3 text-sm transition-colors",
+                      pathname === `/category/${cat.slug}`
+                        ? "bg-accent-soft font-medium text-accent"
+                        : "text-ink-primary hover:bg-bg-secondary"
+                    )}
                   >
                     <span>{cat.name}</span>
                     <span className="spread-tabular text-xs text-ink-secondary">
@@ -327,21 +480,21 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
               <Link
                 href="/about"
                 onClick={() => setMobileMenuOpen(false)}
-                className="rounded-md px-3 py-2 text-sm text-ink-secondary hover:bg-bg-secondary hover:text-ink-primary"
+                className="flex min-h-[40px] items-center rounded-md px-3 text-sm text-ink-secondary hover:bg-bg-secondary hover:text-ink-primary"
               >
-                About SPREAD
+                About {settings.store_name || "SPREAD"}
               </Link>
               <Link
                 href="/faq"
                 onClick={() => setMobileMenuOpen(false)}
-                className="rounded-md px-3 py-2 text-sm text-ink-secondary hover:bg-bg-secondary hover:text-ink-primary"
+                className="flex min-h-[40px] items-center rounded-md px-3 text-sm text-ink-secondary hover:bg-bg-secondary hover:text-ink-primary"
               >
                 FAQ
               </Link>
               <Link
                 href="/contact"
                 onClick={() => setMobileMenuOpen(false)}
-                className="rounded-md px-3 py-2 text-sm text-ink-secondary hover:bg-bg-secondary hover:text-ink-primary"
+                className="flex min-h-[40px] items-center rounded-md px-3 text-sm text-ink-secondary hover:bg-bg-secondary hover:text-ink-primary"
               >
                 Contact Us
               </Link>

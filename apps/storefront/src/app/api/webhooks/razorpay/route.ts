@@ -17,6 +17,8 @@ interface RazorpayWebhookPayload {
       entity?: {
         id?: string;
         order_id?: string;
+        amount?: number;
+        currency?: string;
         notes?: Record<string, string>;
         error_description?: string;
         error_reason?: string;
@@ -25,6 +27,8 @@ interface RazorpayWebhookPayload {
     order?: {
       entity?: {
         id?: string;
+        amount?: number;
+        currency?: string;
         notes?: Record<string, string>;
       };
     };
@@ -106,6 +110,79 @@ export async function POST(request: NextRequest) {
   }
 
   if (eventType === "payment.captured" || eventType === "order.paid") {
+    const [{ data: orderRow }, settings, { data: latestPayment }] = await Promise.all([
+      admin
+        .from("orders")
+        .select(
+          "id, order_number, total_amount, payment_method, order_status, payment_status, customer_name_snapshot, customer_email_snapshot"
+        )
+        .eq("id", spreadOrderId)
+        .maybeSingle(),
+      getStoreSettings(),
+      admin
+        .from("payments")
+        .select("id, gateway_order_id")
+        .eq("order_id", spreadOrderId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    if (!orderRow) {
+      return NextResponse.json({
+        received: true,
+        ignored: true,
+        reason: "Order not found.",
+      });
+    }
+
+    if (orderRow.payment_method !== "razorpay") {
+      return NextResponse.json(
+        { error: "Webhook payment event received for non-Razorpay order." },
+        { status: 400 }
+      );
+    }
+
+    if (
+      latestPayment?.gateway_order_id &&
+      gatewayOrderId &&
+      latestPayment.gateway_order_id !== gatewayOrderId
+    ) {
+      return NextResponse.json(
+        { error: "Webhook gateway order ID does not match order payment record." },
+        { status: 400 }
+      );
+    }
+
+    const expectedAmountMinor = Math.round(Number(orderRow.total_amount) * 100);
+    if (
+      typeof paymentEntity?.amount === "number" &&
+      paymentEntity.amount !== expectedAmountMinor
+    ) {
+      return NextResponse.json(
+        { error: "Webhook payment amount does not match order total." },
+        { status: 400 }
+      );
+    }
+
+    const expectedCurrency = (settings.currency || "INR").trim().toUpperCase();
+    const webhookCurrency = (paymentEntity?.currency ?? orderEntity?.currency ?? "")
+      .trim()
+      .toUpperCase();
+    if (webhookCurrency && webhookCurrency !== expectedCurrency) {
+      return NextResponse.json(
+        { error: "Webhook payment currency does not match store currency." },
+        { status: 400 }
+      );
+    }
+
+    if (orderRow.order_status === "cancelled" && orderRow.payment_status !== "paid") {
+      return NextResponse.json(
+        { error: "Cannot verify payment for an already cancelled order." },
+        { status: 409 }
+      );
+    }
+
     const gatewayPaymentId = paymentEntity?.id ?? `webhook-${eventId}`;
     const { data: verifyData, error: verifyError } = await admin.rpc(
       "verify_payment_and_confirm_order",
@@ -119,29 +196,21 @@ export async function POST(request: NextRequest) {
     );
 
     if (verifyError) {
-      return NextResponse.json({ error: verifyError.message }, { status: 500 });
+      const status = verifyError.code === "P0001" ? 409 : 500;
+      return NextResponse.json({ error: verifyError.message }, { status });
     }
 
     const result = verifyData as VerifyPaymentRpcResult;
-    if (!result.already_verified) {
-      const { data: orderRow } = await admin
-        .from("orders")
-        .select("order_number, total_amount, customer_name_snapshot, customer_email_snapshot")
-        .eq("id", spreadOrderId)
-        .maybeSingle();
-
-      if (orderRow?.customer_email_snapshot) {
-        const settings = await getStoreSettings();
-        await sendPaymentConfirmationNotification({
-          orderNumber: orderRow.order_number,
-          customerName: orderRow.customer_name_snapshot,
-          customerEmail: orderRow.customer_email_snapshot,
-          totalAmount: orderRow.total_amount,
-          currency: settings.currency,
-          paymentMethod: "razorpay",
-          storeName: settings.store_name,
-        });
-      }
+    if (!result.already_verified && orderRow.customer_email_snapshot) {
+      await sendPaymentConfirmationNotification({
+        orderNumber: orderRow.order_number,
+        customerName: orderRow.customer_name_snapshot,
+        customerEmail: orderRow.customer_email_snapshot,
+        totalAmount: orderRow.total_amount,
+        currency: settings.currency,
+        paymentMethod: "razorpay",
+        storeName: settings.store_name,
+      });
     }
 
     return NextResponse.json({ received: true, processed: eventType, result });

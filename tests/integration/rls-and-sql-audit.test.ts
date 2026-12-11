@@ -28,7 +28,14 @@ const ALL_20_TABLES = [
   "webhook_events",
 ] as const;
 
-function readMigrations(): { files: string[]; schemaSql: string; rlsSql: string; rpcsSql: string; combinedSql: string } {
+function readMigrations(): {
+  files: string[];
+  schemaSql: string;
+  rlsSql: string;
+  rpcsSql: string;
+  hardeningSql: string;
+  combinedSql: string;
+} {
   const files = fs
     .readdirSync(MIGRATIONS_DIR)
     .filter((f) => f.endsWith(".sql"))
@@ -42,9 +49,10 @@ function readMigrations(): { files: string[]; schemaSql: string; rlsSql: string;
   const schemaSql = byName.get("20261211000001_initial_schema.sql") ?? "";
   const rlsSql = byName.get("20261211000002_rls_and_storage.sql") ?? "";
   const rpcsSql = byName.get("20261211000003_transactional_rpcs.sql") ?? "";
+  const hardeningSql = byName.get("20261211000005_production_hardening.sql") ?? "";
   const combinedSql = files.map((f) => byName.get(f) ?? "").join("\n\n");
 
-  return { files, schemaSql, rlsSql, rpcsSql, combinedSql };
+  return { files, schemaSql, rlsSql, rpcsSql, hardeningSql, combinedSql };
 }
 
 function extractFunctionSql(sql: string, functionName: string): string {
@@ -91,7 +99,7 @@ function isUseClientFile(content: string): boolean {
 }
 
 describe("SPREAD Supabase SQL Schema & RLS Security Audit", () => {
-  const { files, schemaSql, rlsSql, rpcsSql, combinedSql } = readMigrations();
+  const { files, schemaSql, rlsSql, rpcsSql, hardeningSql, combinedSql } = readMigrations();
 
   it("includes all three core migration files and defines all 20 required tables", () => {
     expect(files).toContain("20261211000001_initial_schema.sql");
@@ -276,9 +284,49 @@ describe("SPREAD Supabase SQL Schema & RLS Security Audit", () => {
       "verify_payment_and_confirm_order",
       "mark_payment_failed_transactional",
       "upsert_cart_item_transactional",
+      "get_owner_product_costs",
     ]) {
       expect(combinedSql).toMatch(new RegExp(`REVOKE\\s+ALL\\s+ON\\s+FUNCTION\\s+public\\.${rpcName}`, "i"));
     }
+  });
+
+  it("verifies 20261211000005_production_hardening.sql enforces payment guards, coupon rollback, and authenticated cost_price protection", () => {
+    expect(files).toContain("20261211000005_production_hardening.sql");
+
+    // 1. mark_payment_failed_transactional blocks COD cancel exploit and fulfilled statuses
+    const failFn = extractFunctionSql(hardeningSql, "mark_payment_failed_transactional");
+    expect(failFn).toMatch(/v_order\.payment_method\s*<>\s*'razorpay'/i);
+    expect(failFn).toMatch(/v_order\.order_status\s+IN\s*\([\s\S]*?'processing'[\s\S]*?'packed'[\s\S]*?'shipped'[\s\S]*?'delivered'/i);
+
+    // 2. verify_payment_and_confirm_order blocks already-cancelled orders and cross-order mismatch
+    const verifyFn = extractFunctionSql(hardeningSql, "verify_payment_and_confirm_order");
+    expect(verifyFn).toMatch(/v_order\.order_status\s*=\s*'cancelled'/i);
+    expect(verifyFn).toMatch(/v_order\.payment_method\s*<>\s*'razorpay'/i);
+    expect(verifyFn).toMatch(/v_payment\.gateway_order_id\s*<>\s*trim\(p_gateway_order_id\)/i);
+
+    // 3. restore_order_stock_transactional releases coupon redemptions & decrements usage_count atomically
+    const restoreFn = extractFunctionSql(hardeningSql, "restore_order_stock_transactional");
+    expect(restoreFn).toMatch(/DELETE\s+FROM\s+public\.coupon_redemptions/i);
+    expect(restoreFn).toMatch(/UPDATE\s+public\.coupons[\s\S]*?usage_count\s*=\s*GREATEST\(0,\s*usage_count\s*-\s*1\)/i);
+
+    // 4. authenticated role loses direct SELECT on cost_price; owner-only RPC guards cost reads
+    expect(hardeningSql).toMatch(/REVOKE\s+SELECT\s+ON\s+public\.products\s+FROM\s+authenticated\s*;/i);
+    const authGrantMatch = hardeningSql.match(
+      /GRANT\s+SELECT\s*\(([\s\S]*?)\)\s*ON\s+public\.products\s+TO\s+authenticated\s*;/i
+    );
+    expect(authGrantMatch, "Column-level GRANT SELECT on public.products TO authenticated missing").not.toBeNull();
+    expect(authGrantMatch![1]).not.toMatch(/\bcost_price\b/i);
+
+    const costRpc = extractFunctionSql(hardeningSql, "get_owner_product_costs");
+    expect(costRpc).toMatch(/SECURITY\s+DEFINER/i);
+    expect(costRpc).toMatch(/public\.is_owner\(\)/i);
+
+    // 5. store-assets bucket removes SVG MIME type
+    const bucketUpdateMatch = hardeningSql.match(
+      /UPDATE\s+storage\.buckets[\s\S]*?WHERE\s+id\s*=\s*'store-assets'\s*;/i
+    );
+    expect(bucketUpdateMatch, "store-assets bucket MIME hardening update missing").not.toBeNull();
+    expect(bucketUpdateMatch![0]).not.toMatch(/image\/svg\+xml/i);
   });
 });
 

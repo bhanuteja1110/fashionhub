@@ -136,7 +136,7 @@ export function Drawer({
   return createPortal(
     <div
       className={cn(
-        "spread-animate-fade fixed inset-0 z-50 flex bg-[#111318]/45",
+        "spread-animate-fade fixed inset-0 z-50 flex bg-[#0F1115]/45 backdrop-blur-[2px]",
         side === "right" ? "justify-end" : "justify-start"
       )}
       onMouseDown={(event) => {
@@ -169,7 +169,7 @@ export function Drawer({
               {title ? (
                 <h2
                   id={titleId}
-                  className="text-base font-semibold leading-snug tracking-[-0.015em] text-ink-primary"
+                  className="font-display text-base font-semibold leading-snug tracking-[-0.02em] text-ink-primary"
                 >
                   {title}
                 </h2>
@@ -201,7 +201,7 @@ export function Drawer({
         </div>
 
         {footer !== undefined && footer !== null ? (
-          <div className="border-t border-border-subtle bg-bg-secondary px-5 py-4">
+          <div className="border-t border-border-subtle bg-bg-secondary/80 px-5 py-4">
             {footer}
           </div>
         ) : null}

@@ -98,7 +98,7 @@ export function OrdersClient({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink-primary">Orders</h2>
+        <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-ink-primary">Orders</h2>
         <p className="mt-0.5 text-sm text-ink-secondary">
           Track customer purchases, update fulfillment stages, and enter manual courier tracking.
         </p>

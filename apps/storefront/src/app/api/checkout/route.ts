@@ -1,7 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
+  buildRateLimitHeaders,
   checkoutSchema,
+  createRateLimiter,
   createSupabaseAdminClient,
+  getClientIp,
   isRazorpayConfigured,
   isSupabaseAdminConfigured,
   isSupabaseConfigured,
@@ -11,6 +14,11 @@ import {
 import { createRazorpayOrder, getPublicRazorpayKeyId } from "@spread/shared/payments";
 import { getRequestSupabaseClient, getSafeErrorMessage } from "@/lib/supabase-helpers";
 import { getStoreSettings } from "@/lib/storefront-data";
+
+const checkoutRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 10,
+});
 
 export async function POST(request: NextRequest) {
   if (!isSupabaseConfigured()) {
@@ -30,6 +38,14 @@ export async function POST(request: NextRequest) {
   } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: "Please sign in to complete checkout." }, { status: 401 });
+  }
+
+  const rateLimit = checkoutRateLimiter.check(`checkout:${user.id}:${getClientIp(request)}`);
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many checkout attempts. Please wait a moment and try again." },
+      { status: 429, headers: buildRateLimitHeaders(rateLimit) }
+    );
   }
 
   let body: unknown;
@@ -140,10 +156,16 @@ export async function POST(request: NextRequest) {
         razorpayAmountMinor = rzpOrder.amount;
         razorpayCurrency = rzpOrder.currency;
 
-        await admin
+        const { error: paymentUpdateError } = await admin
           .from("payments")
           .update({ gateway_order_id: rzpOrder.id })
           .eq("order_id", orderResult.order_id);
+
+        if (paymentUpdateError) {
+          throw new Error(
+            paymentUpdateError.message || "Failed to bind payment gateway order reference."
+          );
+        }
       } catch (err) {
         // Roll back the reserved order & restore stock if gateway order creation fails
         await admin.rpc("mark_payment_failed_transactional", {

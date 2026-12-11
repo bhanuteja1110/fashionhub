@@ -1,7 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
 import { addressSchema, isSupabaseConfigured } from "@spread/shared";
 import { getRequestSupabaseClient, getSafeErrorMessage } from "@/lib/supabase-helpers";
 import { getUserAddresses } from "@/lib/storefront-data";
+
+const addressIdSchema = z.string().uuid("Invalid address identifier.");
 
 export async function PATCH(
   request: NextRequest,
@@ -24,10 +27,18 @@ export async function PATCH(
   }
 
   const { id } = await context.params;
+  if (!addressIdSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Invalid address identifier." }, { status: 400 });
+  }
+
   let body: unknown;
   try {
     body = await request.json();
   } catch {
+    return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
   }
 
@@ -115,6 +126,10 @@ export async function DELETE(
   }
 
   const { id } = await context.params;
+  if (!addressIdSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Invalid address identifier." }, { status: 400 });
+  }
+
   const { error } = await supabase
     .from("addresses")
     .delete()

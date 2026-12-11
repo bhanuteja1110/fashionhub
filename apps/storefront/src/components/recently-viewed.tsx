@@ -78,7 +78,7 @@ export function RecentlyViewedSection({
       <div className="spread-container">
         <div className="mb-6 flex items-end justify-between gap-4">
           <div>
-            <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink-primary sm:text-2xl">
+            <h2 className="font-display spread-balance text-xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-2xl">
               {title}
             </h2>
             <p className="mt-1 text-sm text-ink-secondary">

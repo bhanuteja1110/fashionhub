@@ -40,7 +40,11 @@ export default function ForgotPasswordPage() {
 
     try {
       const supabase = createSupabaseBrowserClient();
-      const redirectTo = `${window.location.origin || getOwnerUrl()}/reset-password`;
+      const baseOrigin =
+        typeof window !== "undefined" && window.location.origin
+          ? window.location.origin
+          : getOwnerUrl();
+      const redirectTo = `${baseOrigin}/auth/callback?next=/reset-password`;
       const { error } = await supabase.auth.resetPasswordForEmail(values.email, {
         redirectTo,
       });
@@ -59,14 +63,14 @@ export default function ForgotPasswordPage() {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-bg-secondary px-4 py-12">
-      <div className="w-full max-w-[420px] space-y-6">
+      <div className="spread-animate-fade-up w-full max-w-[420px] space-y-6">
         <div className="flex flex-col items-center text-center">
           <BrandLogo size="lg" subtitle="Owner" />
-          <h1 className="mt-5 text-[22px] font-semibold tracking-[-0.02em] text-ink-primary">
+          <h1 className="mt-5 font-display text-[22px] font-semibold tracking-[-0.025em] text-ink-primary">
             Reset owner password
           </h1>
           <p className="mt-1.5 text-sm text-ink-secondary">
-            Enter your owner email address and we will send a password recovery link.
+            Enter your owner email address and we will send a secure password recovery link.
           </p>
         </div>
 
@@ -76,7 +80,7 @@ export default function ForgotPasswordPage() {
               <Alert
                 variant="success"
                 title="Recovery link sent"
-                description="If an account matches this email address, check your inbox for the reset link."
+                description="If an account matches this email address, check your inbox for the reset link. Links expire after a short period for your security."
               />
             ) : null}
 
@@ -105,7 +109,7 @@ export default function ForgotPasswordPage() {
             <div className="pt-1 text-center">
               <Link
                 href="/login"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary hover:text-ink-primary"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink-primary"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 Back to Sign In

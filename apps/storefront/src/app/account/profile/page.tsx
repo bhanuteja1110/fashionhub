@@ -18,7 +18,7 @@ export default async function AccountProfilePage() {
   return (
     <div className="space-y-6">
       <div className="border-b border-border-subtle pb-5">
-        <h1 className="text-2xl font-semibold tracking-[-0.02em] text-ink-primary">
+        <h1 className="font-display spread-balance text-2xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-[26px]">
           Profile Settings
         </h1>
         <p className="mt-1 text-sm text-ink-secondary">

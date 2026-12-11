@@ -2,8 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import {
   applyCouponSchema,
+  buildRateLimitHeaders,
   calculateOrderTotals,
+  createRateLimiter,
   createSupabaseAdminClient,
+  getClientIp,
   isSupabaseAdminConfigured,
   isSupabaseConfigured,
   validateCoupon,
@@ -15,6 +18,11 @@ import {
   getUserCart,
   hydrateVariantsForCart,
 } from "@/lib/storefront-data";
+
+const couponValidateRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 15,
+});
 
 const couponRequestSchema = applyCouponSchema.extend({
   items: z
@@ -45,6 +53,16 @@ export async function POST(request: NextRequest) {
   } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: "Please sign in to apply a coupon." }, { status: 401 });
+  }
+
+  const rateLimit = couponValidateRateLimiter.check(
+    `coupon:${user.id}:${getClientIp(request)}`
+  );
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { valid: false, error: "Too many coupon attempts. Please wait a minute and try again." },
+      { status: 429, headers: buildRateLimitHeaders(rateLimit) }
+    );
   }
 
   let body: unknown;

@@ -1,14 +1,76 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { z } from "zod";
 import {
+  PUBLIC_PRODUCT_COLUMNS,
   createAttributesFingerprint,
   findDuplicateVariants,
   formatVariantTitle,
   normalizeVariantAttributes,
   productSchema,
+  type Product,
+  type ProductImage,
+  type ProductVariant,
+  type TypedSupabaseClient,
 } from "@spread/shared";
 import { requireOwnerApi, requireOwnerOrStaffApi } from "@/lib/owner-auth";
-import { getProductForEdit } from "@/lib/owner-data";
 import { revalidateStorefront } from "@/lib/revalidate-storefront";
+
+const productIdSchema = z.string().uuid("Invalid product identifier.");
+
+async function loadProductRecord(
+  supabase: TypedSupabaseClient,
+  productId: string,
+  includeCostPrice: boolean
+): Promise<{
+  product: Omit<Product, "cost_price"> & { cost_price?: number | null };
+  images: ProductImage[];
+  variants: ProductVariant[];
+} | null> {
+  const [productRes, imagesRes, variantsRes, costRes] = await Promise.all([
+    supabase
+      .from("products")
+      .select(PUBLIC_PRODUCT_COLUMNS)
+      .eq("id", productId)
+      .maybeSingle(),
+    supabase
+      .from("product_images")
+      .select("*")
+      .eq("product_id", productId)
+      .order("display_order", { ascending: true }),
+    supabase
+      .from("product_variants")
+      .select("*")
+      .eq("product_id", productId)
+      .order("created_at", { ascending: true }),
+    includeCostPrice
+      ? supabase.rpc("get_owner_product_costs", { p_product_ids: [productId] })
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+
+  if (!productRes.data) return null;
+
+  const baseProduct = productRes.data;
+  const images = imagesRes.data ?? [];
+  const variants = variantsRes.data ?? [];
+
+  if (!includeCostPrice) {
+    return {
+      product: baseProduct,
+      images,
+      variants,
+    };
+  }
+
+  const costRow = Array.isArray(costRes.data) ? costRes.data[0] : null;
+  return {
+    product: {
+      ...baseProduct,
+      cost_price: costRow?.cost_price ?? null,
+    },
+    images,
+    variants,
+  };
+}
 
 export async function GET(
   _request: Request,
@@ -18,7 +80,12 @@ export async function GET(
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
-  const detail = await getProductForEdit(auth.supabase, id);
+  if (!productIdSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Invalid product identifier." }, { status: 400 });
+  }
+
+  // SECURITY: Only owners may read wholesale cost_price; staff callers never receive it
+  const detail = await loadProductRecord(auth.supabase, id, auth.session.isOwner);
   if (!detail) {
     return NextResponse.json({ error: "Product not found." }, { status: 404 });
   }
@@ -34,6 +101,9 @@ export async function PATCH(
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
+  if (!productIdSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Invalid product identifier." }, { status: 400 });
+  }
 
   let body: unknown;
   try {
@@ -56,8 +126,8 @@ export async function PATCH(
 
   const input = parsed.data;
 
-  // Verify product exists
-  const existing = await getProductForEdit(auth.supabase, id);
+  // Verify product exists (explicit safe column list compatible with revoked cost_price SELECT)
+  const existing = await loadProductRecord(auth.supabase, id, true);
   if (!existing) {
     return NextResponse.json({ error: "Product not found." }, { status: 404 });
   }
@@ -143,7 +213,7 @@ export async function PATCH(
       seo_description: input.seo_description,
     })
     .eq("id", id)
-    .select("*")
+    .select(PUBLIC_PRODUCT_COLUMNS)
     .single();
 
   if (updateError || !updatedProduct) {
@@ -155,29 +225,24 @@ export async function PATCH(
     return NextResponse.json({ error: message }, { status });
   }
 
-  // 2. Reconcile product images cleanly
-  const { error: delImgErr } = await auth.supabase
-    .from("product_images")
-    .delete()
-    .eq("product_id", id);
-
-  if (delImgErr) {
-    return NextResponse.json(
-      { error: delImgErr.message || "Failed to update product images." },
-      { status: 400 }
-    );
-  }
+  // 2. Reconcile product images safely: INSERT new images BEFORE deleting previous ones
+  // so a failed insert never leaves the product with zero images.
+  const previousImageIds = existing.images.map((img) => img.id);
+  let insertedImageIds: string[] = [];
 
   if (normalizedImages.length > 0) {
-    const { error: insImgErr } = await auth.supabase.from("product_images").insert(
-      normalizedImages.map((img) => ({
-        product_id: id,
-        image_url: img.image_url,
-        alt_text: img.alt_text,
-        display_order: img.display_order,
-        is_primary: img.is_primary,
-      }))
-    );
+    const { data: insertedImages, error: insImgErr } = await auth.supabase
+      .from("product_images")
+      .insert(
+        normalizedImages.map((img) => ({
+          product_id: id,
+          image_url: img.image_url,
+          alt_text: img.alt_text,
+          display_order: img.display_order,
+          is_primary: img.is_primary,
+        }))
+      )
+      .select("id");
 
     if (insImgErr) {
       return NextResponse.json(
@@ -185,12 +250,39 @@ export async function PATCH(
         { status: 400 }
       );
     }
+
+    insertedImageIds = (insertedImages ?? []).map((row) => row.id);
   }
 
-  // 3. Reconcile variants IN-PLACE to preserve existing variant IDs & stock quantities!
-  const existingIds = new Set(existing.variants.map((v) => v.id));
+  if (previousImageIds.length > 0) {
+    const { error: delImgErr } = await auth.supabase
+      .from("product_images")
+      .delete()
+      .eq("product_id", id)
+      .in("id", previousImageIds);
+
+    if (delImgErr) {
+      // Roll back newly inserted images to avoid duplicating the gallery
+      if (insertedImageIds.length > 0) {
+        await auth.supabase
+          .from("product_images")
+          .delete()
+          .eq("product_id", id)
+          .in("id", insertedImageIds);
+      }
+      return NextResponse.json(
+        { error: delImgErr.message || "Failed to clean up previous product images." },
+        { status: 400 }
+      );
+    }
+  }
+
+  // 3. Reconcile variants IN-PLACE while protecting live order stock from blind overwrites
+  const existingVariantMap = new Map(existing.variants.map((v) => [v.id, v]));
   const incomingExistingIds = new Set(
-    input.variants.map((v) => v.id).filter((vid): vid is string => Boolean(vid && existingIds.has(vid)))
+    input.variants
+      .map((v) => v.id)
+      .filter((vid): vid is string => Boolean(vid && existingVariantMap.has(vid)))
   );
 
   // Delete variants explicitly removed by owner
@@ -212,9 +304,11 @@ export async function PATCH(
     }
   }
 
-  // Update retained existing variants in-place
+  // Update retained existing variants in-place (never blindly overwrite stock_quantity)
   for (const variant of input.variants) {
-    if (!variant.id || !existingIds.has(variant.id)) continue;
+    if (!variant.id) continue;
+    const existingVariant = existingVariantMap.get(variant.id);
+    if (!existingVariant) continue;
 
     const normalizedAttrs = normalizeVariantAttributes(variant.attributes);
     const { error: updVarErr } = await auth.supabase
@@ -226,7 +320,6 @@ export async function PATCH(
         attributes_fingerprint: createAttributesFingerprint(normalizedAttrs),
         price_override: variant.price_override ?? null,
         original_price_override: variant.original_price_override ?? null,
-        stock_quantity: variant.stock_quantity,
         is_available: variant.is_available,
       })
       .eq("id", variant.id)
@@ -240,10 +333,41 @@ export async function PATCH(
           : updVarErr.message || "Failed to update product variant.";
       return NextResponse.json({ error: message }, { status });
     }
+
+    // Route any explicit stock change through the atomic FOR UPDATE adjustment RPC
+    // so concurrent customer checkouts are never clobbered and every delta is audited.
+    const baselineStock =
+      variant.initial_stock_quantity !== undefined
+        ? variant.initial_stock_quantity
+        : existingVariant.stock_quantity;
+    const stockDelta = variant.stock_quantity - baselineStock;
+
+    if (stockDelta !== 0) {
+      const { error: stockRpcErr } = await auth.supabase.rpc(
+        "adjust_inventory_transactional",
+        {
+          p_variant_id: variant.id,
+          p_adjustment: stockDelta,
+          p_reason: "Stock updated via product editor",
+          p_actor_id: auth.session.user.id,
+        }
+      );
+
+      if (stockRpcErr) {
+        return NextResponse.json(
+          {
+            error:
+              stockRpcErr.message ||
+              `Failed to apply stock adjustment for variant "${variant.sku}".`,
+          },
+          { status: 400 }
+        );
+      }
+    }
   }
 
   // Insert newly added variants
-  const newVariants = input.variants.filter((v) => !v.id || !existingIds.has(v.id));
+  const newVariants = input.variants.filter((v) => !v.id || !existingVariantMap.has(v.id));
   if (newVariants.length > 0) {
     const { error: insVarErr } = await auth.supabase.from("product_variants").insert(
       newVariants.map((variant) => {
@@ -272,7 +396,7 @@ export async function PATCH(
     }
   }
 
-  // Trigger storefront cache revalidation for both old and new slugs
+  // Trigger storefront cache revalidation for both old and new slugs safely inside after()
   const { data: categories } = await auth.supabase
     .from("categories")
     .select("id, slug")
@@ -284,13 +408,19 @@ export async function PATCH(
     ...(categories ?? []).map((c) => `/category/${c.slug}`),
   ];
 
-  void revalidateStorefront({
-    paths: extraPaths,
-    productSlug: updatedProduct.slug,
-    type: "product",
+  after(async () => {
+    try {
+      await revalidateStorefront({
+        paths: extraPaths,
+        productSlug: updatedProduct.slug,
+        type: "product",
+      });
+    } catch (err) {
+      console.error("[owner/api/products/[id]] Storefront revalidation failed:", err);
+    }
   });
 
-  const refreshed = await getProductForEdit(auth.supabase, id);
+  const refreshed = await loadProductRecord(auth.supabase, id, true);
   return NextResponse.json(refreshed);
 }
 
@@ -302,6 +432,9 @@ export async function DELETE(
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
+  if (!productIdSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Invalid product identifier." }, { status: 400 });
+  }
 
   const { data: existing } = await auth.supabase
     .from("products")
@@ -328,10 +461,17 @@ export async function DELETE(
     .eq("id", existing.category_id)
     .maybeSingle();
 
-  void revalidateStorefront({
-    productSlug: existing.slug,
-    categorySlug: category?.slug ?? null,
-    type: "product",
+  const categorySlug = category?.slug ?? null;
+  after(async () => {
+    try {
+      await revalidateStorefront({
+        productSlug: existing.slug,
+        categorySlug,
+        type: "product",
+      });
+    } catch (err) {
+      console.error("[owner/api/products/[id]] Storefront delete revalidation failed:", err);
+    }
   });
 
   return NextResponse.json({ deleted: true, id });

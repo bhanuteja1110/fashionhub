@@ -21,6 +21,8 @@ import {
 import { createSupabaseBrowserClient, isSupabaseConfigured, type UserRole } from "@spread/shared";
 import { Badge, BrandLogo, Button, cn, Drawer } from "@spread/ui";
 
+const SIDEBAR_STORAGE_KEY = "spread_owner_sidebar_collapsed";
+
 interface NavItem {
   label: string;
   href: string;
@@ -78,9 +80,30 @@ export function OwnerShell({
 
   const sectionTitle = resolveSectionTitle(pathname);
 
+  // Hydrate persisted sidebar collapsed preference strictly on client to avoid SSR mismatch
+  React.useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+      if (saved === "true") {
+        setCollapsed(true);
+      }
+    } catch {
+      // Ignore storage access errors in restricted environments
+    }
+  }, []);
+
   React.useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
+
+  function handleSetCollapsed(next: boolean) {
+    setCollapsed(next);
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+    } catch {
+      // Ignore storage write errors
+    }
+  }
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -114,17 +137,23 @@ export function OwnerShell({
               title={isCollapsed ? item.label : undefined}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "group flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors duration-150",
+                "group relative flex items-center gap-3 rounded-md px-3 py-2 text-[13.5px] font-medium transition-colors duration-150",
                 isCollapsed && "justify-center px-2",
                 isActive
-                  ? "bg-accent-soft text-accent"
+                  ? "bg-accent-soft/90 font-semibold text-accent shadow-[inset_0_0_0_1px_rgb(var(--accent-rgb)/0.14)]"
                   : "text-ink-secondary hover:bg-bg-secondary hover:text-ink-primary"
               )}
             >
+              {isActive && !isCollapsed ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-1.5 left-0 top-1.5 w-[3px] rounded-r-full bg-accent"
+                />
+              ) : null}
               <Icon
                 className={cn(
-                  "h-[18px] w-[18px] shrink-0",
-                  isActive ? "text-accent" : "text-ink-secondary group-hover:text-ink-primary"
+                  "h-[17px] w-[17px] shrink-0 transition-colors",
+                  isActive ? "text-accent" : "text-ink-muted group-hover:text-ink-primary"
                 )}
               />
               {!isCollapsed ? <span className="truncate">{item.label}</span> : null}
@@ -141,7 +170,7 @@ export function OwnerShell({
       <aside
         className={cn(
           "fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-border-subtle bg-bg-primary transition-[width] duration-200 md:flex",
-          collapsed ? "w-[72px]" : "w-[240px]"
+          collapsed ? "w-[72px]" : "w-[244px]"
         )}
       >
         <div
@@ -156,9 +185,10 @@ export function OwnerShell({
           {!collapsed ? (
             <button
               type="button"
-              onClick={() => setCollapsed(true)}
+              onClick={() => handleSetCollapsed(true)}
               aria-label="Collapse sidebar"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-sm text-ink-secondary hover:bg-bg-secondary hover:text-ink-primary"
+              title="Collapse sidebar"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-sm text-ink-secondary transition-colors hover:bg-bg-secondary hover:text-ink-primary"
             >
               <PanelLeftClose className="h-4 w-4" />
             </button>
@@ -171,15 +201,16 @@ export function OwnerShell({
           {collapsed ? (
             <button
               type="button"
-              onClick={() => setCollapsed(false)}
+              onClick={() => handleSetCollapsed(false)}
               aria-label="Expand sidebar"
-              className="mx-auto flex h-9 w-9 items-center justify-center rounded-md text-ink-secondary hover:bg-bg-secondary hover:text-ink-primary"
+              title="Expand sidebar"
+              className="mx-auto flex h-9 w-9 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-bg-secondary hover:text-ink-primary"
             >
               <PanelLeftOpen className="h-4 w-4" />
             </button>
           ) : (
             <div className="space-y-2.5">
-              <div className="rounded-md border border-border-subtle bg-bg-secondary px-3 py-2.5">
+              <div className="rounded-md border border-border-subtle bg-bg-secondary/80 px-3 py-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-xs font-semibold text-ink-primary">
                     {ownerName || storeName}
@@ -194,7 +225,7 @@ export function OwnerShell({
                 href={storeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-between rounded-md border border-border-subtle bg-bg-primary px-3 py-2 text-xs font-medium text-ink-primary transition-colors hover:bg-bg-secondary"
+                className="flex items-center justify-between rounded-md border border-border-subtle bg-bg-primary px-3 py-2 text-xs font-medium text-ink-primary shadow-subtle transition-colors hover:border-border-strong hover:bg-bg-secondary"
               >
                 <span>Open Storefront</span>
                 <ExternalLink className="h-3.5 w-3.5 text-ink-secondary" />
@@ -231,7 +262,7 @@ export function OwnerShell({
                 href={storeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-md border border-border-subtle bg-bg-primary px-3 text-xs font-medium text-ink-primary hover:bg-bg-secondary"
+                className="inline-flex h-10 flex-1 items-center justify-center gap-1.5 rounded-md border border-border-subtle bg-bg-primary px-3 text-xs font-medium text-ink-primary hover:bg-bg-secondary"
               >
                 <span>Storefront</span>
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -241,7 +272,9 @@ export function OwnerShell({
                 size="sm"
                 onClick={handleLogout}
                 loading={loggingOut}
+                aria-label="Log out"
                 leftIcon={<LogOut className="h-3.5 w-3.5" />}
+                className="h-10"
               >
                 Logout
               </Button>
@@ -256,33 +289,33 @@ export function OwnerShell({
       <div
         className={cn(
           "flex min-h-screen min-w-0 flex-1 flex-col transition-[padding] duration-200",
-          collapsed ? "md:pl-[72px]" : "md:pl-[240px]"
+          collapsed ? "md:pl-[72px]" : "md:pl-[244px]"
         )}
       >
         {/* Top Bar */}
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border-subtle bg-bg-primary px-4 sm:px-6">
+        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border-subtle bg-bg-primary/95 px-4 backdrop-blur-md sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open navigation menu"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border-subtle bg-bg-primary text-ink-primary hover:bg-bg-secondary md:hidden"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-border-subtle bg-bg-primary text-ink-primary shadow-subtle transition-colors hover:bg-bg-secondary md:hidden"
             >
-              <Menu className="h-4 w-4" />
+              <Menu className="h-5 w-5" />
             </button>
             <div className="min-w-0">
-              <h1 className="truncate text-[17px] font-semibold tracking-[-0.015em] text-ink-primary">
+              <h1 className="truncate font-display text-[17px] font-semibold tracking-[-0.02em] text-ink-primary sm:text-[18px]">
                 {sectionTitle}
               </h1>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <a
               href={storeUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="hidden items-center gap-1.5 rounded-md border border-border-subtle bg-bg-primary px-3 py-1.5 text-xs font-medium text-ink-primary shadow-subtle transition-colors hover:bg-bg-secondary sm:inline-flex"
+              className="hidden items-center gap-1.5 rounded-md border border-border-subtle bg-bg-primary px-3 py-1.5 text-xs font-medium text-ink-primary shadow-subtle transition-colors hover:border-border-strong hover:bg-bg-secondary sm:inline-flex"
             >
               <span>View Storefront</span>
               <ExternalLink className="h-3.5 w-3.5 text-ink-secondary" />
@@ -302,6 +335,9 @@ export function OwnerShell({
               size="sm"
               onClick={handleLogout}
               loading={loggingOut}
+              aria-label="Log out"
+              title="Log out"
+              className="h-11 min-w-[44px] sm:h-9 sm:min-w-0"
               leftIcon={<LogOut className="h-3.5 w-3.5" />}
             >
               <span className="hidden sm:inline">Logout</span>
@@ -310,7 +346,11 @@ export function OwnerShell({
         </header>
 
         {/* Page Body */}
-        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8"
+        >
           {children}
         </main>
       </div>
