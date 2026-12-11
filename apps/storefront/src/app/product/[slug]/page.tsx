@@ -1,0 +1,167 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ChevronRight } from "lucide-react";
+import {
+  getProductStockStatus,
+  getStoreUrl,
+} from "@spread/shared";
+import { ProductCard } from "@/components/product-card";
+import { ProductDetailClient } from "@/components/product-detail-client";
+import {
+  RecentlyViewedSection,
+  RecentlyViewedTracker,
+} from "@/components/recently-viewed";
+import {
+  getProductBySlug,
+  getRelatedProducts,
+  getStoreSettings,
+} from "@/lib/storefront-data";
+
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const product = await getProductBySlug(slug);
+  if (!product) {
+    return { title: "Product Not Found" };
+  }
+
+  const title = product.seo_title || product.name;
+  const description =
+    product.seo_description ||
+    product.short_description ||
+    product.description.slice(0, 160);
+  const image = product.main_image_url || product.images[0]?.image_url;
+
+  return {
+    title,
+    description,
+    openGraph: {
+      type: "website",
+      title,
+      description,
+      url: `${getStoreUrl()}/product/${product.slug}`,
+      images: image ? [{ url: image, alt: product.name }] : undefined,
+    },
+  };
+}
+
+export default async function ProductPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const [product, settings] = await Promise.all([
+    getProductBySlug(slug),
+    getStoreSettings(),
+  ]);
+
+  if (!product) {
+    notFound();
+  }
+
+  const relatedProducts = await getRelatedProducts(product.id, product.category_id, 4);
+  const stockStatus = getProductStockStatus(product, product.variants);
+  const storeUrl = getStoreUrl();
+
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.name,
+    sku: product.sku,
+    description: product.short_description || product.description,
+    image: [
+      ...(product.main_image_url ? [product.main_image_url] : []),
+      ...product.images.map((i) => i.image_url),
+    ].filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i),
+    brand: product.brand
+      ? { "@type": "Brand", name: product.brand }
+      : { "@type": "Brand", name: settings.store_name || "SPREAD" },
+    offers: {
+      "@type": "Offer",
+      url: `${storeUrl}/product/${product.slug}`,
+      priceCurrency: settings.currency || "INR",
+      price: product.selling_price,
+      availability:
+        stockStatus === "out_of_stock"
+          ? "https://schema.org/OutOfStock"
+          : "https://schema.org/InStock",
+    },
+  };
+
+  return (
+    <div className="bg-bg-primary">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+
+      <RecentlyViewedTracker slug={product.slug} />
+
+      <div className="spread-container py-8 lg:py-12">
+        {/* Breadcrumb */}
+        <nav
+          aria-label="Breadcrumb"
+          className="mb-6 flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary"
+        >
+          <Link href="/" className="hover:text-ink-primary">
+            Home
+          </Link>
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          <Link href="/shop" className="hover:text-ink-primary">
+            Shop
+          </Link>
+          {product.category ? (
+            <>
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <Link
+                href={`/category/${product.category.slug}`}
+                className="hover:text-ink-primary"
+              >
+                {product.category.name}
+              </Link>
+            </>
+          ) : null}
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="font-medium text-ink-primary">{product.name}</span>
+        </nav>
+
+        <ProductDetailClient product={product} settings={settings} />
+
+        {/* Related Products */}
+        {relatedProducts.length > 0 ? (
+          <section className="mt-16 border-t border-border-subtle pt-12">
+            <div className="mb-6">
+              <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink-primary sm:text-2xl">
+                You May Also Like
+              </h2>
+              <p className="mt-1 text-sm text-ink-secondary">
+                Similar pieces curated from the SPREAD catalogue.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+              {relatedProducts.map((item) => (
+                <ProductCard
+                  key={item.id}
+                  product={item}
+                  currency={settings.currency || "INR"}
+                />
+              ))}
+            </div>
+          </section>
+        ) : null}
+      </div>
+
+      {/* Recently Viewed excluding current item */}
+      <div className="border-t border-border-subtle">
+        <RecentlyViewedSection excludeSlug={product.slug} />
+      </div>
+    </div>
+  );
+}

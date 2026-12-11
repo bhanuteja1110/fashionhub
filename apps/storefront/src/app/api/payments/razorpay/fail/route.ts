@@ -1,0 +1,75 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import {
+  createSupabaseAdminClient,
+  isSupabaseAdminConfigured,
+  isSupabaseConfigured,
+} from "@spread/shared";
+import { getRequestSupabaseClient, getSafeErrorMessage } from "@/lib/supabase-helpers";
+
+const failSchema = z.object({
+  order_id: z.string().uuid(),
+  gateway_payment_id: z.string().trim().optional().nullable(),
+  reason: z.string().trim().max(300).optional(),
+});
+
+export async function POST(request: NextRequest) {
+  if (!isSupabaseConfigured() || !isSupabaseAdminConfigured()) {
+    return NextResponse.json(
+      { error: "Payment service is not configured." },
+      { status: 503 }
+    );
+  }
+
+  const supabase = await getRequestSupabaseClient();
+  if (!supabase) {
+    return NextResponse.json({ error: "Store backend unavailable." }, { status: 503 });
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+  }
+
+  const parsed = failSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Valid order_id is required." }, { status: 400 });
+  }
+
+  // Confirm order belongs to the authenticated customer
+  const { data: order } = await supabase
+    .from("orders")
+    .select("id")
+    .eq("id", parsed.data.order_id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (!order) {
+    return NextResponse.json({ error: "Order not found." }, { status: 404 });
+  }
+
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.rpc("mark_payment_failed_transactional", {
+    p_order_id: parsed.data.order_id,
+    p_gateway_payment_id: parsed.data.gateway_payment_id ?? null,
+    p_reason: parsed.data.reason || "Online payment cancelled or failed by customer",
+  });
+
+  if (error) {
+    return NextResponse.json(
+      { error: getSafeErrorMessage(error, "Unable to update payment failure status.") },
+      { status: 400 }
+    );
+  }
+
+  return NextResponse.json({ result: data });
+}

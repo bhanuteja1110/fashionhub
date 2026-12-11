@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import "@spread/ui/styles.css";
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    background-color: var(--bg-secondary);
+    color: var(--text-primary);
+  }
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}

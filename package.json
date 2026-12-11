@@ -1,0 +1,35 @@
+{
+  "name": "spread-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SPREAD — Full-Stack Multi-Category E-Commerce Platform (Storefront + Owner Dashboard + Supabase)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n storefront,owner -c blue,green \"npm run dev --workspace=@spread/storefront\" \"npm run dev --workspace=@spread/owner\"",
+    "dev:storefront": "npm run dev --workspace=@spread/storefront",
+    "dev:owner": "npm run dev --workspace=@spread/owner",
+    "build": "npm run build --workspace=@spread/storefront && npm run build --workspace=@spread/owner",
+    "build:storefront": "npm run build --workspace=@spread/storefront",
+    "build:owner": "npm run build --workspace=@spread/owner",
+    "lint": "npm run lint --workspace=@spread/storefront && npm run lint --workspace=@spread/owner",
+    "typecheck": "npm run typecheck --workspace=@spread/shared && npm run typecheck --workspace=@spread/ui && npm run typecheck --workspace=@spread/storefront && npm run typecheck --workspace=@spread/owner",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "provision:owner": "node supabase/scripts/provision-owner.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

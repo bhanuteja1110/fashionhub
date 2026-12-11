@@ -1,0 +1,691 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
+  Minus,
+  Plus,
+  Ruler,
+  ShieldCheck,
+  ShoppingBag,
+  Truck,
+  Zap,
+  ZoomIn,
+} from "lucide-react";
+import {
+  formatCurrency,
+  getEffectiveVariantPrice,
+  getVariantStockStatus,
+  isVariantPurchasable,
+  type StoreSettings,
+} from "@spread/shared";
+import {
+  Badge,
+  Button,
+  cn,
+  Dialog,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@spread/ui";
+import type { StorefrontProduct } from "@/lib/types";
+import { useCartWishlist } from "./cart-wishlist-provider";
+import {
+  extractAttributeKeys,
+  getValuesForAttribute,
+} from "./quick-view-modal";
+import { StoreImage } from "./store-image";
+
+export interface ProductDetailClientProps {
+  product: StorefrontProduct;
+  settings: StoreSettings;
+}
+
+export function ProductDetailClient({
+  product,
+  settings,
+}: ProductDetailClientProps) {
+  const router = useRouter();
+  const { addToCart, toggleWishlist, isWishlisted } = useCartWishlist();
+  const currency = settings.currency || "INR";
+
+  // Build ordered deduplicated gallery images
+  const gallery = React.useMemo(() => {
+    const urls: { url: string; alt: string }[] = [];
+    const seen = new Set<string>();
+
+    const sorted = [...product.images].sort((a, b) => {
+      if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
+      return a.display_order - b.display_order;
+    });
+
+    if (product.main_image_url) {
+      seen.add(product.main_image_url);
+      urls.push({ url: product.main_image_url, alt: product.name });
+    }
+
+    for (const img of sorted) {
+      if (img.image_url && !seen.has(img.image_url)) {
+        seen.add(img.image_url);
+        urls.push({ url: img.image_url, alt: img.alt_text || product.name });
+      }
+    }
+
+    return urls;
+  }, [product.images, product.main_image_url, product.name]);
+
+  const [activeImageIdx, setActiveImageIdx] = React.useState(0);
+  const [lightboxOpen, setLightboxOpen] = React.useState(false);
+  const [sizeGuideOpen, setSizeGuideOpen] = React.useState(false);
+
+  const variants = product.variants;
+  const attributeKeys = React.useMemo(() => extractAttributeKeys(variants), [variants]);
+
+  const defaultVariant = React.useMemo(() => {
+    return (
+      variants.find((v) =>
+        isVariantPurchasable({
+          stockQuantity: v.stock_quantity,
+          trackInventory: product.track_inventory,
+          continueSellingOutOfStock: product.continue_selling_out_of_stock,
+          isAvailable: v.is_available,
+          productStatus: product.product_status,
+        }).purchasable
+      ) ?? variants[0] ?? null
+    );
+  }, [product, variants]);
+
+  const [selectedAttrs, setSelectedAttrs] = React.useState<Record<string, string>>(
+    defaultVariant?.attributes ?? {}
+  );
+  const [quantity, setQuantity] = React.useState(1);
+  const [addingToCart, setAddingToCart] = React.useState(false);
+
+  const activeVariant = React.useMemo(() => {
+    if (variants.length === 0) return null;
+    if (attributeKeys.length === 0) return variants[0] ?? null;
+    return (
+      variants.find((v) =>
+        attributeKeys.every((k) => (v.attributes?.[k] ?? "") === (selectedAttrs[k] ?? ""))
+      ) ?? null
+    );
+  }, [attributeKeys, selectedAttrs, variants]);
+
+  const { sellingPrice, originalPrice, discountPercent } = getEffectiveVariantPrice(
+    product,
+    activeVariant
+  );
+
+  const purchasability = activeVariant
+    ? isVariantPurchasable({
+        stockQuantity: activeVariant.stock_quantity,
+        requestedQuantity: quantity,
+        trackInventory: product.track_inventory,
+        continueSellingOutOfStock: product.continue_selling_out_of_stock,
+        isAvailable: activeVariant.is_available,
+        productStatus: product.product_status,
+      })
+    : { purchasable: false, maxQuantity: 0, reason: "Selected combination is unavailable." };
+
+  const stockStatus = activeVariant
+    ? getVariantStockStatus({
+        stockQuantity: activeVariant.stock_quantity,
+        lowStockThreshold: product.low_stock_threshold,
+        trackInventory: product.track_inventory,
+        continueSellingOutOfStock: product.continue_selling_out_of_stock,
+        isAvailable: activeVariant.is_available,
+      })
+    : "out_of_stock";
+
+  const isComboPurchasable = (key: string, value: string): boolean => {
+    return variants.some((v) => {
+      if (v.attributes?.[key] !== value) return false;
+      const matchesOthers = attributeKeys
+        .filter((k) => k !== key)
+        .every((k) => !selectedAttrs[k] || v.attributes?.[k] === selectedAttrs[k]);
+      if (!matchesOthers) return false;
+      return isVariantPurchasable({
+        stockQuantity: v.stock_quantity,
+        trackInventory: product.track_inventory,
+        continueSellingOutOfStock: product.continue_selling_out_of_stock,
+        isAvailable: v.is_available,
+        productStatus: product.product_status,
+      }).purchasable;
+    });
+  };
+
+  const handleSelectAttribute = (key: string, value: string) => {
+    const next = { ...selectedAttrs, [key]: value };
+    const exactMatch = variants.find((v) =>
+      attributeKeys.every((k) => (v.attributes?.[k] ?? "") === (next[k] ?? ""))
+    );
+    if (exactMatch) {
+      setSelectedAttrs(next);
+    } else {
+      const fallback = variants.find((v) => v.attributes?.[key] === value);
+      setSelectedAttrs(fallback?.attributes ?? next);
+    }
+    setQuantity(1);
+  };
+
+  const maxAllowedQty = Math.max(1, Math.min(50, purchasability.maxQuantity || 1));
+
+  const handleAddToCart = async () => {
+    if (!activeVariant || !purchasability.purchasable) return;
+    setAddingToCart(true);
+    try {
+      await addToCart(activeVariant.id, quantity);
+    } finally {
+      setAddingToCart(false);
+    }
+  };
+
+  const handleBuyNow = () => {
+    if (!activeVariant || !purchasability.purchasable) return;
+    router.push(`/checkout?buyNow=${encodeURIComponent(`${activeVariant.id}:${quantity}`)}`);
+  };
+
+  const saved = isWishlisted(product.id);
+  const currentImage = gallery[activeImageIdx] ?? null;
+  const specEntries = Object.entries(product.specifications ?? {}).filter(
+    ([k, v]) => k.trim() && String(v).trim()
+  );
+
+  return (
+    <div className="space-y-14">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
+        {/* Left: Image Gallery + Lightbox Trigger */}
+        <div className="space-y-3 lg:col-span-7">
+          <div className="group relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-border-subtle bg-bg-secondary">
+            <StoreImage
+              src={currentImage?.url}
+              alt={currentImage?.alt || product.name}
+              fill
+              priority
+              sizes="(max-width: 1024px) 100vw, 56vw"
+            />
+            {currentImage ? (
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                aria-label="Zoom product image"
+                className="absolute bottom-3.5 right-3.5 inline-flex h-10 items-center gap-1.5 rounded-md border border-border-subtle bg-bg-primary/95 px-3 text-xs font-medium text-ink-primary shadow-card transition-colors hover:bg-bg-primary"
+              >
+                <ZoomIn className="h-4 w-4" aria-hidden="true" />
+                Zoom
+              </button>
+            ) : null}
+
+            {gallery.length > 1 ? (
+              <>
+                <button
+                  type="button"
+                  aria-label="Previous image"
+                  onClick={() =>
+                    setActiveImageIdx((i) => (i - 1 + gallery.length) % gallery.length)
+                  }
+                  className="absolute left-3 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-border-subtle bg-bg-primary/90 text-ink-primary shadow-subtle transition-colors hover:bg-bg-primary"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next image"
+                  onClick={() => setActiveImageIdx((i) => (i + 1) % gallery.length)}
+                  className="absolute right-3 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-border-subtle bg-bg-primary/90 text-ink-primary shadow-subtle transition-colors hover:bg-bg-primary"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </>
+            ) : null}
+          </div>
+
+          {gallery.length > 1 ? (
+            <div className="grid grid-cols-5 gap-2.5 sm:grid-cols-6">
+              {gallery.map((img, idx) => {
+                const isActive = idx === activeImageIdx;
+                return (
+                  <button
+                    key={img.url}
+                    type="button"
+                    onClick={() => setActiveImageIdx(idx)}
+                    aria-label={`View image ${idx + 1}`}
+                    aria-current={isActive ? "true" : undefined}
+                    className={cn(
+                      "relative aspect-[4/5] overflow-hidden rounded-md border bg-bg-secondary transition-all",
+                      isActive
+                        ? "border-accent ring-2 ring-accent/20"
+                        : "border-border-subtle opacity-75 hover:opacity-100"
+                    )}
+                  >
+                    <StoreImage src={img.url} alt={img.alt} fill sizes="120px" />
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+
+        {/* Right: Product Info, Variant Selectors, Actions */}
+        <div className="lg:col-span-5">
+          <div className="sticky top-24 space-y-6">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                {product.brand ? (
+                  <span className="text-xs font-semibold uppercase tracking-[0.08em] text-ink-secondary">
+                    {product.brand}
+                  </span>
+                ) : null}
+                {product.is_bestseller ? (
+                  <Badge variant="default" size="sm">
+                    Bestseller
+                  </Badge>
+                ) : null}
+                {product.is_featured ? (
+                  <Badge variant="secondary" size="sm">
+                    Featured
+                  </Badge>
+                ) : null}
+              </div>
+
+              <h1 className="mt-2 text-2xl font-semibold tracking-[-0.025em] text-ink-primary sm:text-3xl">
+                {product.name}
+              </h1>
+
+              <div className="mt-4 flex flex-wrap items-baseline gap-3">
+                <span className="spread-tabular text-2xl font-semibold text-ink-primary">
+                  {formatCurrency(sellingPrice, currency)}
+                </span>
+                {originalPrice ? (
+                  <span className="spread-tabular text-base text-ink-secondary line-through">
+                    {formatCurrency(originalPrice, currency)}
+                  </span>
+                ) : null}
+                {discountPercent > 0 ? (
+                  <Badge variant="accent" size="md">
+                    Save {discountPercent}%
+                  </Badge>
+                ) : null}
+              </div>
+
+              {settings.tax_configuration.enabled && settings.tax_configuration.inclusive ? (
+                <p className="mt-1 text-xs text-ink-secondary">
+                  Inclusive of all taxes ({settings.tax_configuration.label || "GST"}).
+                </p>
+              ) : null}
+
+              {product.short_description ? (
+                <p className="mt-4 text-sm leading-relaxed text-ink-secondary">
+                  {product.short_description}
+                </p>
+              ) : null}
+            </div>
+
+            {/* Dynamic Variant Selectors */}
+            {attributeKeys.length > 0 ? (
+              <div className="space-y-4 border-t border-border-subtle pt-5">
+                {attributeKeys.map((key) => {
+                  const values = getValuesForAttribute(variants, key);
+                  const isSizeAttr = key.trim().toLowerCase() === "size";
+                  return (
+                    <div key={key} className="space-y-2.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold uppercase tracking-[0.05em] text-ink-primary">
+                          {key}:{" "}
+                          <span className="font-normal normal-case tracking-normal text-ink-secondary">
+                            {selectedAttrs[key] ?? "Select"}
+                          </span>
+                        </span>
+                        {isSizeAttr && product.size_guide ? (
+                          <button
+                            type="button"
+                            onClick={() => setSizeGuideOpen(true)}
+                            className="inline-flex items-center gap-1 font-medium text-accent hover:text-accent-hover"
+                          >
+                            <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
+                            Size Guide
+                          </button>
+                        ) : null}
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {values.map((val) => {
+                          const isSelected = selectedAttrs[key] === val;
+                          const available = isComboPurchasable(key, val);
+                          return (
+                            <button
+                              key={val}
+                              type="button"
+                              onClick={() => handleSelectAttribute(key, val)}
+                              className={cn(
+                                "inline-flex min-w-[46px] items-center justify-center gap-1.5 rounded-md border px-3.5 py-2 text-sm font-medium transition-colors",
+                                isSelected
+                                  ? "border-ink-primary bg-ink-primary text-white"
+                                  : available
+                                    ? "border-border-subtle bg-bg-primary text-ink-primary hover:border-[#BFC5D2]"
+                                    : "border-border-subtle bg-bg-secondary text-ink-secondary/60 line-through"
+                              )}
+                            >
+                              {isSelected ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+                              {val}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {/* Standalone Size Guide button if product has size guide without a "Size" attribute */}
+            {product.size_guide &&
+            !attributeKeys.some((k) => k.trim().toLowerCase() === "size") ? (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setSizeGuideOpen(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:text-accent-hover"
+                >
+                  <Ruler className="h-3.5 w-3.5" aria-hidden="true" />
+                  View Size Guide
+                </button>
+              </div>
+            ) : null}
+
+            {/* Stock Status + Quantity */}
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border-subtle pt-5">
+              <div className="space-y-1">
+                {stockStatus === "in_stock" ? (
+                  <Badge variant="success" dot>
+                    In stock
+                  </Badge>
+                ) : stockStatus === "low_stock" ? (
+                  <Badge variant="warning" dot>
+                    Low stock — only {activeVariant?.stock_quantity} left
+                  </Badge>
+                ) : (
+                  <Badge variant="error" dot>
+                    Out of stock
+                  </Badge>
+                )}
+                {activeVariant?.sku ? (
+                  <p className="text-[11.5px] text-ink-secondary">
+                    SKU: {activeVariant.sku}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="inline-flex items-center rounded-md border border-border-subtle bg-bg-primary">
+                <button
+                  type="button"
+                  aria-label="Decrease quantity"
+                  disabled={quantity <= 1}
+                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                  className="inline-flex h-10 w-10 items-center justify-center text-ink-primary transition-colors hover:bg-bg-secondary disabled:opacity-40"
+                >
+                  <Minus className="h-4 w-4" />
+                </button>
+                <span className="spread-tabular w-11 text-center text-sm font-semibold">
+                  {quantity}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Increase quantity"
+                  disabled={!purchasability.purchasable || quantity >= maxAllowedQty}
+                  onClick={() => setQuantity((q) => Math.min(maxAllowedQty, q + 1))}
+                  className="inline-flex h-10 w-10 items-center justify-center text-ink-primary transition-colors hover:bg-bg-secondary disabled:opacity-40"
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Primary Actions */}
+            <div className="space-y-2.5">
+              <div className="flex gap-2.5">
+                <Button
+                  size="lg"
+                  fullWidth
+                  loading={addingToCart}
+                  disabled={!purchasability.purchasable}
+                  leftIcon={<ShoppingBag className="h-4 w-4" />}
+                  onClick={handleAddToCart}
+                >
+                  {purchasability.purchasable
+                    ? "Add to Cart"
+                    : purchasability.reason ?? "Out of Stock"}
+                </Button>
+
+                <Button
+                  variant="outline"
+                  size="lg"
+                  aria-label={saved ? "Remove from wishlist" : "Add to wishlist"}
+                  aria-pressed={saved}
+                  onClick={() => void toggleWishlist(product.id, product.name)}
+                  className={cn(
+                    "shrink-0 px-3.5",
+                    saved && "border-[#FECACA] bg-[#FEF2F2] text-[#DC2626] hover:bg-[#FEE2E2]"
+                  )}
+                >
+                  <Heart className={cn("h-4 w-4", saved && "fill-current")} />
+                </Button>
+              </div>
+
+              <Button
+                variant="secondary"
+                size="lg"
+                fullWidth
+                disabled={!purchasability.purchasable}
+                leftIcon={<Zap className="h-4 w-4" />}
+                onClick={handleBuyNow}
+              >
+                Buy Now
+              </Button>
+            </div>
+
+            {/* Delivery & Trust Summary */}
+            <div className="space-y-2.5 rounded-lg border border-border-subtle bg-bg-secondary p-4 text-xs text-ink-secondary">
+              <div className="flex items-center gap-2.5 text-ink-primary">
+                <Truck className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                <span>
+                  {settings.free_shipping_threshold > 0
+                    ? `Free shipping on orders above ${formatCurrency(
+                        settings.free_shipping_threshold,
+                        currency
+                      )}`
+                    : `Standard shipping: ${formatCurrency(settings.shipping_charge, currency)}`}
+                </span>
+              </div>
+              {settings.expected_delivery_text ? (
+                <p className="pl-6">
+                  Estimated delivery: {settings.expected_delivery_text}
+                </p>
+              ) : null}
+              <div className="flex items-center gap-2.5 text-ink-primary">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                <span>Genuine SPREAD quality with transparent return support</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Product Information Tabs */}
+      <div className="border-t border-border-subtle pt-10">
+        <Tabs defaultValue="description">
+          <TabsList>
+            <TabsTrigger value="description">Description</TabsTrigger>
+            {specEntries.length > 0 ? (
+              <TabsTrigger value="specifications">Specifications</TabsTrigger>
+            ) : null}
+            {product.materials ? (
+              <TabsTrigger value="materials">Materials</TabsTrigger>
+            ) : null}
+            <TabsTrigger value="shipping">Shipping &amp; Returns</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="description" className="pt-2">
+            <div className="max-w-3xl space-y-4 text-sm leading-7 text-ink-secondary whitespace-pre-line">
+              {product.description || product.short_description || "No detailed description provided yet."}
+            </div>
+          </TabsContent>
+
+          {specEntries.length > 0 ? (
+            <TabsContent value="specifications" className="pt-2">
+              <div className="max-w-2xl">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Attribute</TableHead>
+                      <TableHead>Detail</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {specEntries.map(([key, value]) => (
+                      <TableRow key={key}>
+                        <TableCell className="font-medium text-ink-primary">{key}</TableCell>
+                        <TableCell className="text-ink-secondary">{value}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </TabsContent>
+          ) : null}
+
+          {product.materials ? (
+            <TabsContent value="materials" className="pt-2">
+              <div className="max-w-3xl text-sm leading-7 text-ink-secondary whitespace-pre-line">
+                {product.materials}
+              </div>
+            </TabsContent>
+          ) : null}
+
+          <TabsContent value="shipping" className="pt-2">
+            <div className="grid max-w-4xl grid-cols-1 gap-6 md:grid-cols-2">
+              <div className="rounded-lg border border-border-subtle p-5">
+                <h3 className="text-sm font-semibold text-ink-primary">Shipping Policy</h3>
+                <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink-secondary">
+                  {settings.shipping_policy ||
+                    `Orders ship across ${settings.country}. Standard delivery charge is ${formatCurrency(
+                      settings.shipping_charge,
+                      currency
+                    )}${
+                      settings.free_shipping_threshold > 0
+                        ? ` (free on orders above ${formatCurrency(
+                            settings.free_shipping_threshold,
+                            currency
+                          )})`
+                        : ""
+                    }.`}
+                </p>
+              </div>
+              <div className="rounded-lg border border-border-subtle p-5">
+                <h3 className="text-sm font-semibold text-ink-primary">
+                  Returns &amp; Cancellations
+                </h3>
+                <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink-secondary">
+                  {settings.return_policy ||
+                    settings.cancellation_policy ||
+                    "Orders may be cancelled directly from your account while pending or confirmed. Please contact support for return assistance."}
+                </p>
+              </div>
+            </div>
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      {/* Image Zoom Lightbox */}
+      <Dialog
+        open={lightboxOpen}
+        onClose={() => setLightboxOpen(false)}
+        size="xl"
+        title={product.name}
+      >
+        <div className="space-y-4">
+          <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-bg-secondary">
+            <StoreImage
+              src={currentImage?.url}
+              alt={currentImage?.alt || product.name}
+              fill
+              sizes="90vw"
+              className="object-contain"
+            />
+          </div>
+          {gallery.length > 1 ? (
+            <div className="flex items-center justify-center gap-3">
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<ChevronLeft className="h-4 w-4" />}
+                onClick={() =>
+                  setActiveImageIdx((i) => (i - 1 + gallery.length) % gallery.length)
+                }
+              >
+                Previous
+              </Button>
+              <span className="spread-tabular text-xs text-ink-secondary">
+                {activeImageIdx + 1} / {gallery.length}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                rightIcon={<ChevronRight className="h-4 w-4" />}
+                onClick={() => setActiveImageIdx((i) => (i + 1) % gallery.length)}
+              >
+                Next
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </Dialog>
+
+      {/* Interactive Size Guide Modal */}
+      {product.size_guide ? (
+        <Dialog
+          open={sizeGuideOpen}
+          onClose={() => setSizeGuideOpen(false)}
+          size="md"
+          title="Size Guide"
+          description={`Measurements shown in ${product.size_guide.unit}.`}
+        >
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {product.size_guide.headers.map((header, idx) => (
+                  <TableHead key={idx}>{header}</TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {product.size_guide.rows.map((row, rowIdx) => (
+                <TableRow key={rowIdx}>
+                  {row.map((cell, cellIdx) => (
+                    <TableCell
+                      key={cellIdx}
+                      className={cellIdx === 0 ? "font-semibold text-ink-primary" : undefined}
+                    >
+                      {cell}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Dialog>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,354 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ArrowRight,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Trash2,
+  Truck,
+} from "lucide-react";
+import {
+  calculateOrderTotals,
+  formatCurrency,
+  type StoreSettings,
+} from "@spread/shared";
+import {
+  Alert,
+  Button,
+  buttonVariants,
+  ConfirmDialog,
+  EmptyState,
+} from "@spread/ui";
+import { useCartWishlist } from "./cart-wishlist-provider";
+import { StoreImage } from "./store-image";
+
+export function CartPageClient({ settings }: { settings: StoreSettings }) {
+  const router = useRouter();
+  const {
+    items,
+    isAuthenticated,
+    isLoadingCart,
+    updateCartQuantity,
+    removeFromCart,
+  } = useCartWishlist();
+
+  const [busyVariantId, setBusyVariantId] = React.useState<string | null>(null);
+  const [confirmRemoveId, setConfirmRemoveId] = React.useState<string | null>(null);
+
+  const currency = settings.currency || "INR";
+
+  const totals = React.useMemo(
+    () =>
+      calculateOrderTotals({
+        items: items.map((item) => ({
+          unitPrice: item.unit_price,
+          quantity: item.quantity,
+          requiresShipping: item.requires_shipping,
+        })),
+        shippingCharge: settings.shipping_charge,
+        freeShippingThreshold: settings.free_shipping_threshold,
+        taxConfig: settings.tax_configuration,
+      }),
+    [items, settings]
+  );
+
+  const hasUnavailableItems = items.some(
+    (item) =>
+      !item.is_available ||
+      (item.track_inventory &&
+        !item.continue_selling_out_of_stock &&
+        (item.stock_quantity <= 0 || item.quantity > item.stock_quantity))
+  );
+
+  const handleQtyChange = async (variantId: string, nextQty: number) => {
+    setBusyVariantId(variantId);
+    try {
+      await updateCartQuantity(variantId, nextQty);
+    } finally {
+      setBusyVariantId(null);
+    }
+  };
+
+  const handleConfirmRemove = async () => {
+    if (!confirmRemoveId) return;
+    setBusyVariantId(confirmRemoveId);
+    try {
+      await removeFromCart(confirmRemoveId);
+    } finally {
+      setBusyVariantId(null);
+      setConfirmRemoveId(null);
+    }
+  };
+
+  if (!isLoadingCart && items.length === 0) {
+    return (
+      <EmptyState
+        icon={<ShoppingBag className="h-6 w-6" />}
+        title="Your cart is empty"
+        description="Explore our latest apparel, accessories, and everyday essentials to add items to your cart."
+        action={
+          <Link href="/shop" className={buttonVariants({ variant: "primary", size: "md" })}>
+            Continue Shopping
+          </Link>
+        }
+      />
+    );
+  }
+
+  const freeShippingProgress =
+    settings.free_shipping_threshold > 0
+      ? Math.min(100, Math.round((totals.subtotal / settings.free_shipping_threshold) * 100))
+      : 100;
+
+  return (
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+      {/* Cart Items */}
+      <div className="space-y-4 lg:col-span-8">
+        {settings.free_shipping_threshold > 0 ? (
+          <div className="rounded-lg border border-border-subtle bg-bg-secondary p-4">
+            <div className="flex items-center gap-2.5 text-sm">
+              <Truck className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+              {totals.qualifiesForFreeShipping ? (
+                <p className="font-medium text-ink-primary">
+                  Your order qualifies for complimentary free shipping.
+                </p>
+              ) : (
+                <p className="text-ink-primary">
+                  Add{" "}
+                  <span className="spread-tabular font-semibold">
+                    {formatCurrency(totals.amountUntilFreeShipping, currency)}
+                  </span>{" "}
+                  more to unlock free shipping.
+                </p>
+              )}
+            </div>
+            <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[#E2E5EB]">
+              <div
+                className="h-full rounded-full bg-accent transition-all duration-300"
+                style={{ width: `${freeShippingProgress}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
+
+        {hasUnavailableItems ? (
+          <Alert
+            variant="warning"
+            title="Review item availability"
+            description="One or more items in your cart exceed current live stock or are unavailable. Adjust quantities before checkout."
+          />
+        ) : null}
+
+        <div className="divide-y divide-[#E7E9EE] rounded-lg border border-border-subtle bg-bg-primary">
+          {items.map((item) => {
+            const maxQty =
+              item.track_inventory && !item.continue_selling_out_of_stock
+                ? Math.min(50, Math.max(0, item.stock_quantity))
+                : 50;
+            const isOverStock =
+              item.track_inventory &&
+              !item.continue_selling_out_of_stock &&
+              item.quantity > item.stock_quantity;
+            const isOutOfStock =
+              !item.is_available ||
+              (item.track_inventory &&
+                !item.continue_selling_out_of_stock &&
+                item.stock_quantity <= 0);
+            const attrPairs = Object.entries(item.attributes ?? {});
+            const isBusy = busyVariantId === item.variant_id;
+
+            return (
+              <div
+                key={item.variant_id}
+                className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5"
+              >
+                <Link
+                  href={`/product/${item.product_slug}`}
+                  className="relative aspect-[4/5] w-24 shrink-0 overflow-hidden rounded-md border border-border-subtle bg-bg-secondary"
+                >
+                  <StoreImage
+                    src={item.image_url}
+                    alt={item.product_name}
+                    fill
+                    sizes="96px"
+                  />
+                </Link>
+
+                <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 space-y-1">
+                    {item.brand ? (
+                      <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-ink-secondary">
+                        {item.brand}
+                      </p>
+                    ) : null}
+                    <Link
+                      href={`/product/${item.product_slug}`}
+                      className="block truncate text-sm font-semibold text-ink-primary hover:text-accent"
+                    >
+                      {item.product_name}
+                    </Link>
+                    <p className="text-xs text-ink-secondary">
+                      {attrPairs.length > 0
+                        ? attrPairs.map(([k, v]) => `${k}: ${v}`).join(" · ")
+                        : item.variant_title}
+                    </p>
+                    <div className="flex items-baseline gap-2 pt-0.5">
+                      <span className="spread-tabular text-sm font-semibold text-ink-primary">
+                        {formatCurrency(item.unit_price, currency)}
+                      </span>
+                      {item.original_price ? (
+                        <span className="spread-tabular text-xs text-ink-secondary line-through">
+                          {formatCurrency(item.original_price, currency)}
+                        </span>
+                      ) : null}
+                    </div>
+                    {isOutOfStock ? (
+                      <p className="text-xs font-medium text-[#DC2626]">Currently out of stock</p>
+                    ) : isOverStock ? (
+                      <p className="text-xs font-medium text-[#B45309]">
+                        Only {item.stock_quantity} left in stock
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end">
+                    <div className="inline-flex items-center rounded-md border border-border-subtle bg-bg-primary">
+                      <button
+                        type="button"
+                        aria-label={`Decrease quantity for ${item.product_name}`}
+                        disabled={isBusy || item.quantity <= 1}
+                        onClick={() => void handleQtyChange(item.variant_id, item.quantity - 1)}
+                        className="inline-flex h-8 w-8 items-center justify-center text-ink-primary hover:bg-bg-secondary disabled:opacity-40"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="spread-tabular w-9 text-center text-sm font-medium">
+                        {item.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Increase quantity for ${item.product_name}`}
+                        disabled={isBusy || isOutOfStock || item.quantity >= maxQty}
+                        onClick={() => void handleQtyChange(item.variant_id, item.quantity + 1)}
+                        className="inline-flex h-8 w-8 items-center justify-center text-ink-primary hover:bg-bg-secondary disabled:opacity-40"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <span className="spread-tabular text-sm font-semibold text-ink-primary">
+                        {formatCurrency(item.unit_price * item.quantity, currency)}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${item.product_name} from cart`}
+                        disabled={isBusy}
+                        onClick={() => setConfirmRemoveId(item.variant_id)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626]"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div>
+          <Link
+            href="/shop"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-ink-primary"
+          >
+            Continue Shopping
+          </Link>
+        </div>
+      </div>
+
+      {/* Order Summary */}
+      <div className="lg:col-span-4">
+        <div className="sticky top-24 rounded-lg border border-border-subtle bg-bg-primary p-6 shadow-subtle">
+          <h2 className="text-base font-semibold tracking-[-0.015em] text-ink-primary">
+            Order Summary
+          </h2>
+
+          <dl className="mt-5 space-y-3 border-b border-border-subtle pb-5 text-sm">
+            <div className="flex items-center justify-between">
+              <dt className="text-ink-secondary">Subtotal</dt>
+              <dd className="spread-tabular font-medium text-ink-primary">
+                {formatCurrency(totals.subtotal, currency)}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between">
+              <dt className="text-ink-secondary">Estimated Shipping</dt>
+              <dd className="spread-tabular font-medium text-ink-primary">
+                {totals.shippingCharge === 0
+                  ? "Free"
+                  : formatCurrency(totals.shippingCharge, currency)}
+              </dd>
+            </div>
+            {settings.tax_configuration.enabled && totals.taxAmount > 0 ? (
+              <div className="flex items-center justify-between">
+                <dt className="text-ink-secondary">
+                  {settings.tax_configuration.label || "Tax"}
+                  {settings.tax_configuration.inclusive ? " (included)" : ""}
+                </dt>
+                <dd className="spread-tabular font-medium text-ink-primary">
+                  {formatCurrency(totals.taxAmount, currency)}
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+
+          <div className="mt-4 flex items-center justify-between">
+            <span className="text-base font-semibold text-ink-primary">Total</span>
+            <span className="spread-tabular text-lg font-semibold text-ink-primary">
+              {formatCurrency(totals.totalAmount, currency)}
+            </span>
+          </div>
+
+          <p className="mt-1 text-xs text-ink-secondary">
+            Coupons and exact delivery totals are confirmed at checkout.
+          </p>
+
+          <div className="mt-6 space-y-2.5">
+            <Button
+              size="lg"
+              fullWidth
+              disabled={hasUnavailableItems || items.length === 0}
+              rightIcon={<ArrowRight className="h-4 w-4" />}
+              onClick={() =>
+                router.push(isAuthenticated ? "/checkout" : "/login?next=/checkout")
+              }
+            >
+              Proceed to Checkout
+            </Button>
+
+            {!isAuthenticated ? (
+              <p className="text-center text-xs text-ink-secondary">
+                You will be asked to sign in; your cart items will sync automatically.
+              </p>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmRemoveId)}
+        onClose={() => setConfirmRemoveId(null)}
+        onConfirm={handleConfirmRemove}
+        tone="danger"
+        title="Remove item from cart?"
+        description="This item will be removed from your shopping cart."
+        confirmLabel="Remove"
+        loading={Boolean(confirmRemoveId && busyVariantId === confirmRemoveId)}
+      />
+    </div>
+  );
+}

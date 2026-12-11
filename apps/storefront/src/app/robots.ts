@@ -1,0 +1,17 @@
+import type { MetadataRoute } from "next";
+import { getStoreUrl } from "@spread/shared";
+
+export default function robots(): MetadataRoute.Robots {
+  const baseUrl = getStoreUrl();
+
+  return {
+    rules: [
+      {
+        userAgent: "*",
+        allow: ["/", "/shop", "/category/", "/product/", "/about", "/contact", "/faq", "/policies/"],
+        disallow: ["/account/", "/checkout", "/cart", "/order-confirmation/", "/api/"],
+      },
+    ],
+    sitemap: `${baseUrl}/sitemap.xml`,
+  };
+}
