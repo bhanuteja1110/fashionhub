@@ -43,14 +43,23 @@ function getCountryPlaceholder(dialCode: string): string {
   );
 }
 
-function formatOtpErrorMessage(message: string | undefined, fallback: string): string {
+function formatSendOtpError(message: string | undefined, fallback: string): string {
+  if (!message) return fallback;
+  return message;
+}
+
+function formatVerifyOtpError(message: string | undefined, fallback: string): string {
   if (!message) return fallback;
   const lower = message.toLowerCase();
-  if (lower.includes("token has expired") || lower.includes("invalid")) {
+  if (
+    lower.includes("token has expired") ||
+    lower.includes("otp_expired") ||
+    lower.includes("invalid otp") ||
+    lower.includes("invalid token") ||
+    lower.includes("token is invalid") ||
+    lower.includes("expired or is invalid")
+  ) {
     return "That verification code is invalid or has expired. Please check the code or request a new one.";
-  }
-  if (lower.includes("phone provider") || lower.includes("sms")) {
-    return message;
   }
   return message;
 }
@@ -373,7 +382,7 @@ export function LoginForm() {
 
       if (error) {
         setServerError(
-          formatOtpErrorMessage(error.message, "Unable to send verification code.")
+          formatSendOtpError(error.message, "Unable to send verification code.")
         );
         return false;
       }
@@ -417,7 +426,7 @@ export function LoginForm() {
 
       if (error || !data.session) {
         setServerError(
-          formatOtpErrorMessage(
+          formatVerifyOtpError(
             error?.message,
             "Verification failed. Please check the 6-digit code and try again."
           )
@@ -577,7 +586,7 @@ export function RegisterForm() {
 
       if (error) {
         setServerError(
-          formatOtpErrorMessage(error.message, "Unable to send verification code.")
+          formatSendOtpError(error.message, "Unable to send verification code.")
         );
         return false;
       }
@@ -628,7 +637,7 @@ export function RegisterForm() {
 
       if (error || !data.session) {
         setServerError(
-          formatOtpErrorMessage(
+          formatVerifyOtpError(
             error?.message,
             "Verification failed. Please check the 6-digit code and try again."
           )
