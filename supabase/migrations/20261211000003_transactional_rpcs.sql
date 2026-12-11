@@ -13,8 +13,11 @@ STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-  SELECT current_user IN ('postgres', 'supabase_admin', 'supabase_auth_admin')
-         OR COALESCE(auth.role(), '') = 'service_role';
+  SELECT COALESCE(auth.role(), '') = 'service_role'
+         OR (
+           session_user IN ('postgres', 'supabase_admin', 'supabase_auth_admin')
+           AND COALESCE(auth.role(), '') NOT IN ('anon', 'authenticated')
+         );
 $$;
 
 REVOKE ALL ON FUNCTION public._is_privileged_context() FROM PUBLIC;

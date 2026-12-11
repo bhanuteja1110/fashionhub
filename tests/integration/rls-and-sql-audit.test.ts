@@ -152,6 +152,11 @@ describe("SPREAD Supabase SQL Schema & RLS Security Audit", () => {
     expect(schemaSql).toMatch(
       /CREATE\s+TRIGGER\s+trg_profiles_prevent_role_escalation[\s\S]*?BEFORE\s+INSERT\s+OR\s+UPDATE\s+ON\s+public\.profiles[\s\S]*?EXECUTE\s+FUNCTION\s+public\.prevent_profile_role_escalation\(\)/i
     );
+
+    // SECURITY REGRESSION: Never check current_user inside SECURITY DEFINER (always resolves to owner 'postgres')
+    expect(combinedSql).not.toMatch(/current_user\s+IN\s*\(\s*'postgres'/i);
+    expect(fnSql).toMatch(/session_user\s+IN\s*\(/i);
+    expect(extractFunctionSql(rpcsSql, "_is_privileged_context")).toMatch(/session_user\s+IN\s*\(/i);
   });
 
   it("verifies public_products view excludes cost_price and anon column grants exclude cost_price", () => {

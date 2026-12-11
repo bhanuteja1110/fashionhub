@@ -116,10 +116,14 @@ DECLARE
   v_jwt_role text;
   v_is_caller_owner boolean := false;
 BEGIN
-  -- Allow privileged database roles and Supabase service_role
+  -- Allow Supabase service_role or direct privileged DB admin connections
+  -- (NEVER use current_user inside SECURITY DEFINER — it always resolves to the function owner!)
   v_jwt_role := COALESCE(auth.role(), '');
-  IF current_user IN ('postgres', 'supabase_admin', 'supabase_auth_admin')
-     OR v_jwt_role = 'service_role' THEN
+  IF v_jwt_role = 'service_role'
+     OR (
+       session_user IN ('postgres', 'supabase_admin', 'supabase_auth_admin')
+       AND v_jwt_role NOT IN ('anon', 'authenticated')
+     ) THEN
     RETURN NEW;
   END IF;
 
@@ -221,6 +225,11 @@ CREATE TRIGGER trg_store_settings_updated_at
   BEFORE UPDATE ON public.store_settings
   FOR EACH ROW
   EXECUTE FUNCTION public.set_updated_at();
+
+-- Ensure the singleton store_settings row exists out-of-the-box for fresh deployments
+INSERT INTO public.store_settings (singleton_key)
+VALUES (true)
+ON CONFLICT (singleton_key) DO NOTHING;
 
 -- -----------------------------------------------------------------------------
 -- 3. categories
