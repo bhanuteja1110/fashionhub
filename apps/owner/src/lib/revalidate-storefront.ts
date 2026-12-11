@@ -8,7 +8,7 @@ export interface RevalidateStorefrontParams {
 }
 
 /**
- * Non-blocking cache revalidation ping to the SPREAD Storefront (`POST /api/revalidate`).
+ * Non-blocking cache revalidation ping to the Famous Fashion Hub Storefront (`POST /api/revalidate`).
  * Never crashes owner operations if the storefront is offline or `REVALIDATION_SECRET` is unset.
  */
 export async function revalidateStorefront(

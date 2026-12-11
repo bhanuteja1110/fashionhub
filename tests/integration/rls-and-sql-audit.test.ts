@@ -100,7 +100,7 @@ function isUseClientFile(content: string): boolean {
   return /^["']use client["']\s*;?/.test(stripped);
 }
 
-describe("SPREAD Supabase SQL Schema & RLS Security Audit", () => {
+describe("Famous Fashion Hub Supabase SQL Schema & RLS Security Audit", () => {
   const { files, schemaSql, rlsSql, rpcsSql, hardeningSql, mobileAuthSql, combinedSql } =
     readMigrations();
 

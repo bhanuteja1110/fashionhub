@@ -94,7 +94,7 @@ export default function ForgotPasswordPage() {
                   <Input
                     type="email"
                     autoComplete="email"
-                    placeholder="owner@spread.store"
+                    placeholder="owner@famousfashionhub.com"
                     leftIcon={<Mail className="h-4 w-4" />}
                     {...register("email")}
                   />

@@ -14,10 +14,10 @@ import {
 
 function baseStoreSettings() {
   return {
-    store_name: "SPREAD",
-    logo_url: "https://cdn.spread.store/logo.png",
+    store_name: "Famous Fashion Hub",
+    logo_url: "https://cdn.famousfashionhub.com/logo.png",
     description: "Everything you love. One place.",
-    contact_email: "support@spread.store",
+    contact_email: "support@famousfashionhub.com",
     contact_phone: "+91 80 4123 9876",
     business_address: "Bengaluru, India",
     currency: "INR",
@@ -48,7 +48,7 @@ function baseStoreSettings() {
       cod_max_order_amount: 50000,
     },
     social_links: {
-      instagram: "https://instagram.com/spread",
+      instagram: "https://instagram.com/famousfashionhub",
     },
   };
 }
@@ -72,7 +72,7 @@ describe("Safe URL / HREF / Redirect Hardening", () => {
   const validUrls = [
     "/shop",
     "/product/supima-tee?color=black#details",
-    "https://cdn.spread.store/assets/banner.webp",
+    "https://cdn.famousfashionhub.com/assets/banner.webp",
     "http://localhost:3000/product/test",
   ];
 

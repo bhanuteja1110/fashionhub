@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
 /**
- * SPREAD Full-Stack E2E Test Suite (Section 14 Verification Matrix)
+ * Famous Fashion Hub Full-Stack E2E Test Suite (Section 14 Verification Matrix)
  *
  * Environment Variables:
  *   STOREFRONT_URL       (default: http://localhost:3000)
@@ -62,7 +62,7 @@ async function assertNoHorizontalOverflow(page: Page) {
 // =============================================================================
 // Responsive Layout & Availability Smoke Suite (Desktop 1440, Tablet 768, Mobile 390)
 // =============================================================================
-test.describe("SPREAD Dual-App Responsive Smoke Checks", () => {
+test.describe("Famous Fashion Hub Dual-App Responsive Smoke Checks", () => {
   const viewports = [
     { name: "Desktop (1440x900)", width: 1440, height: 900 },
     { name: "Tablet (768x1024)", width: 768, height: 1024 },
@@ -116,7 +116,7 @@ test.describe("SPREAD Dual-App Responsive Smoke Checks", () => {
 // =============================================================================
 // Section 14 — All 7 End-to-End Business & Security Scenarios
 // =============================================================================
-test.describe.serial("SPREAD Section 14 Full-Stack Scenarios (1 through 7)", () => {
+test.describe.serial("Famous Fashion Hub Section 14 Full-Stack Scenarios (1 through 7)", () => {
   test.skip(
     !HAS_AUTH_E2E,
     "Set RUN_AUTH_E2E=true with E2E_OWNER_EMAIL/PASSWORD and E2E_CUSTOMER_EMAIL/PASSWORD to run live dual-app scenarios."
@@ -259,7 +259,7 @@ test.describe.serial("SPREAD Section 14 Full-Stack Scenarios (1 through 7)", () 
       await expect(page).toHaveURL(/\/order-confirmation\/[0-9a-f-]+/i);
       placedOrderId = page.url().split("/order-confirmation/")[1]?.split("?")[0] || "";
       const bodyText = (await page.locator("body").textContent()) || "";
-      const orderNumMatch = bodyText.match(/SPD-\d{8}-\d+/);
+      const orderNumMatch = bodyText.match(/(?:FFH|SPD)-\d{8}-\d+/);
       placedOrderNumber = orderNumMatch ? orderNumMatch[0] : "";
 
       expect(placedOrderId).toBeTruthy();

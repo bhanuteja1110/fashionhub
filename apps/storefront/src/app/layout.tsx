@@ -57,7 +57,7 @@ function buildAccentStyle(
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getStoreSettings();
-  const storeName = settings.store_name || "SPREAD";
+  const storeName = settings.store_name || "Famous Fashion Hub";
   const description =
     settings.description || "Everything you love. One place.";
   const storeUrl = getStoreUrl();

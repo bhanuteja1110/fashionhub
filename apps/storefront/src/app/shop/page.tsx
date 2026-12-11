@@ -12,7 +12,7 @@ import type { CatalogQueryParams, CatalogSortOption } from "@/lib/types";
 export const metadata: Metadata = {
   title: "Shop All",
   description:
-    "Browse the full SPREAD collection with live stock availability, filters, and search.",
+    "Browse the full Famous Fashion Hub collection with live stock availability, filters, and search.",
 };
 
 const VALID_SORTS = new Set<CatalogSortOption>([
@@ -80,7 +80,7 @@ export default async function ShopPage({
           {heading}
         </h1>
         <p className="mt-1.5 text-sm text-ink-secondary">
-          Real-time inventory and curated releases across every SPREAD category.
+          Real-time inventory and curated releases across every Famous Fashion Hub category.
         </p>
       </div>
 

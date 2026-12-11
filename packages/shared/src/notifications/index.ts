@@ -106,7 +106,7 @@ export async function sendEmailNotification(
   if (!isEmailConfigured()) {
     const reason =
       "Email provider is not configured (set EMAIL_PROVIDER_API_KEY and EMAIL_FROM_ADDRESS).";
-    console.info(`[spread:notifications] Skipped "${params.subject}": ${reason}`);
+    console.info(`[ffh:notifications] Skipped "${params.subject}": ${reason}`);
     return {
       sent: false,
       provider: "none",
@@ -129,7 +129,7 @@ export async function sendEmailNotification(
 
   if (env.emailProvider.toLowerCase() !== "resend") {
     const reason = `Unsupported email provider "${env.emailProvider}". Configure EMAIL_PROVIDER=resend.`;
-    console.warn(`[spread:notifications] ${reason}`);
+    console.warn(`[ffh:notifications] ${reason}`);
     return {
       sent: false,
       provider: "none",
@@ -180,7 +180,7 @@ export async function sendEmailNotification(
 export async function sendOrderConfirmationNotification(
   payload: OrderNotificationPayload
 ): Promise<NotificationResult> {
-  const storeName = payload.storeName || "SPREAD";
+  const storeName = payload.storeName || "Famous Fashion Hub";
   const formattedTotal = formatCurrency(payload.totalAmount, payload.currency || "INR");
   const ordersUrl = `${getStoreUrl()}/account/orders`;
 
@@ -216,7 +216,7 @@ export async function sendOrderConfirmationNotification(
 export async function sendPaymentConfirmationNotification(
   payload: OrderNotificationPayload
 ): Promise<NotificationResult> {
-  const storeName = payload.storeName || "SPREAD";
+  const storeName = payload.storeName || "Famous Fashion Hub";
   const formattedTotal = formatCurrency(payload.totalAmount, payload.currency || "INR");
   const ordersUrl = `${getStoreUrl()}/account/orders`;
 
@@ -248,7 +248,7 @@ export async function sendPaymentConfirmationNotification(
 export async function sendOrderShippedNotification(
   payload: OrderShippedNotificationPayload
 ): Promise<NotificationResult> {
-  const storeName = payload.storeName || "SPREAD";
+  const storeName = payload.storeName || "Famous Fashion Hub";
   const ordersUrl = `${getStoreUrl()}/account/orders`;
   const trackingLine = payload.trackingNumber
     ? `<p><strong>Courier:</strong> ${escapeHtml(payload.courierName || "Carrier")}<br/><strong>Tracking Number:</strong> ${escapeHtml(payload.trackingNumber)}</p>`
@@ -288,7 +288,7 @@ export async function sendOrderShippedNotification(
 export async function sendOrderDeliveredNotification(
   payload: OrderNotificationPayload
 ): Promise<NotificationResult> {
-  const storeName = payload.storeName || "SPREAD";
+  const storeName = payload.storeName || "Famous Fashion Hub";
   const ordersUrl = `${getStoreUrl()}/account/orders`;
 
   const html = wrapEmailLayout({
@@ -337,7 +337,7 @@ export async function sendLowStockOwnerAlert(
     };
   }
 
-  const storeName = payload.storeName || "SPREAD";
+  const storeName = payload.storeName || "Famous Fashion Hub";
   const inventoryUrl = `${getOwnerUrl()}/inventory`;
 
   const html = wrapEmailLayout({

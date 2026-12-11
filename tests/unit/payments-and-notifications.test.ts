@@ -217,7 +217,7 @@ describe("Razorpay HMAC-SHA256 payment signature verification", () => {
 });
 
 describe("Razorpay HMAC-SHA256 webhook signature verification", () => {
-  const webhookSecret = "whsec_spread_production_test_12345";
+  const webhookSecret = "whsec_ffh_production_test_12345";
   const rawBody = JSON.stringify({
     event: "payment.captured",
     payload: {
@@ -295,13 +295,13 @@ describe("Razorpay REST order creation & public key exposure guards", () => {
 
   it("rejects unconfigured or non-positive order creation and sends integer paise when configured", async () => {
     await expect(
-      createRazorpayOrder({ amount: 1299, receipt: "SPD-20261211-01001" })
+      createRazorpayOrder({ amount: 1299, receipt: "FFH-20261211-01001" })
     ).rejects.toThrow(/not configured/i);
 
     await expect(
       createRazorpayOrder({
         amount: 0,
-        receipt: "SPD-20261211-01001",
+        receipt: "FFH-20261211-01001",
         credentials: { keyId: "rzp_test_1", keySecret: "secret_1" },
       })
     ).rejects.toThrow(/greater than zero/i);
@@ -315,7 +315,7 @@ describe("Razorpay REST order creation & public key exposure guards", () => {
         amount_paid: 0,
         amount_due: 129950,
         currency: "INR",
-        receipt: "SPD-20261211-01001",
+        receipt: "FFH-20261211-01001",
         status: "created",
         attempts: 0,
         notes: {},
@@ -327,7 +327,7 @@ describe("Razorpay REST order creation & public key exposure guards", () => {
     const created = await createRazorpayOrder({
       amount: 1299.5,
       currency: "inr",
-      receipt: "SPD-20261211-01001",
+      receipt: "FFH-20261211-01001",
       credentials: { keyId: "rzp_test_id", keySecret: "rzp_test_sec" },
     });
 
@@ -342,7 +342,7 @@ describe("Razorpay REST order creation & public key exposure guards", () => {
 
 describe("NotificationService honest delivery reporting", () => {
   const sampleOrderPayload = {
-    orderNumber: "SPD-20261211-01001",
+    orderNumber: "FFH-20261211-01001",
     customerName: "Asha Rao",
     customerEmail: "asha@example.com",
     totalAmount: 1299,
@@ -379,7 +379,7 @@ describe("NotificationService honest delivery reporting", () => {
     const lowStockNoEmail = await sendLowStockOwnerAlert({
       productName: "Supima Tee",
       variantTitle: "Black / M",
-      sku: "SPD-CLO-TEE-BLK-M",
+      sku: "FFH-CLO-TEE-BLK-M",
       currentStock: 2,
       lowStockThreshold: 5,
     });
@@ -390,10 +390,10 @@ describe("NotificationService honest delivery reporting", () => {
     const lowStockWithEmailButNoKey = await sendLowStockOwnerAlert({
       productName: "Supima Tee",
       variantTitle: "Black / M",
-      sku: "SPD-CLO-TEE-BLK-M",
+      sku: "FFH-CLO-TEE-BLK-M",
       currentStock: 2,
       lowStockThreshold: 5,
-      ownerEmail: "owner@spread.store",
+      ownerEmail: "owner@famousfashionhub.com",
     });
     expect(lowStockWithEmailButNoKey.sent).toBe(false);
     expect(lowStockWithEmailButNoKey.provider).toBe("none");
@@ -402,7 +402,7 @@ describe("NotificationService honest delivery reporting", () => {
   it("honestly reports failure on unsupported provider or Resend HTTP errors, and escapes HTML when dispatching", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     process.env.EMAIL_PROVIDER_API_KEY = "re_test_key_12345";
-    process.env.EMAIL_FROM_ADDRESS = "SPREAD <orders@spread.store>";
+    process.env.EMAIL_FROM_ADDRESS = "Famous Fashion Hub <orders@famousfashionhub.com>";
     process.env.EMAIL_PROVIDER = "unsupported_smtp";
 
     const unsupported = await sendEmailNotification({
@@ -460,7 +460,7 @@ describe("Environment configuration placeholder detection", () => {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "your-supabase-anon-key";
     process.env.SUPABASE_SERVICE_ROLE_KEY = "your-supabase-service-role-key";
     process.env.EMAIL_PROVIDER_API_KEY = "";
-    process.env.EMAIL_FROM_ADDRESS = "orders@spread.store";
+    process.env.EMAIL_FROM_ADDRESS = "orders@famousfashionhub.com";
 
     expect(isSupabaseConfigured()).toBe(false);
     expect(isSupabaseAdminConfigured()).toBe(false);

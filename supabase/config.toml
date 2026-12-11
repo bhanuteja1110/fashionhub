@@ -1,8 +1,8 @@
 # =============================================================================
-# SPREAD E-Commerce Platform — Supabase Local & CLI Configuration
+# Famous Fashion Hub — Supabase Local & CLI Configuration
 # =============================================================================
 
-project_id = "spread-ecommerce"
+project_id = "famous-fashion-hub"
 
 [api]
 enabled = true
@@ -70,7 +70,7 @@ enable_confirmations = false
 [auth.sms]
 enable_signup = true
 enable_confirmations = true
-template = "Your SPREAD verification code is {{ .Code }}"
+template = "Your Famous Fashion Hub verification code is {{ .Code }}"
 max_frequency = "60s"
 
 [auth.sms.twilio]

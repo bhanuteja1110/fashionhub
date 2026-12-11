@@ -111,7 +111,7 @@ export default async function HomePage() {
   const { settings, categories, newArrivals, bestsellers, featured } =
     await getHomepageData();
 
-  const storeName = settings.store_name || "SPREAD";
+  const storeName = settings.store_name || "Famous Fashion Hub";
   const currency = settings.currency || "INR";
 
   const heroCtaHref = sanitizeHref(settings.hero_cta_href, "/shop");

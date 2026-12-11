@@ -142,7 +142,7 @@ export async function getStoreMeta(supabase: TypedSupabaseClient): Promise<Store
   logQueryError("getStoreMeta(store_settings)", error);
 
   return {
-    storeName: data?.store_name || "SPREAD",
+    storeName: data?.store_name || "Famous Fashion Hub",
     currency: data?.currency || "INR",
     settings: data ?? null,
   };

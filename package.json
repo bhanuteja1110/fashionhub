@@ -1,8 +1,8 @@
 {
-  "name": "spread-platform",
+  "name": "famous-fashion-hub",
   "version": "1.0.0",
   "private": true,
-  "description": "SPREAD — Full-Stack Multi-Category E-Commerce Platform (Storefront + Owner Dashboard + Supabase)",
+  "description": "Famous Fashion Hub — Full-Stack Multi-Category E-Commerce Platform (Storefront + Owner Dashboard + Supabase)",
   "workspaces": [
     "packages/*",
     "apps/*"

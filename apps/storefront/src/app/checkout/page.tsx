@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Checkout",
-  description: "Complete your SPREAD order with verified live pricing and secure payment.",
+  description: "Complete your Famous Fashion Hub order with verified live pricing and secure payment.",
   robots: { index: false, follow: false },
 };
 

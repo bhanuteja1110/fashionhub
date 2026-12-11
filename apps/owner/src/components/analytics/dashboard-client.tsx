@@ -335,7 +335,7 @@ export function DashboardClient({ data }: { data: DashboardData }) {
               compact
               icon={<ShoppingBag className="h-5 w-5" />}
               title="No orders placed yet"
-              description="New customer orders from the SPREAD storefront will appear here in real time."
+              description="New customer orders from the Famous Fashion Hub storefront will appear here in real time."
               className="rounded-none border-0"
             />
           ) : (

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * SPREAD E-Commerce Platform — Secure Initial Owner Provisioning CLI
+ * Famous Fashion Hub — Secure Initial Owner Provisioning CLI
  *
  * Usage:
  *   OWNER_EMAIL=owner@example.com OWNER_PASSWORD=StrongPassword123 OWNER_NAME="Store Owner" npm run provision:owner
@@ -73,7 +73,7 @@ async function main() {
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const ownerEmail = (process.env.OWNER_EMAIL || "").trim().toLowerCase();
   const ownerPassword = process.env.OWNER_PASSWORD || "";
-  const ownerName = (process.env.OWNER_NAME || "SPREAD Store Owner").trim();
+  const ownerName = (process.env.OWNER_NAME || "Famous Fashion Hub Owner").trim();
   const ownerPhone = (process.env.OWNER_PHONE || "").trim() || null;
   const shouldUpdatePassword = process.argv.includes("--update-password");
 

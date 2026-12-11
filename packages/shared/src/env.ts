@@ -1,5 +1,5 @@
 /**
- * Environment configuration and validation helpers for the SPREAD platform.
+ * Environment configuration and validation helpers for the Famous Fashion Hub platform.
  *
  * IMPORTANT:
  * - Never throws on module import when optional environment keys are unset.

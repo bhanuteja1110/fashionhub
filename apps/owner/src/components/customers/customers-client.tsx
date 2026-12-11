@@ -80,7 +80,7 @@ export function CustomersClient({
           title={customers.length === 0 ? "No registered customers yet" : "No matching customers"}
           description={
             customers.length === 0
-              ? "Customer profiles will appear here as shoppers create accounts on the SPREAD storefront."
+              ? "Customer profiles will appear here as shoppers create accounts on the Famous Fashion Hub storefront."
               : "Try searching with a different name, email, or phone number."
           }
         />

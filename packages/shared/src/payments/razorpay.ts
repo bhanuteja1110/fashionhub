@@ -80,7 +80,7 @@ export function getPublicRazorpayKeyId(): string | null {
 
 /**
  * Create a Razorpay order via the official Razorpay REST API.
- * Must only be invoked on the server after creating a verified server-side SPREAD order.
+ * Must only be invoked on the server after creating a verified server-side Famous Fashion Hub order.
  */
 export async function createRazorpayOrder(
   input: CreateRazorpayOrderInput

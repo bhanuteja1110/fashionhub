@@ -23,7 +23,7 @@ export interface SiteHeaderProps {
   categories: CategoryWithCount[];
 }
 
-const ANNOUNCEMENT_DISMISSED_KEY = "spread_announcement_dismissed_v1";
+const ANNOUNCEMENT_DISMISSED_KEY = "ffh_announcement_dismissed_v1";
 
 export function SiteHeader({ settings, categories }: SiteHeaderProps) {
   const pathname = usePathname();
@@ -173,7 +173,7 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
             <Link
               href="/"
               className="inline-flex items-center"
-              aria-label={settings.store_name || "SPREAD"}
+              aria-label={settings.store_name || "Famous Fashion Hub"}
             >
               <BrandLogo size="md" />
             </Link>
@@ -482,7 +482,7 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
                 onClick={() => setMobileMenuOpen(false)}
                 className="flex min-h-[40px] items-center rounded-md px-3 text-sm text-ink-secondary hover:bg-bg-secondary hover:text-ink-primary"
               >
-                About {settings.store_name || "SPREAD"}
+                About {settings.store_name || "Famous Fashion Hub"}
               </Link>
               <Link
                 href="/faq"

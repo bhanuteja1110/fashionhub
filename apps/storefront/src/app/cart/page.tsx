@@ -6,7 +6,7 @@ export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Shopping Cart",
-  description: "Review your selected SPREAD items before checkout.",
+  description: "Review your selected Famous Fashion Hub items before checkout.",
   robots: { index: false, follow: false },
 };
 

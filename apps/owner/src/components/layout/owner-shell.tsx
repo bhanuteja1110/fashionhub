@@ -21,7 +21,7 @@ import {
 import { createSupabaseBrowserClient, isSupabaseConfigured, type UserRole } from "@spread/shared";
 import { Badge, BrandLogo, Button, cn, Drawer } from "@spread/ui";
 
-const SIDEBAR_STORAGE_KEY = "spread_owner_sidebar_collapsed";
+const SIDEBAR_STORAGE_KEY = "ffh_owner_sidebar_collapsed";
 
 interface NavItem {
   label: string;

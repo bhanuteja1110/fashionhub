@@ -54,7 +54,7 @@ export function AccountNav({
     <aside className="space-y-4">
       <div className="rounded-lg border border-border-subtle bg-bg-primary p-4">
         <p className="truncate text-sm font-semibold text-ink-primary">
-          {fullName || "SPREAD Customer"}
+          {fullName || "Famous Fashion Hub Customer"}
         </p>
         {phone || email ? (
           <p className="truncate text-xs text-ink-secondary">{phone || email}</p>

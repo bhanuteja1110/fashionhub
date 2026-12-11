@@ -3,9 +3,9 @@ export interface GuestCartEntry {
   quantity: number;
 }
 
-const GUEST_CART_KEY = "spread_guest_cart_v1";
-const RECENTLY_VIEWED_KEY = "spread_recently_viewed_v1";
-const RECENT_SEARCHES_KEY = "spread_recent_searches_v1";
+const GUEST_CART_KEY = "ffh_guest_cart_v1";
+const RECENTLY_VIEWED_KEY = "ffh_recently_viewed_v1";
+const RECENT_SEARCHES_KEY = "ffh_recent_searches_v1";
 
 export function readGuestCart(): GuestCartEntry[] {
   if (typeof window === "undefined") return [];

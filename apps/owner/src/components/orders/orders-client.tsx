@@ -150,7 +150,7 @@ export function OrdersClient({
           title={orders.length === 0 ? "No orders yet" : "No matching orders"}
           description={
             orders.length === 0
-              ? "When customers complete checkout on the SPREAD storefront, orders will appear here."
+              ? "When customers complete checkout on the Famous Fashion Hub storefront, orders will appear here."
               : "Try switching status tabs or clearing your search filter."
           }
         />

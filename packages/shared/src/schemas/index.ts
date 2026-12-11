@@ -72,8 +72,8 @@ export function sanitizeRedirectPath(
   }
 
   try {
-    const resolved = new URL(rawNext, "https://spread.local");
-    if (resolved.origin !== "https://spread.local") {
+    const resolved = new URL(rawNext, "https://famousfashionhub.local");
+    if (resolved.origin !== "https://famousfashionhub.local") {
       return fallback;
     }
     return rawNext;

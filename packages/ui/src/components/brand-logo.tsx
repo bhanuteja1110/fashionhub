@@ -20,21 +20,21 @@ const sizeMap: Record<
 > = {
   sm: {
     mark: "h-6 w-6",
-    wordmark: "text-[14px] tracking-[0.18em]",
-    subtitle: "text-[10px] px-1.5 py-0.5 tracking-[0.12em]",
+    wordmark: "text-[12px] tracking-[0.06em]",
+    subtitle: "text-[9.5px] px-1.5 py-0.5 tracking-[0.11em]",
     gap: "gap-2",
   },
   md: {
     mark: "h-7 w-7",
-    wordmark: "text-[16px] tracking-[0.2em]",
-    subtitle: "text-[10.5px] px-1.5 py-0.5 tracking-[0.12em]",
-    gap: "gap-2.5",
+    wordmark: "text-[13px] sm:text-[15px] tracking-[0.07em]",
+    subtitle: "text-[10px] px-1.5 py-0.5 tracking-[0.11em]",
+    gap: "gap-2 sm:gap-2.5",
   },
   lg: {
     mark: "h-9 w-9",
-    wordmark: "text-[20px] tracking-[0.22em]",
-    subtitle: "text-[11px] px-2 py-0.5 tracking-[0.14em]",
-    gap: "gap-3",
+    wordmark: "text-[16px] sm:text-[18px] tracking-[0.08em]",
+    subtitle: "text-[10.5px] px-2 py-0.5 tracking-[0.12em]",
+    gap: "gap-2.5 sm:gap-3",
   },
 };
 
@@ -46,7 +46,9 @@ export function BrandLogo({
   ...props
 }: BrandLogoProps) {
   const styles = sizeMap[size];
-  const accessibleLabel = subtitle ? `SPREAD ${subtitle}` : "SPREAD";
+  const accessibleLabel = subtitle
+    ? `Famous Fashion Hub ${subtitle}`
+    : "Famous Fashion Hub";
 
   return (
     <span
@@ -66,26 +68,43 @@ export function BrandLogo({
         aria-hidden="true"
       >
         <rect x="1" y="1" width="26" height="26" rx="7" fill="#0F1115" />
-        <rect x="6.5" y="7" width="10.5" height="3" rx="1.5" fill="#FFFFFF" />
-        <rect x="6.5" y="12.5" width="15" height="3" rx="1.5" fill="#FFFFFF" />
-        <rect x="11" y="18" width="10.5" height="3" rx="1.5" fill="#FFFFFF" />
-        <circle cx="20" cy="8.5" r="1.75" fill="var(--accent, #1D4ED8)" />
+        {/* Architectural F + H monogram mark for Famous Fashion Hub */}
+        <path
+          d="M7.5 7.25H17.5V10H10.5V12.8H16.25V15.45H10.5V20.75H7.5V7.25Z"
+          fill="#FFFFFF"
+        />
+        <rect
+          x="18.5"
+          y="12.8"
+          width="2.6"
+          height="7.95"
+          rx="1.1"
+          fill="var(--accent, #1D4ED8)"
+        />
+        <circle cx="19.8" cy="8.75" r="1.55" fill="var(--accent, #1D4ED8)" />
       </svg>
 
       {!compact && (
-        <span className="inline-flex items-center gap-2">
+        <span
+          className={cn(
+            "inline-flex min-w-0",
+            subtitle && size === "sm"
+              ? "flex-col items-start gap-0.5"
+              : "items-center gap-2"
+          )}
+        >
           <span
             className={cn(
-              "font-display font-semibold uppercase leading-none text-ink-primary",
+              "whitespace-nowrap font-display font-semibold uppercase leading-none text-ink-primary",
               styles.wordmark
             )}
           >
-            SPREAD
+            Famous Fashion Hub
           </span>
           {subtitle ? (
             <span
               className={cn(
-                "inline-flex items-center rounded-sm border border-border-subtle bg-bg-secondary font-semibold uppercase leading-none text-ink-secondary",
+                "inline-flex shrink-0 items-center rounded-sm border border-border-subtle bg-bg-secondary font-semibold uppercase leading-none text-ink-secondary",
                 styles.subtitle
               )}
             >

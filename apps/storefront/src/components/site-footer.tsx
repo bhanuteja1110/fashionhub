@@ -25,7 +25,7 @@ export function SiteFooter({ settings, categories }: SiteFooterProps) {
     .filter((entry): entry is readonly [string, string] => Boolean(entry[1]));
 
   const year = new Date().getFullYear();
-  const storeName = settings.store_name || "SPREAD";
+  const storeName = settings.store_name || "Famous Fashion Hub";
 
   return (
     <footer className="border-t border-border-subtle bg-bg-secondary">

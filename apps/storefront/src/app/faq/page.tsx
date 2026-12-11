@@ -9,7 +9,7 @@ export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "FAQ",
-  description: "Answers to common questions about ordering, shipping, payments, and returns at SPREAD.",
+  description: "Answers to common questions about ordering, shipping, payments, and returns at Famous Fashion Hub.",
 };
 
 export default async function FaqPage() {
@@ -25,7 +25,7 @@ export default async function FaqPage() {
         Frequently Asked Questions
       </h1>
       <p className="mt-2.5 text-sm text-ink-secondary sm:text-base">
-        Everything you need to know about shopping with {settings.store_name || "SPREAD"}.
+        Everything you need to know about shopping with {settings.store_name || "Famous Fashion Hub"}.
       </p>
 
       <div className="mt-8">

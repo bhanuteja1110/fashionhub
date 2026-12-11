@@ -15,7 +15,7 @@ export function slugify(input: string): string {
 }
 
 /**
- * Verify whether a string matches the strict SPREAD URL slug format.
+ * Verify whether a string matches the strict Famous Fashion Hub URL slug format.
  */
 export function isValidSlug(slug: string): boolean {
   return SLUG_PATTERN.test(slug);

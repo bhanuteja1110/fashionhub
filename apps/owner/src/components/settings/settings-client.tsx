@@ -64,13 +64,13 @@ export function SettingsClient({
   const { toast } = useToast();
 
   // Tab 1: General
-  const [storeName, setStoreName] = React.useState(initialSettings?.store_name ?? "SPREAD");
+  const [storeName, setStoreName] = React.useState(initialSettings?.store_name ?? "Famous Fashion Hub");
   const [logoUrl, setLogoUrl] = React.useState<string | null>(initialSettings?.logo_url ?? null);
   const [description, setDescription] = React.useState(
     initialSettings?.description ?? "Everything you love. One place."
   );
   const [contactEmail, setContactEmail] = React.useState(
-    initialSettings?.contact_email ?? "support@spread.store"
+    initialSettings?.contact_email ?? "support@famousfashionhub.com"
   );
   const [contactPhone, setContactPhone] = React.useState(
     initialSettings?.contact_phone ?? "+91 98765 43210"
@@ -485,7 +485,7 @@ export function SettingsClient({
             <CardHeader className="border-b border-border-subtle">
               <CardTitle>Homepage Editorial Hero</CardTitle>
               <CardDescription>
-                Primary visual showcase displayed at the top of the SPREAD homepage.
+                Primary visual showcase displayed at the top of the Famous Fashion Hub homepage.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5 pt-6">
@@ -880,7 +880,7 @@ export function SettingsClient({
               <CardContent className="space-y-3.5 pt-5">
                 <FormField label="Instagram URL">
                   <Input
-                    placeholder="https://instagram.com/spread"
+                    placeholder="https://instagram.com/famousfashionhub"
                     value={instagram}
                     disabled={!canMutate}
                     onChange={(e) => setInstagram(e.target.value)}
@@ -888,7 +888,7 @@ export function SettingsClient({
                 </FormField>
                 <FormField label="X / Twitter URL">
                   <Input
-                    placeholder="https://x.com/spread"
+                    placeholder="https://x.com/famousfashionhub"
                     value={twitter}
                     disabled={!canMutate}
                     onChange={(e) => setTwitter(e.target.value)}
@@ -896,7 +896,7 @@ export function SettingsClient({
                 </FormField>
                 <FormField label="Facebook URL">
                   <Input
-                    placeholder="https://facebook.com/spread"
+                    placeholder="https://facebook.com/famousfashionhub"
                     value={facebook}
                     disabled={!canMutate}
                     onChange={(e) => setFacebook(e.target.value)}
@@ -904,7 +904,7 @@ export function SettingsClient({
                 </FormField>
                 <FormField label="YouTube URL">
                   <Input
-                    placeholder="https://youtube.com/@spread"
+                    placeholder="https://youtube.com/@famousfashionhub"
                     value={youtube}
                     disabled={!canMutate}
                     onChange={(e) => setYoutube(e.target.value)}
@@ -912,7 +912,7 @@ export function SettingsClient({
                 </FormField>
                 <FormField label="LinkedIn URL">
                   <Input
-                    placeholder="https://linkedin.com/company/spread"
+                    placeholder="https://linkedin.com/company/famousfashionhub"
                     value={linkedin}
                     disabled={!canMutate}
                     onChange={(e) => setLinkedin(e.target.value)}
@@ -920,7 +920,7 @@ export function SettingsClient({
                 </FormField>
                 <FormField label="Pinterest URL">
                   <Input
-                    placeholder="https://pinterest.com/spread"
+                    placeholder="https://pinterest.com/famousfashionhub"
                     value={pinterest}
                     disabled={!canMutate}
                     onChange={(e) => setPinterest(e.target.value)}

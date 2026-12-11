@@ -1,11 +1,11 @@
-# SPREAD — Full-Stack E-Commerce Platform
+# Famous Fashion Hub — Full-Stack E-Commerce Platform
 
 > **"Everything you love. One place."**
 
-SPREAD is a production-grade, multi-category full-stack e-commerce platform structured as a TypeScript monorepo with two independently deployable Next.js 15 App Router web applications sharing a single Supabase PostgreSQL backend, authentication system, and storage layer:
+Famous Fashion Hub is a production-grade, multi-category full-stack e-commerce platform structured as a TypeScript monorepo with two independently deployable Next.js 15 App Router web applications sharing a single Supabase PostgreSQL backend, authentication system, and storage layer:
 
-1. **SPREAD Customer Website (`apps/storefront`)** — Public shopping experience (default local port `3000`, e.g. `https://spread.example.com`).
-2. **SPREAD Owner Website (`apps/owner`)** — Private business, catalog, inventory, order, coupon, and store settings dashboard (default local port `3001`, e.g. `https://admin.spread.example.com`).
+1. **Famous Fashion Hub Customer Website (`apps/storefront`)** — Public shopping experience (default local port `3000`, e.g. `https://famousfashionhub.com`).
+2. **Famous Fashion Hub Owner Website (`apps/owner`)** — Private business, catalog, inventory, order, coupon, and store settings dashboard (default local port `3001`, e.g. `https://admin.famousfashionhub.com`).
 
 When the owner creates, edits, or publishes a product, category, or store setting in the Owner Dashboard, it persists directly to the shared PostgreSQL database, triggers on-demand Storefront ISR cache revalidation, and immediately reflects on the Customer Website. When a customer places an order, stock is atomically decremented under PostgreSQL row-level locking, the order appears immediately in the Owner Dashboard, and every owner status update appears in the customer's live order timeline.
 
@@ -14,14 +14,14 @@ When the owner creates, edits, or publishes a product, category, or store settin
 ## Architecture & Monorepo Structure
 
 ```text
-spread/
+famous-fashion-hub/
 ├── apps/
 │   ├── storefront/              # Customer-facing Next.js 15 App Router app (port 3000)
 │   └── owner/                   # Private owner dashboard Next.js 15 App Router app (port 3001)
 ├── packages/
 │   ├── shared/                  # Shared DB types, Zod schemas, pricing/coupon/inventory/order
 │   │                            # domain logic, Razorpay HMAC helpers, notifications, Supabase clients
-│   └── ui/                      # Shared minimal SPREAD design system components & CSS tokens
+│   └── ui/                      # Shared minimal Famous Fashion Hub design system components & CSS tokens
 ├── supabase/
 │   ├── config.toml              # Supabase CLI configuration
 │   ├── migrations/
@@ -61,8 +61,8 @@ Copy `.env.example` to `.env.local` (or configure each variable in the appropria
 | `NEXT_PUBLIC_SUPABASE_URL` | Public | Required | Required | Shared Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public | Required | Required | Shared Supabase publishable/anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | **Server-only** | Required (webhooks/RPCs) | Required (admin ops) | Supabase service-role key — **never** expose to client code |
-| `NEXT_PUBLIC_STORE_URL` | Public | Required | Required | Public storefront URL (e.g. `https://spread.example.com`) |
-| `NEXT_PUBLIC_OWNER_URL` | Public | Optional | Required | Owner dashboard URL (e.g. `https://admin.spread.example.com`) |
+| `NEXT_PUBLIC_STORE_URL` | Public | Required | Required | Public storefront URL (e.g. `https://famousfashionhub.com`) |
+| `NEXT_PUBLIC_OWNER_URL` | Public | Optional | Required | Owner dashboard URL (e.g. `https://admin.famousfashionhub.com`) |
 | `REVALIDATION_SECRET` | **Server-only** | Recommended | Recommended | Shared secret allowing Owner mutations to revalidate Storefront ISR pages |
 | `RAZORPAY_KEY_ID` | Server → Verified Checkout | Optional | Read-only status | Razorpay Key ID (omit to keep online payment disabled) |
 | `RAZORPAY_KEY_SECRET` | **Server-only** | Optional | Read-only status | Razorpay Key Secret for order creation & HMAC signature verification |
@@ -70,7 +70,7 @@ Copy `.env.example` to `.env.local` (or configure each variable in the appropria
 | `NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH` | Public | Optional | — | Set `true` only after enabling Google provider in Supabase Auth |
 | `EMAIL_PROVIDER` | **Server-only** | Optional | Optional | Email provider identifier (`resend`) |
 | `EMAIL_PROVIDER_API_KEY` | **Server-only** | Optional | Optional | Provider API key; if unset, notifications transparently report not sent |
-| `EMAIL_FROM_ADDRESS` | **Server-only** | Optional | Optional | Verified sender address (e.g. `orders@spread.example.com`) |
+| `EMAIL_FROM_ADDRESS` | **Server-only** | Optional | Optional | Verified sender address (e.g. `orders@famousfashionhub.com`) |
 | `OWNER_ALERT_EMAIL` | **Server-only** | Optional | Optional | Recipient for low-stock owner notifications |
 
 ---
@@ -117,9 +117,9 @@ Owner accounts cannot be created via public signup. Provision the initial owner 
 # PowerShell
 $env:NEXT_PUBLIC_SUPABASE_URL="https://your-project-ref.supabase.co"
 $env:SUPABASE_SERVICE_ROLE_KEY="your-service-role-key"
-$env:OWNER_EMAIL="owner@spread.example.com"
+$env:OWNER_EMAIL="owner@famousfashionhub.com"
 $env:OWNER_PASSWORD="UseAStrongPassword!123"
-$env:OWNER_NAME="SPREAD Owner"
+$env:OWNER_NAME="Famous Fashion Hub Owner"
 npm run provision:owner
 ```
 
@@ -180,28 +180,28 @@ Deploy `apps/storefront` and `apps/owner` as **two independent Vercel projects**
 1. Run `supabase db push` (or execute the 3 SQL migrations in `supabase/migrations/` in order).
 2. Verify all 4 storage buckets (`product-images`, `category-images`, `store-assets`, `avatars`) exist and RLS policies are active in **Storage → Policies** and **Authentication → Policies**.
 3. In **Authentication → URL Configuration**:
-   - Set **Site URL** to `https://spread.example.com`.
+   - Set **Site URL** to `https://famousfashionhub.com`.
    - Add **Redirect URLs**:
-     - `https://spread.example.com/auth/callback`
-     - `https://spread.example.com/reset-password`
-     - `https://admin.spread.example.com/reset-password`
+     - `https://famousfashionhub.com/auth/callback`
+     - `https://famousfashionhub.com/reset-password`
+     - `https://admin.famousfashionhub.com/reset-password`
 4. Run `npm run provision:owner` once from a trusted local machine against production credentials to create the initial owner account.
 
-### 2. Deploy SPREAD Customer Website on Vercel
+### 2. Deploy Famous Fashion Hub Customer Website on Vercel
 1. Create a new Vercel project from this repository.
 2. Set **Root Directory** to `apps/storefront`.
-3. Configure **Environment Variables**: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_STORE_URL` (`https://spread.example.com`), `NEXT_PUBLIC_OWNER_URL` (`https://admin.spread.example.com`), `REVALIDATION_SECRET`, plus optional Razorpay and Email variables.
-4. Connect custom domain `spread.example.com`.
+3. Configure **Environment Variables**: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_STORE_URL` (`https://famousfashionhub.com`), `NEXT_PUBLIC_OWNER_URL` (`https://admin.famousfashionhub.com`), `REVALIDATION_SECRET`, plus optional Razorpay and Email variables.
+4. Connect custom domain `famousfashionhub.com`.
 
-### 3. Deploy SPREAD Owner Website on Vercel
+### 3. Deploy Famous Fashion Hub Owner Website on Vercel
 1. Create a second Vercel project from the same repository.
 2. Set **Root Directory** to `apps/owner`.
-3. Configure **Environment Variables**: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_STORE_URL` (`https://spread.example.com`), `NEXT_PUBLIC_OWNER_URL` (`https://admin.spread.example.com`), `REVALIDATION_SECRET` (must match Storefront), plus optional Razorpay status & Email variables.
-4. Connect custom subdomain `admin.spread.example.com`.
+3. Configure **Environment Variables**: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_STORE_URL` (`https://famousfashionhub.com`), `NEXT_PUBLIC_OWNER_URL` (`https://admin.famousfashionhub.com`), `REVALIDATION_SECRET` (must match Storefront), plus optional Razorpay status & Email variables.
+4. Connect custom subdomain `admin.famousfashionhub.com`.
 
 ### 4. Configure Razorpay Webhook (If Online Payments Are Enabled)
 1. In the Razorpay Dashboard (**Developers → Webhooks**), add endpoint:
-   `https://spread.example.com/api/webhooks/razorpay`
+   `https://famousfashionhub.com/api/webhooks/razorpay`
 2. Subscribe to events: `payment.captured`, `payment.failed`.
 3. Copy the webhook signing secret into `RAZORPAY_WEBHOOK_SECRET` on the Storefront Vercel project and redeploy.
 4. Enable Online Payments in **Owner Dashboard → Settings → Payment Settings**.

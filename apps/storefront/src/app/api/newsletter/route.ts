@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         subscribed: true,
         alreadySubscribed: true,
-        message: "You are already subscribed to SPREAD updates.",
+        message: "You are already subscribed to Famous Fashion Hub updates.",
       });
     }
 
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
     {
       subscribed: true,
       alreadySubscribed: false,
-      message: "Subscribed. Thank you for joining SPREAD.",
+      message: "Subscribed. Thank you for joining Famous Fashion Hub.",
     },
     { status: 201 }
   );

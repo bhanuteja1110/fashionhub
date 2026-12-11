@@ -180,7 +180,7 @@ export function AddressesClient({
         <EmptyState
           icon={<MapPin className="h-6 w-6" />}
           title="No saved addresses"
-          description="Add a shipping address to speed up your SPREAD checkout experience."
+          description="Add a shipping address to speed up your Famous Fashion Hub checkout experience."
           action={
             <Button leftIcon={<Plus className="h-4 w-4" />} onClick={openAddDialog}>
               Add Your First Address

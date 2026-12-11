@@ -29,7 +29,7 @@ function makeCoupon(overrides: Partial<Coupon> = {}): Coupon {
 describe("Coupon code normalization", () => {
   it("trims whitespace and converts code to uppercase", () => {
     expect(normalizeCouponCode("  welcome10  ")).toBe("WELCOME10");
-    expect(normalizeCouponCode("Spread_250")).toBe("SPREAD_250");
+    expect(normalizeCouponCode("Ffh_250")).toBe("FFH_250");
     expect(normalizeCouponCode("\tsave-20\n")).toBe("SAVE-20");
   });
 });
@@ -60,7 +60,7 @@ describe("Coupon discount calculation", () => {
 
   it("calculates fixed-amount discount capped at cart subtotal", () => {
     const fixed = makeCoupon({
-      code: "SPREAD250",
+      code: "FFH250",
       discount_type: "fixed",
       discount_value: 250,
       maximum_discount: null,

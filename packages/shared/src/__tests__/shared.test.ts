@@ -41,7 +41,7 @@ export function _typecheckSupabaseQueries(client: TypedSupabaseClient) {
       name: "Test Tee",
       slug: "test-tee",
       selling_price: 1299,
-      sku: "SPD-TEST-001",
+      sku: "FFH-TEST-001",
     })
     .select("*")
     .single();
@@ -53,7 +53,7 @@ export function _typecheckSupabaseQueries(client: TypedSupabaseClient) {
 
   const q3 = client
     .from("store_settings")
-    .update({ store_name: "SPREAD", shipping_charge: 49 })
+    .update({ store_name: "Famous Fashion Hub", shipping_charge: 49 })
     .eq("singleton_key", true);
 
   const q4 = client.rpc("place_order_transactional", {
@@ -191,16 +191,16 @@ describe("@spread/shared inventory & slugs", () => {
 
   it("detects duplicate SKUs and attribute fingerprints", () => {
     const dupes = findDuplicateVariants([
-      { sku: "SPD-1", attributes: { Color: "Black", Size: "M" } },
-      { sku: "spd-1", attributes: { size: "m", color: "black" } },
+      { sku: "FFH-1", attributes: { Color: "Black", Size: "M" } },
+      { sku: "ffh-1", attributes: { size: "m", color: "black" } },
     ]);
-    expect(dupes.duplicateSkus).toEqual(["SPD-1"]);
+    expect(dupes.duplicateSkus).toEqual(["FFH-1"]);
     expect(dupes.duplicateFingerprints).toEqual(["color=black|size=m"]);
   });
 
   it("generates SKUs, stock statuses, and prevents negative stock adjustments", () => {
-    expect(generateVariantSku("SPD-TEE", { Color: "Black", Size: "XL" })).toBe(
-      "SPD-TEE-BLACK-XL"
+    expect(generateVariantSku("FFH-TEE", { Color: "Black", Size: "XL" })).toBe(
+      "FFH-TEE-BLACK-XL"
     );
     expect(getVariantStockStatus({ stockQuantity: 0 })).toBe("out_of_stock");
     expect(getVariantStockStatus({ stockQuantity: 3, lowStockThreshold: 5 })).toBe("low_stock");
@@ -289,7 +289,7 @@ describe("@spread/shared Razorpay HMAC & notifications", () => {
 
   it("reports honestly when email notifications are unconfigured", async () => {
     const result = await sendOrderConfirmationNotification({
-      orderNumber: "SPD-20261211-01001",
+      orderNumber: "FFH-20261211-01001",
       customerName: "Asha Rao",
       customerEmail: "asha@example.com",
       totalAmount: 1299,

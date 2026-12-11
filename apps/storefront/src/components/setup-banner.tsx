@@ -7,7 +7,7 @@ export function SetupBanner() {
         <Alert
           variant="info"
           title="Storefront backend setup required"
-          description="Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in your environment to connect live SPREAD catalogue, cart, accounts, and checkout."
+          description="Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in your environment to connect live Famous Fashion Hub catalogue, cart, accounts, and checkout."
           className="py-2.5"
         />
       </div>

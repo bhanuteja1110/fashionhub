@@ -104,7 +104,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search products, brands, SKUs, or categories..."
-            aria-label="Search SPREAD catalogue"
+            aria-label="Search Famous Fashion Hub catalogue"
             inputSize="lg"
             leftIcon={
               loading ? (
@@ -205,7 +205,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
           </>
         ) : loading && products.length === 0 ? (
           <div className="py-8 text-center text-sm text-ink-secondary">
-            Searching SPREAD catalogue...
+            Searching Famous Fashion Hub catalogue...
           </div>
         ) : products.length === 0 && categories.length === 0 ? (
           <div className="py-10 text-center">

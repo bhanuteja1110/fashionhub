@@ -319,7 +319,7 @@ export function ProductForm({
       {
         clientKey: nextKey("var"),
         title: "Default",
-        sku: "SPD-DEFAULT",
+        sku: "FFH-DEFAULT",
         attributes: {},
         price_override: "",
         original_price_override: "",
@@ -338,8 +338,8 @@ export function ProductForm({
     setVariants((prev) => {
       if (defaultVariantSkuEditedRef.current || prev.length !== 1) return prev;
       const first = prev[0]!;
-      if (first.id || first.sku !== "SPD-DEFAULT") return prev;
-      return [{ ...first, sku: `SPD-${token}-DEF` }];
+      if (first.id || first.sku !== "FFH-DEFAULT") return prev;
+      return [{ ...first, sku: `FFH-${token}-DEF` }];
     });
   }, [mode]);
 
@@ -393,7 +393,7 @@ export function ProductForm({
       skuTokenRef.current = token;
 
       if (code.length >= 2) {
-        const derivedBase = `SPD-${code}-${token}`;
+        const derivedBase = `FFH-${code}-${token}`;
         setBaseSku(derivedBase);
         if (!defaultVariantSkuEditedRef.current) {
           setVariants((prev) => {
@@ -670,7 +670,7 @@ export function ProductForm({
   function addManualVariantRow() {
     const token = skuTokenRef.current || generateShortSkuToken();
     skuTokenRef.current = token;
-    const skuBase = (baseSku.trim() || `SPD-${token}`).toUpperCase();
+    const skuBase = (baseSku.trim() || `FFH-${token}`).toUpperCase();
 
     setVariants((prev) => {
       const usedSkus = new Set(prev.map((v) => v.sku.trim().toUpperCase()));
@@ -1073,7 +1073,7 @@ export function ProductForm({
 
             <FormField label="Brand (Optional)">
               <Input
-                placeholder="e.g. SPREAD Studio"
+                placeholder="e.g. Famous Fashion Hub"
                 value={brand}
                 disabled={!canMutate}
                 onChange={(e) => setBrand(e.target.value)}
@@ -2090,7 +2090,7 @@ export function ProductForm({
               <FormField label="Base SKU" required>
                 <Input
                   className="font-mono uppercase"
-                  placeholder="SPD-OVERSHIRT"
+                  placeholder="FFH-OVERSHIRT"
                   value={baseSku}
                   disabled={!canMutate}
                   onChange={(e) => {
@@ -2245,7 +2245,7 @@ export function ProductForm({
               {storeUrl}/product/{slug || "product-slug"}
             </p>
             <p className="mt-1 truncate text-base font-medium text-[#1D4ED8]">
-              {seoTitle.trim() || name.trim() || "Product Title"} — SPREAD
+              {seoTitle.trim() || name.trim() || "Product Title"} — Famous Fashion Hub
             </p>
             <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-secondary">
               {seoDescription.trim() ||
@@ -2263,7 +2263,7 @@ export function ProductForm({
           <CardHeader className="border-b border-border-subtle">
             <CardTitle>H. Publishing</CardTitle>
             <CardDescription>
-              Save progress as a draft, publish live to the SPREAD storefront, or archive to hide
+              Save progress as a draft, publish live to the Famous Fashion Hub storefront, or archive to hide
               from customers.
             </CardDescription>
           </CardHeader>
@@ -2319,7 +2319,7 @@ export function ProductForm({
         tone="danger"
         loading={submittingAction === "archived"}
         title="Archive this product?"
-        description="Archiving hides this product from the live SPREAD storefront immediately while preserving order history."
+        description="Archiving hides this product from the live Famous Fashion Hub storefront immediately while preserving order history."
         confirmLabel="Archive Product"
       />
     </div>

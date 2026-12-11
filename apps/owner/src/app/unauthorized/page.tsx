@@ -33,7 +33,7 @@ export default async function UnauthorizedPage() {
                 Access Denied
               </h1>
               <p className="text-sm leading-relaxed text-ink-secondary">
-                Owner or authorized staff privileges are required to access the SPREAD Owner
+                Owner or authorized staff privileges are required to access the Famous Fashion Hub Owner
                 Management Dashboard. Customer accounts cannot view or modify store operations.
               </p>
             </div>

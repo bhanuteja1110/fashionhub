@@ -7,12 +7,12 @@ export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Contact Us",
-  description: "Reach out to SPREAD customer care for order or product inquiries.",
+  description: "Reach out to Famous Fashion Hub customer care for order or product inquiries.",
 };
 
 export default async function ContactPage() {
   const settings = await getStoreSettings();
-  const storeName = settings.store_name || "SPREAD";
+  const storeName = settings.store_name || "Famous Fashion Hub";
 
   return (
     <div className="spread-container max-w-4xl py-12 lg:py-16">

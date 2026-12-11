@@ -383,7 +383,7 @@ export function ProductsTableClient({
           title={products.length === 0 ? "No products in your store yet" : "No matching products"}
           description={
             products.length === 0
-              ? "Add your first product with images, pricing, and variants to publish to the SPREAD storefront."
+              ? "Add your first product with images, pricing, and variants to publish to the Famous Fashion Hub storefront."
               : "Try adjusting your search query or clearing one of the active filters."
           }
           action={

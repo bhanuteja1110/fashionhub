@@ -41,7 +41,7 @@ export function NewsletterForm() {
         return;
       }
 
-      const msg = data.message ?? "Thank you for subscribing to SPREAD.";
+      const msg = data.message ?? "Thank you for subscribing to Famous Fashion Hub.";
       setSubscribedMessage(msg);
       setEmail("");
       toast({

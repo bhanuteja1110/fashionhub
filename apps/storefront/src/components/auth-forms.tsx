@@ -506,7 +506,7 @@ export function LoginForm() {
       <GoogleOAuthButton nextPath={nextPath} />
 
       <p className="pt-2 text-center text-sm text-ink-secondary">
-        New to SPREAD?{" "}
+        New to Famous Fashion Hub?{" "}
         <Link
           href={
             nextPath !== "/account"

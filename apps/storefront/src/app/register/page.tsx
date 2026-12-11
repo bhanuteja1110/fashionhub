@@ -5,7 +5,7 @@ import { RegisterForm } from "@/components/auth-forms";
 
 export const metadata: Metadata = {
   title: "Create Account",
-  description: "Create a SPREAD customer account for faster checkout and live order tracking.",
+  description: "Create a Famous Fashion Hub customer account for faster checkout and live order tracking.",
   robots: { index: false, follow: false },
 };
 

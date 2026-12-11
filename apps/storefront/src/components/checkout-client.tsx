@@ -521,7 +521,7 @@ export function CheckoutClient({
         key: data.razorpay.key_id,
         amount: data.razorpay.amount,
         currency: data.razorpay.currency,
-        name: settings.store_name || "SPREAD",
+        name: settings.store_name || "Famous Fashion Hub",
         description: `Order ${order.order_number}`,
         order_id: data.razorpay.gateway_order_id,
         prefill: {
@@ -811,7 +811,7 @@ export function CheckoutClient({
           </h2>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-secondary">
             <div>
-              <p className="font-medium text-ink-primary">{userName || "SPREAD Customer"}</p>
+              <p className="font-medium text-ink-primary">{userName || "Famous Fashion Hub Customer"}</p>
               <p>{userEmail}</p>
             </div>
             <Link

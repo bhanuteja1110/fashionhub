@@ -1,5 +1,5 @@
 /**
- * SPREAD E-Commerce Platform — PostgreSQL Database Type Definitions
+ * Famous Fashion Hub — PostgreSQL Database Type Definitions
  * Mirrors supabase/migrations/20261211000001_initial_schema.sql
  * and 20261211000003_transactional_rpcs.sql.
  */

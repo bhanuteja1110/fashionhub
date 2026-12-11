@@ -77,7 +77,7 @@ export async function POST(request: Request) {
           sku: variant.sku,
           currentStock: rpcResult.new_quantity,
           lowStockThreshold: product.low_stock_threshold,
-          storeName: settings?.store_name || "SPREAD",
+          storeName: settings?.store_name || "Famous Fashion Hub",
         }
       : null;
 

@@ -68,7 +68,7 @@ export function LoginForm({ storeUrl }: { storeUrl: string }) {
         await supabase.auth.signOut();
         await fetch("/api/auth/logout", { method: "POST" });
         setServerError(
-          "Access denied. This account does not have owner or staff authorization for the SPREAD Owner Dashboard."
+          "Access denied. This account does not have owner or staff authorization for the Famous Fashion Hub Owner Dashboard."
         );
         setSubmitting(false);
         return;
@@ -108,7 +108,7 @@ export function LoginForm({ storeUrl }: { storeUrl: string }) {
                 <Input
                   type="email"
                   autoComplete="email"
-                  placeholder="owner@spread.store"
+                  placeholder="owner@famousfashionhub.com"
                   leftIcon={<Mail className="h-4 w-4" />}
                   {...register("email")}
                 />
@@ -163,7 +163,7 @@ export function LoginForm({ storeUrl }: { storeUrl: string }) {
             href={storeUrl}
             className="font-medium text-ink-primary underline-offset-4 hover:underline"
           >
-            Go to SPREAD Storefront
+            Go to Famous Fashion Hub Storefront
           </a>
         </div>
       </div>

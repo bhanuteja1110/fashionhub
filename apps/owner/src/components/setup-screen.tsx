@@ -20,7 +20,7 @@ const REQUIRED_ENV_VARS = [
   },
   {
     key: "NEXT_PUBLIC_STORE_URL",
-    description: "Live SPREAD Storefront URL (default: http://localhost:3000)",
+    description: "Live Famous Fashion Hub Storefront URL (default: http://localhost:3000)",
   },
 ];
 
@@ -34,7 +34,7 @@ export function SetupScreen() {
             Connect Supabase to activate your owner dashboard
           </h1>
           <p className="mt-2 max-w-lg text-sm leading-relaxed text-ink-secondary">
-            SPREAD Owner Dashboard requires a configured Supabase PostgreSQL project. Add your
+            Famous Fashion Hub Owner Dashboard requires a configured Supabase PostgreSQL project. Add your
             environment variables locally, run the SQL migrations, and provision your owner account.
           </p>
         </div>

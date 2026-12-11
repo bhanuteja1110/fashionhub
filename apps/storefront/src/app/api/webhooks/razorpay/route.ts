@@ -88,12 +88,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Failed to record webhook event." }, { status: 500 });
   }
 
-  // Resolve SPREAD order_id via payment notes or gateway_order_id lookup
+  // Resolve Famous Fashion Hub order_id via payment notes or gateway_order_id lookup
   const gatewayOrderId = paymentEntity?.order_id ?? orderEntity?.id ?? null;
-  let spreadOrderId =
+  let storeOrderId =
     paymentEntity?.notes?.order_id ?? orderEntity?.notes?.order_id ?? null;
 
-  if (!spreadOrderId && gatewayOrderId) {
+  if (!storeOrderId && gatewayOrderId) {
     const { data: paymentRow } = await admin
       .from("payments")
       .select("order_id")
@@ -102,10 +102,10 @@ export async function POST(request: NextRequest) {
       .limit(1)
       .maybeSingle();
 
-    spreadOrderId = paymentRow?.order_id ?? null;
+    storeOrderId = paymentRow?.order_id ?? null;
   }
 
-  if (!spreadOrderId) {
+  if (!storeOrderId) {
     return NextResponse.json({ received: true, ignored: true, reason: "Order reference not found." });
   }
 
@@ -116,13 +116,13 @@ export async function POST(request: NextRequest) {
         .select(
           "id, order_number, total_amount, payment_method, order_status, payment_status, customer_name_snapshot, customer_email_snapshot"
         )
-        .eq("id", spreadOrderId)
+        .eq("id", storeOrderId)
         .maybeSingle(),
       getStoreSettings(),
       admin
         .from("payments")
         .select("id, gateway_order_id")
-        .eq("order_id", spreadOrderId)
+        .eq("order_id", storeOrderId)
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
@@ -187,7 +187,7 @@ export async function POST(request: NextRequest) {
     const { data: verifyData, error: verifyError } = await admin.rpc(
       "verify_payment_and_confirm_order",
       {
-        p_order_id: spreadOrderId,
+        p_order_id: storeOrderId,
         p_gateway_order_id: gatewayOrderId ?? "",
         p_gateway_payment_id: gatewayPaymentId,
         p_webhook_event_id: eventId,
@@ -225,7 +225,7 @@ export async function POST(request: NextRequest) {
     const { data: failData, error: failError } = await admin.rpc(
       "mark_payment_failed_transactional",
       {
-        p_order_id: spreadOrderId,
+        p_order_id: storeOrderId,
         p_gateway_payment_id: paymentEntity?.id ?? null,
         p_webhook_event_id: eventId,
         p_reason: reason,

@@ -57,17 +57,17 @@ function validProduct() {
     slug: "heavyweight-supima-cotton-crew-tee",
     short_description: "240 GSM combed Supima cotton.",
     description: "Structured collar and relaxed drape.",
-    brand: "SPREAD Studio",
+    brand: "Famous Fashion Hub",
     tags: ["cotton", "tee"],
     selling_price: 1299,
     original_price: 1699,
     cost_price: 520,
-    sku: "spd-clo-tee-001",
+    sku: "ffh-clo-tee-001",
     product_status: "published" as const,
     variants: [
       {
         title: "Obsidian Black / M",
-        sku: "spd-clo-tee-blk-m",
+        sku: "ffh-clo-tee-blk-m",
         attributes: { Color: "Obsidian Black", Size: "M" },
         stock_quantity: 12,
         is_available: true,
@@ -78,10 +78,10 @@ function validProduct() {
 
 function validStoreSettings() {
   return {
-    store_name: "SPREAD",
-    logo_url: "https://cdn.spread.store/logo.png",
+    store_name: "Famous Fashion Hub",
+    logo_url: "https://cdn.famousfashionhub.com/logo.png",
     description: "Everything you love. One place.",
-    contact_email: "support@spread.store",
+    contact_email: "support@famousfashionhub.com",
     contact_phone: "+91 80 4123 9876",
     business_address: "Bengaluru, India",
     currency: "inr",
@@ -305,8 +305,8 @@ describe("Address & Category Zod schemas", () => {
 describe("Product & Variant Zod schemas", () => {
   it("accepts valid products, uppercases SKUs, and rounds currency values", () => {
     const parsed = productSchema.parse(validProduct());
-    expect(parsed.sku).toBe("SPD-CLO-TEE-001");
-    expect(parsed.variants[0]?.sku).toBe("SPD-CLO-TEE-BLK-M");
+    expect(parsed.sku).toBe("FFH-CLO-TEE-001");
+    expect(parsed.variants[0]?.sku).toBe("FFH-CLO-TEE-BLK-M");
   });
 
   it("rejects negative prices, negative stock quantities, and invalid MRP relationships", () => {
@@ -343,7 +343,7 @@ describe("Product & Variant Zod schemas", () => {
     expect(
       productVariantInputSchema.safeParse({
         title: "M",
-        sku: "SPD-1",
+        sku: "FFH-1",
         price_override: -100,
         stock_quantity: 5,
       }).success
@@ -353,7 +353,7 @@ describe("Product & Variant Zod schemas", () => {
     expect(
       productVariantInputSchema.safeParse({
         title: "M",
-        sku: "SPD-1",
+        sku: "FFH-1",
         stock_quantity: -1,
       }).success
     ).toBe(false);
@@ -362,7 +362,7 @@ describe("Product & Variant Zod schemas", () => {
     expect(
       productVariantInputSchema.safeParse({
         title: "M",
-        sku: "SPD-1",
+        sku: "FFH-1",
         stock_quantity: 2.5,
       }).success
     ).toBe(false);
@@ -371,7 +371,7 @@ describe("Product & Variant Zod schemas", () => {
     expect(
       productVariantInputSchema.safeParse({
         title: "M",
-        sku: "SPD-1",
+        sku: "FFH-1",
         price_override: 2500,
         original_price_override: 2000,
         stock_quantity: 5,
@@ -439,7 +439,7 @@ describe("Cart, Checkout, Coupon, Inventory Adjustment & Order Status Zod schema
 
   it("validates coupon definitions and blocks invalid discount values or inverted date windows", () => {
     const valid = couponSchema.parse({
-      code: "spread_250",
+      code: "ffh_250",
       discount_type: "fixed",
       discount_value: 250,
       minimum_purchase: 1999,
@@ -448,7 +448,7 @@ describe("Cart, Checkout, Coupon, Inventory Adjustment & Order Status Zod schema
       usage_limit: 500,
       per_customer_limit: 2,
     });
-    expect(valid.code).toBe("SPREAD_250");
+    expect(valid.code).toBe("FFH_250");
 
     // Rejects percentage > 100
     expect(
@@ -570,8 +570,8 @@ describe("Store Settings & Newsletter Zod schemas", () => {
       }).success
     ).toBe(false);
 
-    expect(newsletterSubscribeSchema.parse({ email: "  User@Spread.Store " }).email).toBe(
-      "user@spread.store"
+    expect(newsletterSubscribeSchema.parse({ email: "  User@FamousFashionHub.Com " }).email).toBe(
+      "user@famousfashionhub.com"
     );
     expect(newsletterSubscribeSchema.safeParse({ email: "invalid" }).success).toBe(false);
   });

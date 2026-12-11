@@ -32,7 +32,7 @@ const CartWishlistContext = React.createContext<CartWishlistContextValue | null>
 
 const EMPTY_CART_ITEMS: HydratedCartItem[] = [];
 const EMPTY_WISHLIST_IDS: string[] = [];
-const SESSION_SNAPSHOT_KEY = "spread_cart_wishlist_snapshot_v1";
+const SESSION_SNAPSHOT_KEY = "ffh_cart_wishlist_snapshot_v1";
 
 interface CartWishlistSnapshot {
   items: HydratedCartItem[];

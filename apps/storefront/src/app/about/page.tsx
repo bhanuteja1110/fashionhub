@@ -8,12 +8,12 @@ export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "About Us",
-  description: "Learn more about SPREAD — Everything you love. One place.",
+  description: "Learn more about Famous Fashion Hub — Everything you love. One place.",
 };
 
 export default async function AboutPage() {
   const settings = await getStoreSettings();
-  const storeName = settings.store_name || "SPREAD";
+  const storeName = settings.store_name || "Famous Fashion Hub";
 
   return (
     <div className="spread-container max-w-3xl py-12 lg:py-16">

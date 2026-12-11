@@ -47,7 +47,7 @@ describe.skipIf(!LIVE_TESTS_ENABLED)(
   "Live Supabase PostgreSQL End-to-End Integration (Auth, RLS, Checkout, Concurrency, Lifecycle)",
   () => {
     const runTag = `qa-${Date.now()}-${randomUUID().slice(0, 6)}`;
-    const testPassword = `SpreadQa!${randomUUID().slice(0, 12)}`;
+    const testPassword = `FfhQa!${randomUUID().slice(0, 12)}`;
 
     let admin: TypedSupabaseClient;
     let anon: TypedSupabaseClient;
@@ -65,7 +65,7 @@ describe.skipIf(!LIVE_TESTS_ENABLED)(
     const createdOrderIds: string[] = [];
 
     const shippingAddress = {
-      full_name: "SPREAD QA Customer",
+      full_name: "Famous Fashion Hub QA Customer",
       phone: "+919876543210",
       address_line_1: "42 Indiranagar 100 Feet Road",
       city: "Bengaluru",
@@ -78,9 +78,9 @@ describe.skipIf(!LIVE_TESTS_ENABLED)(
       admin = createServiceSupabaseClient();
       anon = createAnonSupabaseClient();
 
-      const ownerEmail = `${runTag}-owner@spread-qa.test`;
-      const customerAEmail = `${runTag}-cust-a@spread-qa.test`;
-      const customerBEmail = `${runTag}-cust-b@spread-qa.test`;
+      const ownerEmail = `${runTag}-owner@ffh-qa.test`;
+      const customerAEmail = `${runTag}-cust-a@ffh-qa.test`;
+      const customerBEmail = `${runTag}-cust-b@ffh-qa.test`;
 
       // Create owner account via admin API & promote role
       const ownerCreate = await admin.auth.admin.createUser({

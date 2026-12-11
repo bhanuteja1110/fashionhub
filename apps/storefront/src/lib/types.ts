@@ -83,10 +83,10 @@ export interface OrderWithDetails extends Order {
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   id: "00000000-0000-0000-0000-000000000000",
   singleton_key: true,
-  store_name: "SPREAD",
+  store_name: "Famous Fashion Hub",
   logo_url: null,
   description: "Everything you love. One place.",
-  contact_email: "support@spread.store",
+  contact_email: "support@famousfashionhub.com",
   contact_phone: "+91 98765 43210",
   business_address: "",
   currency: "INR",

@@ -198,26 +198,26 @@ describe("Variant attribute normalization, canonical fingerprints, and SKU gener
     expect(formatVariantTitle({ Size: "L", Color: "Obsidian Black" })).toBe("Obsidian Black / L");
     expect(formatVariantTitle({}, "Standard")).toBe("Standard");
 
-    expect(generateVariantSku("spd-tee 01", { Size: "XL", Color: "Obsidian Black" })).toBe(
-      "SPD-TEE-01-OBSIDI-XL"
+    expect(generateVariantSku("ffh-tee 01", { Size: "XL", Color: "Obsidian Black" })).toBe(
+      "FFH-TEE-01-OBSIDI-XL"
     );
-    expect(generateVariantSku("SPD-WALLET", {})).toBe("SPD-WALLET-DEF");
+    expect(generateVariantSku("FFH-WALLET", {})).toBe("FFH-WALLET-DEF");
   });
 
   it("detects duplicate variant attribute fingerprints and duplicate SKUs case-insensitively", () => {
     const result = findDuplicateVariants([
-      { sku: "SPD-TEE-BLK-M", attributes: { size: "M", color: "Black" } },
-      { sku: "spd-tee-blk-m ", attributes: { Color: "black", Size: "m" } },
-      { sku: "SPD-TEE-WHT-L", attributes: { color: "White", size: "L" } },
-      { sku: "SPD-TEE-WHT-L2", attributes: { size: "l", color: " white " } },
+      { sku: "FFH-TEE-BLK-M", attributes: { size: "M", color: "Black" } },
+      { sku: "ffh-tee-blk-m ", attributes: { Color: "black", Size: "m" } },
+      { sku: "FFH-TEE-WHT-L", attributes: { color: "White", size: "L" } },
+      { sku: "FFH-TEE-WHT-L2", attributes: { size: "l", color: " white " } },
     ]);
 
-    expect(result.duplicateSkus).toEqual(["SPD-TEE-BLK-M"]);
+    expect(result.duplicateSkus).toEqual(["FFH-TEE-BLK-M"]);
     expect(result.duplicateFingerprints).toEqual(["color=black|size=m", "color=white|size=l"]);
 
     const clean = findDuplicateVariants([
-      { sku: "SPD-1", attributes: { color: "Black", size: "S" } },
-      { sku: "SPD-2", attributes: { color: "Black", size: "M" } },
+      { sku: "FFH-1", attributes: { color: "Black", size: "S" } },
+      { sku: "FFH-2", attributes: { color: "Black", size: "M" } },
     ]);
     expect(clean).toEqual({ duplicateSkus: [], duplicateFingerprints: [] });
   });

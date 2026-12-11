@@ -20,10 +20,10 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 
 export const metadata: Metadata = {
   title: {
-    default: "SPREAD Owner — Store Management Dashboard",
-    template: "%s | SPREAD Owner",
+    default: "Famous Fashion Hub Owner — Store Management Dashboard",
+    template: "%s | Famous Fashion Hub Owner",
   },
-  description: "Private store management portal for SPREAD E-Commerce.",
+  description: "Private store management portal for Famous Fashion Hub.",
   robots: {
     index: false,
     follow: false,

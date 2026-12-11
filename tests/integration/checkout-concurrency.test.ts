@@ -241,7 +241,7 @@ class TransactionalCommerceSimulator {
         this.orderSeq += 1;
         const now = new Date().toISOString();
         const orderId = randomUUID();
-        const orderNumber = `SPD-20261211-${String(this.orderSeq).padStart(5, "0")}`;
+        const orderNumber = `FFH-20261211-${String(this.orderSeq).padStart(5, "0")}`;
         const initialPaymentStatus = params.paymentMethod === "razorpay" ? "pending" : "unpaid";
 
         const order: Order = {
@@ -638,7 +638,7 @@ function createTestSimulator(initialStock: number) {
     id: variantId,
     product_id: productId,
     title: "Obsidian Black / M",
-    sku: "SPD-CLO-TEE-BLK-M",
+    sku: "FFH-CLO-TEE-BLK-M",
     attributes: { Color: "Obsidian Black", Size: "M" },
     attributes_fingerprint: "color=obsidian black|size=m",
     price_override: null,
@@ -717,7 +717,7 @@ describe("Scenario 6 — Concurrent last-unit checkout race condition", () => {
       id: variantB,
       product_id: productId,
       title: "Cloud White / L",
-      sku: "SPD-CLO-TEE-WHT-L",
+      sku: "FFH-CLO-TEE-WHT-L",
       attributes: { Color: "Cloud White", Size: "L" },
       attributes_fingerprint: "color=cloud white|size=l",
       price_override: null,

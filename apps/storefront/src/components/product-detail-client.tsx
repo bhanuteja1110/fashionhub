@@ -529,7 +529,7 @@ export function ProductDetailClient({
               ) : null}
               <div className="flex items-center gap-2.5 text-ink-primary">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                <span>Genuine SPREAD quality with transparent return support</span>
+                <span>Genuine Famous Fashion Hub quality with transparent return support</span>
               </div>
             </div>
           </div>
