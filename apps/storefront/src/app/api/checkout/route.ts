@@ -13,7 +13,7 @@ import {
 } from "@spread/shared";
 import { createRazorpayOrder, getPublicRazorpayKeyId } from "@spread/shared/payments";
 import { getRequestSupabaseClient, getSafeErrorMessage } from "@/lib/supabase-helpers";
-import { getStoreSettings } from "@/lib/storefront-data";
+import { getStoreSettings, getUserProfile } from "@/lib/storefront-data";
 
 const checkoutRateLimiter = createRateLimiter({
   windowMs: 60_000,
@@ -198,16 +198,20 @@ export async function POST(request: NextRequest) {
 
   // Cash on Delivery: honestly attempt confirmation notification on first creation
   let notification: { sent: boolean; provider: string; reason?: string } | undefined;
-  if (!orderResult.idempotent_replay && user.email) {
-    notification = await sendOrderConfirmationNotification({
-      orderNumber: orderResult.order_number,
-      customerName: shipping_address.full_name,
-      customerEmail: user.email,
-      totalAmount: orderResult.total_amount,
-      currency: settings.currency,
-      paymentMethod: "cod",
-      storeName: settings.store_name,
-    });
+  if (!orderResult.idempotent_replay) {
+    const profile = user.email ? null : await getUserProfile(user.id);
+    const recipientEmail = (user.email || profile?.email || "").trim();
+    if (recipientEmail) {
+      notification = await sendOrderConfirmationNotification({
+        orderNumber: orderResult.order_number,
+        customerName: shipping_address.full_name,
+        customerEmail: recipientEmail,
+        totalAmount: orderResult.total_amount,
+        currency: settings.currency,
+        paymentMethod: "cod",
+        storeName: settings.store_name,
+      });
+    }
   }
 
   return NextResponse.json({

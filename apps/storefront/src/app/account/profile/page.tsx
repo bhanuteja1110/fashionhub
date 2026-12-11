@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { formatPhoneForDisplay } from "@spread/shared";
 import { ProfileForm } from "@/components/profile-form";
 import { getUserProfile } from "@/lib/storefront-data";
 import { getCurrentUser } from "@/lib/supabase-helpers";
@@ -26,7 +27,12 @@ export default async function AccountProfilePage() {
         </p>
       </div>
 
-      <ProfileForm profile={profile} email={profile?.email || user.email || ""} />
+      <ProfileForm
+        profile={profile}
+        phone={formatPhoneForDisplay(profile?.phone || user.phone || "")}
+        email={profile?.email || user.email || ""}
+        isPhoneAuth={Boolean(user.phone)}
+      />
     </div>
   );
 }

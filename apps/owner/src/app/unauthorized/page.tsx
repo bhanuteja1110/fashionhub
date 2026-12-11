@@ -46,7 +46,9 @@ export default async function UnauthorizedPage() {
                     {ctx.profile?.role ?? "customer"}
                   </Badge>
                 </div>
-                <p className="mt-1 truncate font-medium text-ink-primary">{ctx.user.email}</p>
+                <p className="mt-1 truncate font-medium text-ink-primary">
+                  {ctx.user.email || ctx.user.phone || "Customer account"}
+                </p>
               </div>
             ) : null}
 

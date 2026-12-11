@@ -21,7 +21,7 @@ export default function RegisterPage() {
             Create your account
           </h1>
           <p className="text-sm text-ink-secondary">
-            Shop effortlessly with saved addresses and live order updates.
+            Verify your mobile number via SMS for faster checkout and live order updates.
           </p>
         </div>
 

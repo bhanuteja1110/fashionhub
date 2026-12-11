@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  ensureE164Prefix,
+  formatPhoneForDisplay,
+  normalizePhoneToE164,
+  validatePhoneWithCountryCode,
+} from "@spread/shared";
+import {
   addToCartSchema,
   addressSchema,
   applyCouponSchema,
@@ -13,6 +19,9 @@ import {
   newsletterSubscribeSchema,
   orderStatusUpdateSchema,
   paymentSettingsSchema,
+  phoneOtpRequestSchema,
+  phoneOtpVerifySchema,
+  phoneSignupOtpRequestSchema,
   productSchema,
   productVariantInputSchema,
   profileUpdateSchema,
@@ -166,6 +175,86 @@ describe("Auth & profile Zod schemas", () => {
     ).toBe(true);
     expect(
       updateUserRoleSchema.safeParse({ user_id: VALID_UUID, role: "superadmin" }).success
+    ).toBe(false);
+  });
+
+  it("normalizes and validates mobile phone OTP auth schemas with +91 default and international codes", () => {
+    // E.164 phone normalization
+    expect(normalizePhoneToE164("98765 43210", "+91")).toBe("+919876543210");
+    expect(normalizePhoneToE164("09876543210", "+91")).toBe("+919876543210");
+    expect(normalizePhoneToE164("919876543210", "+91")).toBe("+919876543210");
+    expect(normalizePhoneToE164("+91 98765-43210", "+91")).toBe("+919876543210");
+    expect(normalizePhoneToE164("415 555 2671", "+1")).toBe("+14155552671");
+    expect(normalizePhoneToE164("+44 7700 900077", "")).toBe("+447700900077");
+
+    expect(ensureE164Prefix("919876543210")).toBe("+919876543210");
+    expect(formatPhoneForDisplay("919876543210")).toBe("+91 98765 43210");
+    expect(formatPhoneForDisplay("+14155552671")).toBe("+1 (415) 555-2671");
+
+    expect(validatePhoneWithCountryCode("9876543210", "+91")).toEqual({
+      valid: true,
+      e164: "+919876543210",
+    });
+    expect(validatePhoneWithCountryCode("98765", "+91").valid).toBe(false);
+    expect(validatePhoneWithCountryCode("1234567890", "").valid).toBe(false);
+    expect(validatePhoneWithCountryCode("+60123456789", "").valid).toBe(true);
+
+    // Storefront phone OTP login schema
+    expect(
+      phoneOtpRequestSchema.safeParse({ country_code: "+91", phone: "9876543210" }).success
+    ).toBe(true);
+    expect(
+      phoneOtpRequestSchema.safeParse({ country_code: "+91", phone: "98765" }).success
+    ).toBe(false);
+    expect(
+      phoneOtpRequestSchema.safeParse({ country_code: "+1", phone: "4155552671" }).success
+    ).toBe(true);
+
+    // Storefront phone OTP signup schema (email optional)
+    expect(
+      phoneSignupOtpRequestSchema.safeParse({
+        full_name: "Asha Rao",
+        country_code: "+91",
+        phone: "9876543210",
+        email: "",
+      }).success
+    ).toBe(true);
+    expect(
+      phoneSignupOtpRequestSchema.safeParse({
+        full_name: "Asha Rao",
+        country_code: "+91",
+        phone: "9876543210",
+        email: "Asha@Example.com",
+      }).success
+    ).toBe(true);
+    expect(
+      phoneSignupOtpRequestSchema.safeParse({
+        full_name: "Asha Rao",
+        country_code: "+91",
+        phone: "9876543210",
+        email: "invalid-email",
+      }).success
+    ).toBe(false);
+
+    // 6-digit OTP verification schema
+    expect(phoneOtpVerifySchema.safeParse({ token: "123456" }).success).toBe(true);
+    expect(phoneOtpVerifySchema.safeParse({ token: "12345" }).success).toBe(false);
+    expect(phoneOtpVerifySchema.safeParse({ token: "12ab56" }).success).toBe(false);
+
+    // Profile update with optional email
+    const validProfile = profileUpdateSchema.safeParse({
+      full_name: "Asha Rao",
+      email: "  Asha@Example.COM ",
+    });
+    expect(validProfile.success).toBe(true);
+    if (validProfile.success) {
+      expect(validProfile.data.email).toBe("asha@example.com");
+    }
+    expect(
+      profileUpdateSchema.safeParse({
+        full_name: "Asha Rao",
+        email: "not-an-email",
+      }).success
     ).toBe(false);
   });
 });

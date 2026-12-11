@@ -24,10 +24,12 @@ const NAV_ITEMS = [
 
 export function AccountNav({
   fullName,
+  phone,
   email,
 }: {
   fullName: string;
-  email: string;
+  phone?: string;
+  email?: string;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -54,7 +56,9 @@ export function AccountNav({
         <p className="truncate text-sm font-semibold text-ink-primary">
           {fullName || "SPREAD Customer"}
         </p>
-        <p className="truncate text-xs text-ink-secondary">{email}</p>
+        {phone || email ? (
+          <p className="truncate text-xs text-ink-secondary">{phone || email}</p>
+        ) : null}
       </div>
 
       <nav

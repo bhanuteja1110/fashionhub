@@ -80,6 +80,7 @@ export function OrdersClient({
         const hit =
           order.order_number.toLowerCase().includes(q) ||
           order.customer_name_snapshot.toLowerCase().includes(q) ||
+          order.customer_phone_snapshot.toLowerCase().includes(q) ||
           order.customer_email_snapshot.toLowerCase().includes(q);
         if (!hit) return false;
       }
@@ -122,7 +123,7 @@ export function OrdersClient({
       <Card padding="sm">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Input
-            placeholder="Search order #, customer name, or email..."
+            placeholder="Search order #, customer name, phone, or email..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             leftIcon={<Search className="h-4 w-4" />}
@@ -184,7 +185,9 @@ export function OrdersClient({
                   </TableCell>
                   <TableCell>
                     <p className="font-medium text-ink-primary">{order.customer_name_snapshot}</p>
-                    <p className="text-xs text-ink-secondary">{order.customer_email_snapshot}</p>
+                    <p className="text-xs text-ink-secondary">
+                      {order.customer_phone_snapshot || order.customer_email_snapshot || "—"}
+                    </p>
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-xs text-ink-secondary">
                     {formatDateTime(order.created_at)}

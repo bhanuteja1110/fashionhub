@@ -3,6 +3,7 @@ import {
   addMoney,
   calculateAverageOrderValue,
   calculateRealizedRevenue,
+  formatPhoneForDisplay,
   getProductStockStatus,
   getProductTotalStock,
   getVariantStockStatus,
@@ -213,6 +214,7 @@ export interface RecentCustomerItem {
   id: string;
   full_name: string;
   email: string;
+  phone: string | null;
   created_at: string;
   orderCount: number;
   totalSpend: number;
@@ -471,8 +473,9 @@ export async function getDashboardData(supabase: TypedSupabaseClient): Promise<D
     const stat = customerOrderStats.get(c.id) ?? { count: 0, spend: 0 };
     return {
       id: c.id,
-      full_name: c.full_name || "Unnamed Customer",
+      full_name: c.full_name || formatPhoneForDisplay(c.phone) || "Unnamed Customer",
       email: c.email,
+      phone: c.phone,
       created_at: c.created_at,
       orderCount: stat.count,
       totalSpend: stat.spend,
@@ -796,12 +799,12 @@ export async function getInventoryPageData(
       .select("*")
       .order("created_at", { ascending: false })
       .limit(200),
-    fetchAllRows<{ id: string; full_name: string | null; email: string }>(
+    fetchAllRows<{ id: string; full_name: string | null; email: string; phone: string | null }>(
       "getInventoryPageData(profiles)",
       (from, to) =>
         supabase
           .from("profiles")
-          .select("id, full_name, email")
+          .select("id, full_name, email, phone")
           .order("id", { ascending: true })
           .range(from, to)
     ),
@@ -821,7 +824,10 @@ export async function getInventoryPageData(
 
   const profileMap = new Map<string, string>();
   for (const pr of profiles) {
-    profileMap.set(pr.id, pr.full_name || pr.email || "System");
+    profileMap.set(
+      pr.id,
+      pr.full_name || pr.email || formatPhoneForDisplay(pr.phone) || "System"
+    );
   }
 
   const stockRows: InventoryStockRow[] = [];
@@ -993,7 +999,9 @@ export async function getOrderDetail(
     const actor = entry.changed_by ? profileMap.get(entry.changed_by) : null;
     return {
       ...entry,
-      actor_name: actor ? actor.full_name || actor.email : "System",
+      actor_name: actor
+        ? actor.full_name || actor.email || formatPhoneForDisplay(actor.phone) || "System"
+        : "System",
     };
   });
 
@@ -1083,7 +1091,7 @@ export async function getCustomersListData(supabase: TypedSupabaseClient): Promi
       };
       return {
         id: profile.id,
-        full_name: profile.full_name || "Unnamed Customer",
+        full_name: profile.full_name || formatPhoneForDisplay(profile.phone) || "Unnamed Customer",
         email: profile.email,
         phone: profile.phone,
         created_at: profile.created_at,

@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { isRazorpayConfigured, isSupabaseConfigured } from "@spread/shared";
+import {
+  formatPhoneForDisplay,
+  isRazorpayConfigured,
+  isSupabaseConfigured,
+} from "@spread/shared";
 import { Alert, buttonVariants } from "@spread/ui";
 import { CheckoutClient } from "@/components/checkout-client";
 import {
@@ -111,7 +115,7 @@ export default async function CheckoutPage({
         initialAddresses={addresses}
         userEmail={profile?.email || user.email || ""}
         userName={profile?.full_name || ""}
-        userPhone={profile?.phone || ""}
+        userPhone={formatPhoneForDisplay(profile?.phone || user.phone || "")}
         settings={settings}
         onlinePaymentAvailable={onlinePaymentAvailable}
       />

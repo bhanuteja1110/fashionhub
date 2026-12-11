@@ -21,7 +21,7 @@ export default function LoginPage() {
             Sign in to SPREAD
           </h1>
           <p className="text-sm text-ink-secondary">
-            Access your orders, saved addresses, and wishlist.
+            Enter your mobile number to receive a one-time SMS verification code.
           </p>
         </div>
 

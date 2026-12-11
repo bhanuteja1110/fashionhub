@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import {
+  formatPhoneForDisplay,
   isSupabaseConfigured,
   type Profile,
   type TypedSupabaseClient,
@@ -13,6 +14,7 @@ export interface OwnerSession {
   user: {
     id: string;
     email: string;
+    phone: string;
   };
   profile: Profile;
   role: UserRole;
@@ -23,7 +25,7 @@ export interface OwnerSession {
 export interface AuthLookupResult {
   configured: boolean;
   authenticated: boolean;
-  user: { id: string; email: string } | null;
+  user: { id: string; email: string; phone: string } | null;
   profile: Profile | null;
   isOwner: boolean;
   isOwnerOrStaff: boolean;
@@ -77,7 +79,11 @@ export async function getAuthContext(): Promise<AuthLookupResult> {
     return {
       configured: true,
       authenticated: true,
-      user: { id: user.id, email: user.email ?? "" },
+      user: {
+        id: user.id,
+        email: user.email ?? "",
+        phone: formatPhoneForDisplay(user.phone ?? ""),
+      },
       profile: null,
       isOwner: false,
       isOwnerOrStaff: false,
@@ -91,7 +97,11 @@ export async function getAuthContext(): Promise<AuthLookupResult> {
   return {
     configured: true,
     authenticated: true,
-    user: { id: user.id, email: user.email ?? profile.email ?? "" },
+    user: {
+      id: user.id,
+      email: user.email ?? profile.email ?? "",
+      phone: formatPhoneForDisplay(user.phone ?? profile.phone ?? ""),
+    },
     profile,
     isOwner,
     isOwnerOrStaff,

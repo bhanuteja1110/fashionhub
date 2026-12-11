@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { isSupabaseConfigured } from "@spread/shared";
+import { formatPhoneForDisplay, isSupabaseConfigured } from "@spread/shared";
 import { Alert, buttonVariants } from "@spread/ui";
 import { AccountNav } from "@/components/account-nav";
 import { getUserProfile } from "@/lib/storefront-data";
@@ -48,6 +48,7 @@ export default async function AccountLayout({
         <div className="lg:col-span-3">
           <AccountNav
             fullName={profile?.full_name || ""}
+            phone={formatPhoneForDisplay(profile?.phone || user.phone || "")}
             email={profile?.email || user.email || ""}
           />
         </div>

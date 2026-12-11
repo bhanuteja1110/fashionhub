@@ -11,7 +11,17 @@ import {
 } from "@spread/shared";
 import { Alert, Button, FormField, Input, useToast } from "@spread/ui";
 
-export function ProfileForm({ profile, email }: { profile: Profile | null; email: string }) {
+export function ProfileForm({
+  profile,
+  phone,
+  email,
+  isPhoneAuth = true,
+}: {
+  profile: Profile | null;
+  phone: string;
+  email: string;
+  isPhoneAuth?: boolean;
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const [submitting, setSubmitting] = React.useState(false);
@@ -21,6 +31,7 @@ export function ProfileForm({ profile, email }: { profile: Profile | null; email
     resolver: zodResolver(profileUpdateSchema),
     defaultValues: {
       full_name: profile?.full_name ?? "",
+      email: email || "",
       phone: profile?.phone ?? "",
       avatar_url: profile?.avatar_url ?? "",
     },
@@ -57,9 +68,21 @@ export function ProfileForm({ profile, email }: { profile: Profile | null; email
     >
       {error ? <Alert variant="error" description={error} /> : null}
 
-      <FormField label="Email Address" hint="Managed via your account login credentials.">
-        <Input value={email} disabled readOnly />
-      </FormField>
+      {isPhoneAuth ? (
+        <FormField
+          label="Mobile Number"
+          hint="Verified via your mobile OTP sign-in credentials."
+        >
+          <Input value={phone} disabled readOnly />
+        </FormField>
+      ) : (
+        <FormField
+          label="Email Address"
+          hint="Managed via your account login credentials."
+        >
+          <Input value={email} disabled readOnly />
+        </FormField>
+      )}
 
       <FormField
         label="Full Name"
@@ -69,12 +92,32 @@ export function ProfileForm({ profile, email }: { profile: Profile | null; email
         <Input {...form.register("full_name")} placeholder="Your full name" />
       </FormField>
 
-      <FormField
-        label="Phone Number"
-        error={form.formState.errors.phone?.message}
-      >
-        <Input {...form.register("phone")} placeholder="+91 98765 43210" />
-      </FormField>
+      {isPhoneAuth ? (
+        <FormField
+          label="Email Address"
+          hint="Optional — used for order confirmation emails and payment receipts."
+          error={form.formState.errors.email?.message}
+        >
+          <Input
+            type="email"
+            autoComplete="email"
+            {...form.register("email")}
+            placeholder="you@example.com"
+          />
+        </FormField>
+      ) : (
+        <FormField
+          label="Phone Number"
+          error={form.formState.errors.phone?.message}
+        >
+          <Input
+            type="tel"
+            autoComplete="tel"
+            {...form.register("phone")}
+            placeholder="+91 98765 43210"
+          />
+        </FormField>
+      )}
 
       <FormField
         label="Avatar Image URL"

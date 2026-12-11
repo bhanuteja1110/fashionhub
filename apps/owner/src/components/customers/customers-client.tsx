@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { Eye, Search, Users } from "lucide-react";
-import { formatCurrency } from "@spread/shared";
+import { formatCurrency, formatPhoneForDisplay } from "@spread/shared";
 import {
   Card,
   EmptyState,
@@ -34,12 +34,16 @@ export function CustomersClient({
   const filtered = React.useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return customers;
-    return customers.filter(
-      (c) =>
+    return customers.filter((c) => {
+      const normalizedQueryDigits = q.replace(/\D/g, "");
+      const phoneDigits = (c.phone ?? "").replace(/\D/g, "");
+      return (
         c.full_name.toLowerCase().includes(q) ||
         c.email.toLowerCase().includes(q) ||
-        (c.phone ?? "").toLowerCase().includes(q)
-    );
+        (c.phone ?? "").toLowerCase().includes(q) ||
+        (normalizedQueryDigits.length > 0 && phoneDigits.includes(normalizedQueryDigits))
+      );
+    });
   }, [customers, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -103,10 +107,12 @@ export function CustomersClient({
                     >
                       {customer.full_name}
                     </Link>
-                    <p className="text-xs text-ink-secondary">{customer.email}</p>
+                    {customer.email ? (
+                      <p className="text-xs text-ink-secondary">{customer.email}</p>
+                    ) : null}
                   </TableCell>
                   <TableCell className="text-xs text-ink-secondary">
-                    {customer.phone || "—"}
+                    {formatPhoneForDisplay(customer.phone) || "—"}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-xs text-ink-secondary">
                     {formatDate(customer.created_at)}

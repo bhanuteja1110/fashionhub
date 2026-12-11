@@ -526,7 +526,7 @@ export function CheckoutClient({
         order_id: data.razorpay.gateway_order_id,
         prefill: {
           name: selectedAddress.full_name,
-          email: userEmail,
+          ...(userEmail ? { email: userEmail } : {}),
           contact: selectedAddress.phone,
         },
         theme: {

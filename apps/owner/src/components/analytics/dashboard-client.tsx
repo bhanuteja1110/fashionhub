@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import {
   formatCurrency,
+  formatPhoneForDisplay,
   ORDER_STATUS_LABELS,
   type OrderStatus,
 } from "@spread/shared";
@@ -367,7 +368,9 @@ export function DashboardClient({ data }: { data: DashboardData }) {
                           {order.customer_name_snapshot}
                         </p>
                         <p className="truncate text-xs text-ink-secondary">
-                          {order.customer_email_snapshot}
+                          {formatPhoneForDisplay(order.customer_phone_snapshot) ||
+                            order.customer_email_snapshot ||
+                            "—"}
                         </p>
                       </div>
                     </TableCell>
@@ -564,7 +567,9 @@ export function DashboardClient({ data }: { data: DashboardData }) {
                       >
                         {customer.full_name}
                       </Link>
-                      <p className="truncate text-xs text-ink-secondary">{customer.email}</p>
+                      <p className="truncate text-xs text-ink-secondary">
+                        {formatPhoneForDisplay(customer.phone) || customer.email || "—"}
+                      </p>
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="text-xs font-semibold tabular-nums text-ink-primary">

@@ -1,5 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isSupabaseConfigured, profileUpdateSchema } from "@spread/shared";
+import {
+  ensureE164Prefix,
+  isSupabaseConfigured,
+  profileUpdateSchema,
+} from "@spread/shared";
 import { getRequestSupabaseClient, getSafeErrorMessage } from "@/lib/supabase-helpers";
 import { getUserProfile } from "@/lib/storefront-data";
 
@@ -56,14 +60,40 @@ export async function PATCH(request: NextRequest) {
     );
   }
 
-  // SECURITY: Explicitly allow ONLY full_name, phone, avatar_url — NEVER role!
+  const bodyObj =
+    body && typeof body === "object" && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {};
+  const isPhoneAuth = Boolean(user.phone);
+  const updatePayload: {
+    full_name: string;
+    email?: string;
+    phone?: string | null;
+    avatar_url?: string | null;
+  } = {
+    full_name: parsed.data.full_name,
+  };
+
+  if (isPhoneAuth) {
+    if ("email" in bodyObj) {
+      updatePayload.email = parsed.data.email ?? "";
+    }
+    const verifiedPhone = ensureE164Prefix(user.phone);
+    if (verifiedPhone) {
+      updatePayload.phone = verifiedPhone;
+    }
+  } else if ("phone" in bodyObj) {
+    updatePayload.phone = parsed.data.phone;
+  }
+
+  if ("avatar_url" in bodyObj) {
+    updatePayload.avatar_url = parsed.data.avatar_url;
+  }
+
+  // SECURITY: Explicitly allow ONLY profile contact fields — NEVER role!
   const { data, error } = await supabase
     .from("profiles")
-    .update({
-      full_name: parsed.data.full_name,
-      phone: parsed.data.phone,
-      avatar_url: parsed.data.avatar_url,
-    })
+    .update(updatePayload)
     .eq("id", user.id)
     .select("id, full_name, email, phone, avatar_url, role, created_at, updated_at")
     .single();

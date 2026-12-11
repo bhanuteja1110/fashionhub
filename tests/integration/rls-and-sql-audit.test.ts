@@ -34,6 +34,7 @@ function readMigrations(): {
   rlsSql: string;
   rpcsSql: string;
   hardeningSql: string;
+  mobileAuthSql: string;
   combinedSql: string;
 } {
   const files = fs
@@ -50,9 +51,10 @@ function readMigrations(): {
   const rlsSql = byName.get("20261211000002_rls_and_storage.sql") ?? "";
   const rpcsSql = byName.get("20261211000003_transactional_rpcs.sql") ?? "";
   const hardeningSql = byName.get("20261211000005_production_hardening.sql") ?? "";
+  const mobileAuthSql = byName.get("20261211184103_mobile_phone_auth.sql") ?? "";
   const combinedSql = files.map((f) => byName.get(f) ?? "").join("\n\n");
 
-  return { files, schemaSql, rlsSql, rpcsSql, hardeningSql, combinedSql };
+  return { files, schemaSql, rlsSql, rpcsSql, hardeningSql, mobileAuthSql, combinedSql };
 }
 
 function extractFunctionSql(sql: string, functionName: string): string {
@@ -99,7 +101,8 @@ function isUseClientFile(content: string): boolean {
 }
 
 describe("SPREAD Supabase SQL Schema & RLS Security Audit", () => {
-  const { files, schemaSql, rlsSql, rpcsSql, hardeningSql, combinedSql } = readMigrations();
+  const { files, schemaSql, rlsSql, rpcsSql, hardeningSql, mobileAuthSql, combinedSql } =
+    readMigrations();
 
   it("includes all three core migration files and defines all 20 required tables", () => {
     expect(files).toContain("20261211000001_initial_schema.sql");
@@ -327,6 +330,31 @@ describe("SPREAD Supabase SQL Schema & RLS Security Audit", () => {
     );
     expect(bucketUpdateMatch, "store-assets bucket MIME hardening update missing").not.toBeNull();
     expect(bucketUpdateMatch![0]).not.toMatch(/image\/svg\+xml/i);
+  });
+
+  it("verifies 20261211184103_mobile_phone_auth.sql normalizes phone auth profiles safely without weakening role security", () => {
+    expect(files).toContain("20261211184103_mobile_phone_auth.sql");
+
+    // Partial index on public.profiles(phone)
+    expect(mobileAuthSql).toMatch(
+      /CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+idx_profiles_phone[\s\S]*?ON\s+public\.profiles\s*\(phone\)[\s\S]*?WHERE\s+phone\s+IS\s+NOT\s+NULL/i
+    );
+
+    // Updated handle_new_user still hardcodes 'customer' and never reads role from metadata
+    const handleNewUserFn = extractFunctionSql(mobileAuthSql, "handle_new_user");
+    expect(handleNewUserFn).toMatch(/SECURITY\s+DEFINER/i);
+    expect(handleNewUserFn).toMatch(/VALUES\s*\([\s\S]*?'customer'[\s\S]*?\)/i);
+    expect(handleNewUserFn).not.toMatch(/meta_data\s*->>?\s*'role'/i);
+    expect(handleNewUserFn).toMatch(/v_phone\s*:=\s*'\+'\s*\|\|\s*v_phone/i);
+
+    // Sync trigger for auth.users phone/email changes & PUBLIC execute revocations
+    const handleUpdatedFn = extractFunctionSql(mobileAuthSql, "handle_auth_user_updated");
+    expect(handleUpdatedFn).toMatch(/SECURITY\s+DEFINER/i);
+    expect(handleUpdatedFn).not.toMatch(/\brole\s*=/i);
+    expect(mobileAuthSql).toMatch(/REVOKE\s+ALL\s+ON\s+FUNCTION\s+public\.handle_new_user\(\)\s+FROM\s+PUBLIC/i);
+    expect(mobileAuthSql).toMatch(
+      /REVOKE\s+ALL\s+ON\s+FUNCTION\s+public\.handle_auth_user_updated\(\)\s+FROM\s+PUBLIC/i
+    );
   });
 });
 

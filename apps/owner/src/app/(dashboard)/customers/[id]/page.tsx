@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Mail, Phone, ShieldCheck, ShoppingBag } from "lucide-react";
-import { formatCurrency } from "@spread/shared";
+import { formatCurrency, formatPhoneForDisplay } from "@spread/shared";
 import { createOwnerServerClient } from "@/lib/supabase-server";
 import {
   Badge,
@@ -56,7 +56,7 @@ export default async function CustomerDetailPage({
         <div>
           <div className="flex items-center gap-2.5">
             <h2 className="font-display text-xl font-semibold tracking-[-0.02em] text-ink-primary">
-              {customer.full_name || "Unnamed Customer"}
+              {customer.full_name || formatPhoneForDisplay(customer.phone) || "Unnamed Customer"}
             </h2>
             <Badge variant="secondary" size="sm">
               Customer
@@ -76,12 +76,12 @@ export default async function CustomerDetailPage({
           </p>
           <div className="mt-3 space-y-2 text-sm">
             <div className="flex items-center gap-2 text-ink-primary">
-              <Mail className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
-              <span>{customer.email}</span>
+              <Phone className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
+              <span>{formatPhoneForDisplay(customer.phone) || "No phone number on file"}</span>
             </div>
             <div className="flex items-center gap-2 text-ink-primary">
-              <Phone className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
-              <span>{customer.phone || "No phone number on file"}</span>
+              <Mail className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
+              <span>{customer.email || "No email address on file"}</span>
             </div>
           </div>
           <div className="mt-3 flex items-center gap-1.5 text-[11.5px] text-ink-secondary">

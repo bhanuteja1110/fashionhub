@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  DEFAULT_COUNTRY_DIAL_CODE,
+  validatePhoneWithCountryCode,
+} from "../domain/phone";
 
 // -----------------------------------------------------------------------------
 // Reusable Primitives
@@ -214,12 +218,69 @@ export const resetPasswordSchema = z
     path: ["confirm_password"],
   });
 
+export const phoneOtpRequestSchema = z
+  .object({
+    country_code: z.string().trim().default(DEFAULT_COUNTRY_DIAL_CODE),
+    phone: z.string().trim().min(1, "Mobile number is required."),
+  })
+  .superRefine((data, ctx) => {
+    const result = validatePhoneWithCountryCode(data.phone, data.country_code);
+    if (!result.valid) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["phone"],
+        message: result.message,
+      });
+    }
+  });
+
+const optionalContactEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .optional()
+  .nullable()
+  .transform((val) => (val && val.length > 0 ? val : null))
+  .refine((val) => val === null || z.string().email().safeParse(val).success, {
+    message: "Enter a valid email address.",
+  });
+
+export const phoneSignupOtpRequestSchema = z
+  .object({
+    full_name: z
+      .string()
+      .trim()
+      .min(2, "Full name must be at least 2 characters.")
+      .max(120, "Full name is too long."),
+    country_code: z.string().trim().default(DEFAULT_COUNTRY_DIAL_CODE),
+    phone: z.string().trim().min(1, "Mobile number is required."),
+    email: optionalContactEmailSchema,
+  })
+  .superRefine((data, ctx) => {
+    const result = validatePhoneWithCountryCode(data.phone, data.country_code);
+    if (!result.valid) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["phone"],
+        message: result.message,
+      });
+    }
+  });
+
+export const phoneOtpVerifySchema = z.object({
+  token: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Enter the 6-digit verification code."),
+});
+
 export const profileUpdateSchema = z.object({
   full_name: z
     .string()
     .trim()
     .min(2, "Full name must be at least 2 characters.")
     .max(120, "Full name is too long."),
+  email: optionalContactEmailSchema,
   phone: z
     .string()
     .trim()
@@ -644,6 +705,9 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export type SignupInput = z.infer<typeof signupSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type PhoneOtpRequestInput = z.infer<typeof phoneOtpRequestSchema>;
+export type PhoneSignupOtpRequestInput = z.infer<typeof phoneSignupOtpRequestSchema>;
+export type PhoneOtpVerifyInput = z.infer<typeof phoneOtpVerifySchema>;
 export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
 export type AddressInput = z.infer<typeof addressSchema>;
 export type CategoryInput = z.infer<typeof categorySchema>;

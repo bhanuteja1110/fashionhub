@@ -579,8 +579,12 @@ export function OrderDetailClient({
             <CardContent className="space-y-4 pt-5 text-sm">
               <div>
                 <p className="font-semibold text-ink-primary">{order.customer_name_snapshot}</p>
-                <p className="text-xs text-ink-secondary">{order.customer_email_snapshot}</p>
-                <p className="text-xs text-ink-secondary">{order.customer_phone_snapshot}</p>
+                {order.customer_phone_snapshot ? (
+                  <p className="text-xs text-ink-secondary">{order.customer_phone_snapshot}</p>
+                ) : null}
+                {order.customer_email_snapshot ? (
+                  <p className="text-xs text-ink-secondary">{order.customer_email_snapshot}</p>
+                ) : null}
                 {detail.customerProfile?.role === "customer" ? (
                   <Link
                     href={`/customers/${detail.customerProfile.id}`}
