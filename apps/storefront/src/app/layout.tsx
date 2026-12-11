@@ -8,10 +8,7 @@ import { SiteHeader } from "@/components/site-header";
 import {
   getActiveCategories,
   getStoreSettings,
-  getUserCart,
-  getUserWishlistIds,
 } from "@/lib/storefront-data";
-import { getCurrentUser } from "@/lib/supabase-helpers";
 import "./globals.css";
 
 const inter = Inter({
@@ -50,15 +47,10 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   const configured = isSupabaseConfigured();
-  const [settings, categories, user] = await Promise.all([
+  const [settings, categories] = await Promise.all([
     getStoreSettings(),
     getActiveCategories(),
-    configured ? getCurrentUser() : Promise.resolve(null),
   ]);
-
-  const [initialCartItems, initialWishlistIds] = user
-    ? await Promise.all([getUserCart(user.id), getUserWishlistIds(user.id)])
-    : [[], []];
 
   const accentStyle =
     settings.accent_color && /^#[0-9A-Fa-f]{6}$/.test(settings.accent_color)
@@ -68,12 +60,7 @@ export default async function RootLayout({
   return (
     <html lang="en" className={inter.variable} style={accentStyle}>
       <body className="min-h-screen bg-bg-primary font-sans text-ink-primary antialiased">
-        <StorefrontProviders
-          initialCartItems={initialCartItems}
-          initialWishlistIds={initialWishlistIds}
-          initialIsAuthenticated={Boolean(user)}
-          currency={settings.currency || "INR"}
-        >
+        <StorefrontProviders currency={settings.currency || "INR"}>
           <div className="flex min-h-screen flex-col">
             <SiteHeader settings={settings} categories={categories} />
             {!configured ? <SetupBanner /> : null}

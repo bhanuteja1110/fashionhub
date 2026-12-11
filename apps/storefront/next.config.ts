@@ -14,6 +14,10 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: "4mb",
     },
+    staleTimes: {
+      dynamic: 30,
+      static: 180,
+    },
   },
 };
 

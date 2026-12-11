@@ -4,7 +4,16 @@ import { notFound } from "next/navigation";
 import { formatCurrency, type StoreSettings } from "@spread/shared";
 import { getStoreSettings } from "@/lib/storefront-data";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
+
+export function generateStaticParams(): Array<{ slug: string }> {
+  return [
+    { slug: "privacy" },
+    { slug: "terms" },
+    { slug: "shipping" },
+    { slug: "returns" },
+  ];
+}
 
 type PolicySlug = "privacy" | "terms" | "shipping" | "returns";
 

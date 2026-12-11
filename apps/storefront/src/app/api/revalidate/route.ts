@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { getServerEnv } from "@spread/shared";
 import {
@@ -29,6 +29,7 @@ export async function POST(request: NextRequest) {
     productSlug?: string;
     categorySlugs?: string[];
     productSlugs?: string[];
+    type?: string;
   } = {};
 
   try {
@@ -42,10 +43,16 @@ export async function POST(request: NextRequest) {
     STOREFRONT_REVALIDATE_PATHS.shop,
   ]);
 
+  const productSlugsToRevalidate = new Set<string>();
+
   if (Array.isArray(body.paths)) {
     for (const p of body.paths) {
       if (typeof p === "string" && p.startsWith("/")) {
         pathsToRevalidate.add(p);
+        const productMatch = p.match(/^\/product\/([^/?#]+)$/);
+        if (productMatch?.[1]) {
+          productSlugsToRevalidate.add(decodeURIComponent(productMatch[1]).trim());
+        }
       }
     }
   } else if (!body.categorySlug && !body.productSlug && !body.categorySlugs && !body.productSlugs) {
@@ -67,15 +74,35 @@ export async function POST(request: NextRequest) {
   }
 
   if (typeof body.productSlug === "string" && body.productSlug.trim()) {
-    pathsToRevalidate.add(STOREFRONT_REVALIDATE_PATHS.product(body.productSlug.trim()));
+    const cleanSlug = body.productSlug.trim();
+    pathsToRevalidate.add(STOREFRONT_REVALIDATE_PATHS.product(cleanSlug));
+    productSlugsToRevalidate.add(cleanSlug);
   }
 
   if (Array.isArray(body.productSlugs)) {
     for (const slug of body.productSlugs) {
       if (typeof slug === "string" && slug.trim()) {
-        pathsToRevalidate.add(STOREFRONT_REVALIDATE_PATHS.product(slug.trim()));
+        const cleanSlug = slug.trim();
+        pathsToRevalidate.add(STOREFRONT_REVALIDATE_PATHS.product(cleanSlug));
+        productSlugsToRevalidate.add(cleanSlug);
       }
     }
+  }
+
+  const tagsToRevalidate = new Set<string>([
+    "store-settings",
+    "categories",
+    "products",
+  ]);
+
+  for (const slug of productSlugsToRevalidate) {
+    if (slug) {
+      tagsToRevalidate.add(`product:${slug}`);
+    }
+  }
+
+  for (const tag of tagsToRevalidate) {
+    revalidateTag(tag);
   }
 
   for (const path of pathsToRevalidate) {
@@ -84,6 +111,7 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({
     revalidated: true,
+    tags: Array.from(tagsToRevalidate),
     paths: Array.from(pathsToRevalidate),
     timestamp: new Date().toISOString(),
   });

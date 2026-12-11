@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,6 +7,7 @@ import {
   getProductStockStatus,
   getStoreUrl,
 } from "@spread/shared";
+import { ProductCardSkeleton } from "@spread/ui";
 import { ProductCard } from "@/components/product-card";
 import { ProductDetailClient } from "@/components/product-detail-client";
 import {
@@ -18,7 +20,58 @@ import {
   getStoreSettings,
 } from "@/lib/storefront-data";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
+
+export function generateStaticParams(): Array<{ slug: string }> {
+  return [];
+}
+
+async function RelatedProductsSection({
+  productId,
+  categoryId,
+  currency,
+}: {
+  productId: string;
+  categoryId: string;
+  currency: string;
+}) {
+  const relatedProducts = await getRelatedProducts(productId, categoryId, 4);
+  if (relatedProducts.length === 0) return null;
+
+  return (
+    <section className="mt-16 border-t border-border-subtle pt-12">
+      <div className="mb-6">
+        <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink-primary sm:text-2xl">
+          You May Also Like
+        </h2>
+        <p className="mt-1 text-sm text-ink-secondary">
+          Similar pieces curated from the SPREAD catalogue.
+        </p>
+      </div>
+      <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+        {relatedProducts.map((item) => (
+          <ProductCard key={item.id} product={item} currency={currency} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function RelatedProductsFallback() {
+  return (
+    <section className="mt-16 border-t border-border-subtle pt-12">
+      <div className="mb-6 space-y-2">
+        <div className="h-7 w-48 animate-pulse rounded-md bg-bg-secondary" />
+        <div className="h-4 w-72 animate-pulse rounded-md bg-bg-secondary" />
+      </div>
+      <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <ProductCardSkeleton key={i} />
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export async function generateMetadata({
   params,
@@ -66,7 +119,6 @@ export default async function ProductPage({
     notFound();
   }
 
-  const relatedProducts = await getRelatedProducts(product.id, product.category_id, 4);
   const stockStatus = getProductStockStatus(product, product.variants);
   const storeUrl = getStoreUrl();
 
@@ -134,28 +186,14 @@ export default async function ProductPage({
 
         <ProductDetailClient product={product} settings={settings} />
 
-        {/* Related Products */}
-        {relatedProducts.length > 0 ? (
-          <section className="mt-16 border-t border-border-subtle pt-12">
-            <div className="mb-6">
-              <h2 className="text-xl font-semibold tracking-[-0.02em] text-ink-primary sm:text-2xl">
-                You May Also Like
-              </h2>
-              <p className="mt-1 text-sm text-ink-secondary">
-                Similar pieces curated from the SPREAD catalogue.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
-              {relatedProducts.map((item) => (
-                <ProductCard
-                  key={item.id}
-                  product={item}
-                  currency={settings.currency || "INR"}
-                />
-              ))}
-            </div>
-          </section>
-        ) : null}
+        {/* Related Products (streamed via Suspense so primary PDP paints immediately) */}
+        <Suspense fallback={<RelatedProductsFallback />}>
+          <RelatedProductsSection
+            productId={product.id}
+            categoryId={product.category_id}
+            currency={settings.currency || "INR"}
+          />
+        </Suspense>
       </div>
 
       {/* Recently Viewed excluding current item */}

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Loader2, Search, SlidersHorizontal, X } from "lucide-react";
 import {
   Button,
   cn,
@@ -47,6 +47,7 @@ export function CatalogView({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const [isPending, startTransition] = React.useTransition();
 
   const [mobileFiltersOpen, setMobileFiltersOpen] = React.useState(false);
   const [searchDraft, setSearchDraft] = React.useState(activeFilters.q ?? "");
@@ -81,17 +82,21 @@ export function CatalogView({
         next.delete("page");
       }
       const queryString = next.toString();
-      router.push(queryString ? `${pathname}?${queryString}` : pathname);
+      startTransition(() => {
+        router.push(queryString ? `${pathname}?${queryString}` : pathname);
+      });
     },
-    [pathname, router, searchParams]
+    [pathname, router, searchParams, startTransition]
   );
 
-  const clearAllFilters = () => {
+  const clearAllFilters = React.useCallback(() => {
     setSearchDraft("");
     setMinPriceDraft("");
     setMaxPriceDraft("");
-    router.push(pathname);
-  };
+    startTransition(() => {
+      router.push(pathname);
+    });
+  }, [pathname, router, startTransition]);
 
   const applyPriceFilter = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -406,8 +411,20 @@ export function CatalogView({
               Filters
               {activePills.length > 0 ? ` (${activePills.length})` : ""}
             </Button>
-            <p className="spread-tabular text-sm text-ink-secondary">
-              {result.total} {result.total === 1 ? "product" : "products"}
+            <p className="spread-tabular inline-flex items-center gap-2 text-sm text-ink-secondary">
+              <span>
+                {result.total} {result.total === 1 ? "product" : "products"}
+              </span>
+              {isPending ? (
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-accent"
+                >
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  Updating…
+                </span>
+              ) : null}
             </p>
           </div>
 
@@ -457,46 +474,54 @@ export function CatalogView({
         ) : null}
 
         {/* Product Grid or EmptyState */}
-        {result.products.length > 0 ? (
-          <>
-            <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3">
-              {result.products.map((product) => (
-                <ProductCard key={product.id} product={product} currency={currency} />
-              ))}
-            </div>
-
-            {result.totalPages > 1 ? (
-              <div className="mt-10 border-t border-border-subtle pt-6">
-                <Pagination
-                  page={result.page}
-                  totalPages={result.totalPages}
-                  totalItems={result.total}
-                  pageSize={result.pageSize}
-                  itemLabel="products"
-                  onPageChange={(nextPage) =>
-                    updateParams({ page: String(nextPage) }, false)
-                  }
-                />
+        <div
+          aria-busy={isPending}
+          className={cn(
+            "transition-opacity duration-150",
+            isPending && "pointer-events-none opacity-60"
+          )}
+        >
+          {result.products.length > 0 ? (
+            <>
+              <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3">
+                {result.products.map((product) => (
+                  <ProductCard key={product.id} product={product} currency={currency} />
+                ))}
               </div>
-            ) : null}
-          </>
-        ) : (
-          <EmptyState
-            title="No matching products found"
-            description={
-              activePills.length > 0
-                ? "Try adjusting or clearing your active filters to see more products."
-                : "There are no published products available in this collection yet."
-            }
-            action={
-              activePills.length > 0 ? (
-                <Button variant="outline" onClick={clearAllFilters}>
-                  Clear Filters
-                </Button>
-              ) : undefined
-            }
-          />
-        )}
+
+              {result.totalPages > 1 ? (
+                <div className="mt-10 border-t border-border-subtle pt-6">
+                  <Pagination
+                    page={result.page}
+                    totalPages={result.totalPages}
+                    totalItems={result.total}
+                    pageSize={result.pageSize}
+                    itemLabel="products"
+                    onPageChange={(nextPage) =>
+                      updateParams({ page: String(nextPage) }, false)
+                    }
+                  />
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <EmptyState
+              title="No matching products found"
+              description={
+                activePills.length > 0
+                  ? "Try adjusting or clearing your active filters to see more products."
+                  : "There are no published products available in this collection yet."
+              }
+              action={
+                activePills.length > 0 ? (
+                  <Button variant="outline" onClick={clearAllFilters}>
+                    Clear Filters
+                  </Button>
+                ) : undefined
+              }
+            />
+          )}
+        </div>
       </div>
 
       {/* Mobile filter Drawer */}

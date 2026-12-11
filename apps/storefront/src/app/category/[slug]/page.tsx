@@ -14,8 +14,6 @@ import {
 } from "@/lib/storefront-data";
 import type { CatalogQueryParams, CatalogSortOption } from "@/lib/types";
 
-export const dynamic = "force-dynamic";
-
 const VALID_SORTS = new Set<CatalogSortOption>([
   "recommended",
   "newest",

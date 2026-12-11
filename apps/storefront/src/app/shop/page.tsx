@@ -9,8 +9,6 @@ import {
 } from "@/lib/storefront-data";
 import type { CatalogQueryParams, CatalogSortOption } from "@/lib/types";
 
-export const dynamic = "force-dynamic";
-
 export const metadata: Metadata = {
   title: "Shop All",
   description:

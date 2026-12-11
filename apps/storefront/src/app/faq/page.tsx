@@ -5,7 +5,7 @@ import { buttonVariants, EmptyState } from "@spread/ui";
 import { FaqAccordion } from "@/components/faq-accordion";
 import { getStoreSettings } from "@/lib/storefront-data";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "FAQ",

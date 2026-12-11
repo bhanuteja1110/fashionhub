@@ -22,14 +22,22 @@ export interface ProductCardProps {
 
 const NEW_ARRIVAL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
-export function ProductCard({ product, currency, priority = false }: ProductCardProps) {
+function ProductCardInner({ product, currency, priority = false }: ProductCardProps) {
   const { currency: contextCurrency, isWishlisted, toggleWishlist } = useCartWishlist();
   const [quickViewOpen, setQuickViewOpen] = React.useState(false);
 
   const effectiveCurrency = currency ?? contextCurrency;
   const saved = isWishlisted(product.id);
-  const { sellingPrice, originalPrice, discountPercent } = getEffectiveVariantPrice(product);
-  const stockStatus = getProductStockStatus(product, product.variants);
+
+  const { sellingPrice, originalPrice, discountPercent } = React.useMemo(
+    () => getEffectiveVariantPrice(product),
+    [product]
+  );
+
+  const stockStatus = React.useMemo(
+    () => getProductStockStatus(product, product.variants),
+    [product]
+  );
 
   const isNew = React.useMemo(() => {
     const createdMs = new Date(product.created_at).getTime();
@@ -37,18 +45,36 @@ export function ProductCard({ product, currency, priority = false }: ProductCard
     return Date.now() - createdMs <= NEW_ARRIVAL_WINDOW_MS;
   }, [product.created_at]);
 
-  const primaryImage =
-    product.main_image_url ||
-    product.images.find((i) => i.is_primary)?.image_url ||
-    product.images[0]?.image_url ||
-    null;
+  const primaryImage = React.useMemo(
+    () =>
+      product.main_image_url ||
+      product.images.find((i) => i.is_primary)?.image_url ||
+      product.images[0]?.image_url ||
+      null,
+    [product.images, product.main_image_url]
+  );
+
+  const handleToggleWishlist = React.useCallback(() => {
+    void toggleWishlist(product.id, product.name);
+  }, [product.id, product.name, toggleWishlist]);
+
+  const handleOpenQuickView = React.useCallback(() => {
+    setQuickViewOpen(true);
+  }, []);
+
+  const handleCloseQuickView = React.useCallback(() => {
+    setQuickViewOpen(false);
+  }, []);
+
+  const productHref = `/product/${product.slug}`;
 
   return (
     <>
       <article className="group flex flex-col">
         <div className="relative aspect-[4/5] w-full overflow-hidden rounded-lg border border-border-subtle bg-bg-secondary">
           <Link
-            href={`/product/${product.slug}`}
+            href={productHref}
+            prefetch={true}
             className="block h-full w-full"
             aria-label={product.name}
           >
@@ -91,18 +117,20 @@ export function ProductCard({ product, currency, priority = false }: ProductCard
           {/* Wishlist toggle */}
           <button
             type="button"
-            onClick={() => void toggleWishlist(product.id, product.name)}
-            aria-label={saved ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
+            onClick={handleToggleWishlist}
+            aria-label={
+              saved ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`
+            }
             aria-pressed={saved}
             className={cn(
-              "absolute right-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full border bg-bg-primary/95 shadow-subtle transition-colors",
+              "absolute right-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-full border bg-bg-primary/95 shadow-subtle transition-all duration-150 active:scale-95",
               saved
                 ? "border-[#FECACA] text-[#DC2626]"
                 : "border-border-subtle text-ink-secondary hover:text-ink-primary"
             )}
           >
             <Heart
-              className={cn("h-4 w-4", saved && "fill-current")}
+              className={cn("h-4 w-4 transition-transform duration-150", saved && "fill-current")}
               aria-hidden="true"
             />
           </button>
@@ -111,8 +139,8 @@ export function ProductCard({ product, currency, priority = false }: ProductCard
           <div className="absolute inset-x-2.5 bottom-2.5 opacity-100 transition-opacity duration-150 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
             <button
               type="button"
-              onClick={() => setQuickViewOpen(true)}
-              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-border-subtle bg-bg-primary/95 px-3 text-xs font-medium text-ink-primary shadow-card transition-colors hover:bg-bg-primary"
+              onClick={handleOpenQuickView}
+              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-border-subtle bg-bg-primary/95 px-3 text-xs font-medium text-ink-primary shadow-card transition-all duration-150 hover:bg-bg-primary active:scale-[0.98]"
             >
               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
               Quick View
@@ -128,7 +156,8 @@ export function ProductCard({ product, currency, priority = false }: ProductCard
               </p>
             ) : null}
             <Link
-              href={`/product/${product.slug}`}
+              href={productHref}
+              prefetch={true}
               className="mt-0.5 line-clamp-2 text-sm font-medium leading-snug text-ink-primary transition-colors hover:text-accent"
             >
               {product.name}
@@ -151,11 +180,16 @@ export function ProductCard({ product, currency, priority = false }: ProductCard
         </div>
       </article>
 
-      <QuickViewModal
-        product={product}
-        open={quickViewOpen}
-        onClose={() => setQuickViewOpen(false)}
-      />
+      {quickViewOpen ? (
+        <QuickViewModal
+          product={product}
+          open={quickViewOpen}
+          onClose={handleCloseQuickView}
+        />
+      ) : null}
     </>
   );
 }
+
+export const ProductCard = React.memo(ProductCardInner);
+ProductCard.displayName = "ProductCard";

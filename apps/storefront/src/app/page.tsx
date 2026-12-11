@@ -15,7 +15,7 @@ import { RecentlyViewedSection } from "@/components/recently-viewed";
 import { StoreImage } from "@/components/store-image";
 import { getHomepageData } from "@/lib/storefront-data";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export default async function HomePage() {
   const { settings, categories, newArrivals, bestsellers, featured, isConfigured } =

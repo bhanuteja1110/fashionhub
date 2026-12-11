@@ -30,19 +30,57 @@ export interface CartWishlistContextValue {
 
 const CartWishlistContext = React.createContext<CartWishlistContextValue | null>(null);
 
+const EMPTY_CART_ITEMS: HydratedCartItem[] = [];
+const EMPTY_WISHLIST_IDS: string[] = [];
+const SESSION_SNAPSHOT_KEY = "spread_cart_wishlist_snapshot_v1";
+
+interface CartWishlistSnapshot {
+  items: HydratedCartItem[];
+  wishlistIds: string[];
+  isAuthenticated: boolean;
+}
+
+function readSessionSnapshot(): CartWishlistSnapshot | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_SNAPSHOT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CartWishlistSnapshot> | null;
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      items: Array.isArray(parsed.items) ? (parsed.items as HydratedCartItem[]) : [],
+      wishlistIds: Array.isArray(parsed.wishlistIds)
+        ? parsed.wishlistIds.filter((id): id is string => typeof id === "string")
+        : [],
+      isAuthenticated: Boolean(parsed.isAuthenticated),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionSnapshot(snapshot: CartWishlistSnapshot): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(SESSION_SNAPSHOT_KEY, JSON.stringify(snapshot));
+  } catch {
+    // Ignore storage quota or private browsing restrictions
+  }
+}
+
 export interface CartWishlistProviderProps {
   children: React.ReactNode;
-  initialCartItems: HydratedCartItem[];
-  initialWishlistIds: string[];
-  initialIsAuthenticated: boolean;
+  initialCartItems?: HydratedCartItem[];
+  initialWishlistIds?: string[];
+  initialIsAuthenticated?: boolean;
   currency: string;
 }
 
 export function CartWishlistProvider({
   children,
-  initialCartItems,
-  initialWishlistIds,
-  initialIsAuthenticated,
+  initialCartItems = EMPTY_CART_ITEMS,
+  initialWishlistIds = EMPTY_WISHLIST_IDS,
+  initialIsAuthenticated = false,
   currency,
 }: CartWishlistProviderProps) {
   const router = useRouter();
@@ -54,11 +92,50 @@ export function CartWishlistProvider({
     initialIsAuthenticated
   );
   const [isLoadingCart, setIsLoadingCart] = React.useState(false);
+  const [snapshotHydrated, setSnapshotHydrated] = React.useState(false);
+
+  const itemsRef = React.useRef<HydratedCartItem[]>(items);
+  React.useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
+  // Restore cached badge/items snapshot on mount so header badges never flash 0 across loads
+  React.useEffect(() => {
+    const hasServerInitialData =
+      initialIsAuthenticated ||
+      initialCartItems.length > 0 ||
+      initialWishlistIds.length > 0;
+
+    if (!hasServerInitialData) {
+      const cached = readSessionSnapshot();
+      if (cached) {
+        itemsRef.current = cached.items;
+        setItems(cached.items);
+        setWishlistIds(cached.wishlistIds);
+        setIsAuthenticated(cached.isAuthenticated);
+      }
+    }
+    setSnapshotHydrated(true);
+    // Intentionally run once on mount to avoid overwriting fresh state with cached snapshots
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Persist snapshot whenever live state changes (only after mount snapshot restore)
+  React.useEffect(() => {
+    if (!snapshotHydrated) return;
+    writeSessionSnapshot({ items, wishlistIds, isAuthenticated });
+  }, [snapshotHydrated, items, wishlistIds, isAuthenticated]);
 
   const hydrateGuestEntries = React.useCallback(async (entries: GuestCartEntry[]) => {
     if (entries.length === 0) {
+      itemsRef.current = [];
       setItems([]);
       return;
+    }
+
+    const shouldShowLoading = itemsRef.current.length === 0;
+    if (shouldShowLoading) {
+      setIsLoadingCart(true);
     }
 
     const query = entries.map((e) => `${e.variant_id}:${e.quantity}`).join(",");
@@ -69,6 +146,7 @@ export function CartWishlistProvider({
       if (!res.ok) return;
       const data = (await res.json()) as { items?: HydratedCartItem[] };
       const hydrated = data.items ?? [];
+      itemsRef.current = hydrated;
       setItems(hydrated);
 
       // Keep localStorage tidy with still-valid variants
@@ -79,6 +157,10 @@ export function CartWishlistProvider({
       }
     } catch {
       // Ignore network hiccup
+    } finally {
+      if (shouldShowLoading) {
+        setIsLoadingCart(false);
+      }
     }
   }, []);
 
@@ -125,15 +207,27 @@ export function CartWishlistProvider({
             const refreshedData = (await refreshed.json()) as {
               items: HydratedCartItem[];
             };
-            setItems(refreshedData.items ?? []);
+            const nextItems = refreshedData.items ?? [];
+            itemsRef.current = nextItems;
+            setItems(nextItems);
             return;
           }
         }
-        setItems(data.items ?? []);
+        const nextItems = data.items ?? [];
+        itemsRef.current = nextItems;
+        setItems(nextItems);
       } else {
+        setWishlistIds([]);
         const guestEntries = readGuestCart();
-        await hydrateGuestEntries(guestEntries);
+        if (guestEntries.length > 0) {
+          await hydrateGuestEntries(guestEntries);
+        } else {
+          itemsRef.current = [];
+          setItems([]);
+        }
       }
+    } catch {
+      // Ignore transient refresh failure
     } finally {
       setIsLoadingCart(false);
     }
@@ -151,26 +245,56 @@ export function CartWishlistProvider({
       setIsAuthenticated(data.authenticated);
       setWishlistIds(data.productIds ?? []);
     } catch {
-      // Ignore
+      // Ignore transient refresh failure
     }
   }, []);
 
-  // Hydrate guest cart on first client load, or merge guest cart if already signed in
+  // Non-blocking client hydration: reads local Supabase session first (zero network calls for empty-cart guests)
   React.useEffect(() => {
     if (!isSupabaseConfigured()) return;
-    if (initialIsAuthenticated) {
-      if (readGuestCart().length > 0) {
-        void refreshCart();
-      }
-    } else {
-      const guestEntries = readGuestCart();
-      if (guestEntries.length > 0) {
-        void hydrateGuestEntries(guestEntries);
-      }
-    }
-  }, [hydrateGuestEntries, initialIsAuthenticated, refreshCart]);
+    let cancelled = false;
 
-  // Listen for auth session sign-in / sign-out transitions
+    const hydrateClientState = async () => {
+      try {
+        const supabase = createSupabaseBrowserClient();
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+
+        if (cancelled) return;
+
+        if (!session) {
+          setIsAuthenticated(false);
+          setWishlistIds([]);
+          const guestEntries = readGuestCart();
+          if (guestEntries.length > 0) {
+            await hydrateGuestEntries(guestEntries);
+          } else {
+            itemsRef.current = [];
+            setItems([]);
+          }
+          return;
+        }
+
+        setIsAuthenticated(true);
+        await Promise.all([refreshCart(), refreshWishlist()]);
+      } catch {
+        if (cancelled) return;
+        const guestEntries = readGuestCart();
+        if (guestEntries.length > 0) {
+          await hydrateGuestEntries(guestEntries);
+        }
+      }
+    };
+
+    void hydrateClientState();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrateGuestEntries, refreshCart, refreshWishlist]);
+
+  // Listen for live auth session sign-in / sign-out transitions
   React.useEffect(() => {
     if (!isSupabaseConfigured()) return;
     const supabase = createSupabaseBrowserClient();
@@ -179,13 +303,17 @@ export function CartWishlistProvider({
     } = supabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_IN") {
         setIsAuthenticated(true);
-        void refreshCart();
-        void refreshWishlist();
+        void Promise.all([refreshCart(), refreshWishlist()]);
       } else if (event === "SIGNED_OUT") {
         setIsAuthenticated(false);
         setWishlistIds([]);
         const guestEntries = readGuestCart();
-        void hydrateGuestEntries(guestEntries);
+        if (guestEntries.length > 0) {
+          void hydrateGuestEntries(guestEntries);
+        } else {
+          itemsRef.current = [];
+          setItems([]);
+        }
       }
     });
 
@@ -226,7 +354,9 @@ export function CartWishlistProvider({
             });
             return false;
           }
-          setItems(data.items ?? []);
+          const nextItems = data.items ?? [];
+          itemsRef.current = nextItems;
+          setItems(nextItems);
           toast({
             variant: "success",
             title: "Added to cart",
@@ -246,16 +376,25 @@ export function CartWishlistProvider({
         }
       }
 
-      // Guest cart: verify stock against live DB via hydration query before saving
+      // Guest cart: single verified /api/cart?variants=... call and direct merge into state
       const current = readGuestCart();
       const existing = current.find((e) => e.variant_id === variantId);
-      const nextQty = (existing?.quantity ?? 0) + safeQty;
+      const nextQty = Math.min(50, (existing?.quantity ?? 0) + safeQty);
 
       try {
         const probeRes = await fetch(
           `/api/cart?variants=${encodeURIComponent(`${variantId}:${nextQty}`)}`,
           { cache: "no-store" }
         );
+        if (!probeRes.ok) {
+          toast({
+            variant: "error",
+            title: "Unable to add to cart",
+            description: "Please try again.",
+          });
+          return false;
+        }
+
         const probeData = (await probeRes.json()) as { items?: HydratedCartItem[] };
         const matched = probeData.items?.[0];
 
@@ -291,7 +430,17 @@ export function CartWishlistProvider({
           : [...current, { variant_id: variantId, quantity: nextQty }];
 
         writeGuestCart(updatedEntries);
-        await hydrateGuestEntries(updatedEntries);
+
+        const mergedItem: HydratedCartItem = { ...matched, quantity: nextQty };
+        setItems((prev) => {
+          const existsInState = prev.some((item) => item.variant_id === variantId);
+          const nextItems = existsInState
+            ? prev.map((item) => (item.variant_id === variantId ? mergedItem : item))
+            : [...prev, mergedItem];
+          itemsRef.current = nextItems;
+          return nextItems;
+        });
+
         toast({
           variant: "success",
           title: "Added to cart",
@@ -310,15 +459,26 @@ export function CartWishlistProvider({
         return false;
       }
     },
-    [hydrateGuestEntries, isAuthenticated, router, toast]
+    [isAuthenticated, router, toast]
   );
 
   const updateCartQuantity = React.useCallback(
     async (variantId: string, quantity: number): Promise<boolean> => {
       if (!isSupabaseConfigured()) return false;
       const safeQty = Math.max(0, Math.min(50, Math.floor(quantity)));
+      const previousItems = itemsRef.current;
 
       if (isAuthenticated) {
+        // Instant optimistic UI update
+        const optimisticItems =
+          safeQty <= 0
+            ? previousItems.filter((item) => item.variant_id !== variantId)
+            : previousItems.map((item) =>
+                item.variant_id === variantId ? { ...item, quantity: safeQty } : item
+              );
+        itemsRef.current = optimisticItems;
+        setItems(optimisticItems);
+
         try {
           const res = await fetch("/api/cart", {
             method: "PATCH",
@@ -330,6 +490,8 @@ export function CartWishlistProvider({
             error?: string;
           };
           if (!res.ok) {
+            itemsRef.current = previousItems;
+            setItems(previousItems);
             toast({
               variant: "error",
               title: "Could not update quantity",
@@ -337,24 +499,31 @@ export function CartWishlistProvider({
             });
             return false;
           }
-          setItems(data.items ?? []);
+          if (Array.isArray(data.items)) {
+            itemsRef.current = data.items;
+            setItems(data.items);
+          }
           return true;
         } catch {
+          itemsRef.current = previousItems;
+          setItems(previousItems);
           toast({ variant: "error", title: "Unable to update cart" });
           return false;
         }
       }
 
-      // Guest cart update with stock check
-      const current = readGuestCart();
+      // Guest cart: instant optimistic UI update + localStorage sync + live stock verification
+      const previousEntries = readGuestCart();
       if (safeQty <= 0) {
-        const remaining = current.filter((e) => e.variant_id !== variantId);
-        writeGuestCart(remaining);
-        await hydrateGuestEntries(remaining);
+        const remainingEntries = previousEntries.filter((e) => e.variant_id !== variantId);
+        const remainingItems = previousItems.filter((item) => item.variant_id !== variantId);
+        writeGuestCart(remainingEntries);
+        itemsRef.current = remainingItems;
+        setItems(remainingItems);
         return true;
       }
 
-      const existingItem = items.find((i) => i.variant_id === variantId);
+      const existingItem = previousItems.find((i) => i.variant_id === variantId);
       if (
         existingItem &&
         existingItem.track_inventory &&
@@ -369,14 +538,84 @@ export function CartWishlistProvider({
         return false;
       }
 
-      const updatedEntries = current.map((e) =>
-        e.variant_id === variantId ? { ...e, quantity: safeQty } : e
+      const updatedEntries = previousEntries.some((e) => e.variant_id === variantId)
+        ? previousEntries.map((e) =>
+            e.variant_id === variantId ? { ...e, quantity: safeQty } : e
+          )
+        : [...previousEntries, { variant_id: variantId, quantity: safeQty }];
+
+      const optimisticItems = previousItems.map((item) =>
+        item.variant_id === variantId ? { ...item, quantity: safeQty } : item
       );
+      itemsRef.current = optimisticItems;
+      setItems(optimisticItems);
       writeGuestCart(updatedEntries);
-      await hydrateGuestEntries(updatedEntries);
-      return true;
+
+      try {
+        const res = await fetch(
+          `/api/cart?variants=${encodeURIComponent(`${variantId}:${safeQty}`)}`,
+          { cache: "no-store" }
+        );
+        if (!res.ok) {
+          itemsRef.current = previousItems;
+          setItems(previousItems);
+          writeGuestCart(previousEntries);
+          toast({ variant: "error", title: "Unable to update cart" });
+          return false;
+        }
+
+        const data = (await res.json()) as { items?: HydratedCartItem[] };
+        const matched = data.items?.[0];
+
+        if (!matched || !matched.is_available) {
+          itemsRef.current = previousItems;
+          setItems(previousItems);
+          writeGuestCart(previousEntries);
+          toast({
+            variant: "error",
+            title: "Variant unavailable",
+            description: "This item is no longer available.",
+          });
+          return false;
+        }
+
+        if (
+          matched.track_inventory &&
+          !matched.continue_selling_out_of_stock &&
+          safeQty > matched.stock_quantity
+        ) {
+          itemsRef.current = previousItems;
+          setItems(previousItems);
+          writeGuestCart(previousEntries);
+          toast({
+            variant: "error",
+            title: "Stock limit reached",
+            description:
+              matched.stock_quantity <= 0
+                ? "This item is currently out of stock."
+                : `Only ${matched.stock_quantity} unit(s) available in stock.`,
+          });
+          return false;
+        }
+
+        const reconciledItem: HydratedCartItem = { ...matched, quantity: safeQty };
+        setItems((prev) => {
+          const nextItems = prev.map((item) =>
+            item.variant_id === variantId ? reconciledItem : item
+          );
+          itemsRef.current = nextItems;
+          return nextItems;
+        });
+        return true;
+      } catch {
+        itemsRef.current = previousItems;
+        setItems(previousItems);
+        writeGuestCart(previousEntries);
+        toast({ variant: "error", title: "Unable to update cart" });
+        return false;
+      }
     },
-    [hydrateGuestEntries, isAuthenticated, items, toast]
+    [isAuthenticated, toast]
   );
 
   const removeFromCart = React.useCallback(
@@ -411,7 +650,7 @@ export function CartWishlistProvider({
       }
 
       const currentlySaved = wishlistIds.includes(productId);
-      // Optimistic update
+      // Instant optimistic update
       setWishlistIds((prev) =>
         currentlySaved ? prev.filter((id) => id !== productId) : [productId, ...prev]
       );
@@ -456,6 +695,11 @@ export function CartWishlistProvider({
         setWishlistIds((prev) =>
           currentlySaved ? [productId, ...prev] : prev.filter((id) => id !== productId)
         );
+        toast({
+          variant: "error",
+          title: "Wishlist update failed",
+          description: "Please try again.",
+        });
         return false;
       }
     },

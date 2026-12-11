@@ -1,7 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseMiddlewareClient, isSupabaseConfigured } from "@spread/shared";
 
-const PROTECTED_PREFIXES = ["/account", "/checkout"];
+const PROTECTED_PREFIXES = ["/account", "/checkout", "/order-confirmation"];
+const AUTH_ROUTES = new Set([
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+]);
 
 function isProtectedPath(pathname: string): boolean {
   return PROTECTED_PREFIXES.some(
@@ -14,6 +20,17 @@ export async function middleware(request: NextRequest) {
 
   if (!isSupabaseConfigured()) {
     return NextResponse.next({ request });
+  }
+
+  // On public auth pages, skip Supabase auth round-trip entirely when no session cookie exists
+  if (AUTH_ROUTES.has(pathname)) {
+    const hasAuthCookie = request.cookies
+      .getAll()
+      .some((cookie) => cookie.name.startsWith("sb-"));
+
+    if (!hasAuthCookie) {
+      return NextResponse.next({ request });
+    }
   }
 
   const { supabase, getResponse } = createSupabaseMiddlewareClient(request, (req) =>
@@ -36,6 +53,12 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/account/:path*",
+    "/checkout/:path*",
+    "/order-confirmation/:path*",
+    "/login",
+    "/register",
+    "/forgot-password",
+    "/reset-password",
   ],
 };
