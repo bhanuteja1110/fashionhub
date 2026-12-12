@@ -406,11 +406,22 @@ describe("Cart, Checkout, Coupon, Inventory Adjustment & Order Status Zod schema
     const validCheckout = checkoutSchema.parse({
       shipping_address: validAddress(),
       payment_method: "cod",
+      cod_advance_amount: 150,
       coupon_code: " welcome10 ",
       idempotency_key: "checkout-idem-key-123456",
       items: [{ variant_id: VALID_UUID_2, quantity: 1 }],
     });
     expect(validCheckout.coupon_code).toBe("WELCOME10");
+    expect(validCheckout.cod_advance_amount).toBe(150);
+
+    expect(
+      checkoutSchema.safeParse({
+        shipping_address: validAddress(),
+        payment_method: "cod",
+        cod_advance_amount: -50,
+        idempotency_key: "checkout-idem-key-123456",
+      }).success
+    ).toBe(false);
 
     // Rejects short idempotency key, unsupported payment method, and negative item qty
     expect(
@@ -570,6 +581,35 @@ describe("Store Settings & Newsletter Zod schemas", () => {
       }).success
     ).toBe(false);
 
+    expect(
+      paymentSettingsSchema.safeParse({
+        cod_enabled: true,
+        online_enabled: true,
+        razorpay_enabled: true,
+        cod_min_advance_amount: -150,
+      }).success
+    ).toBe(false);
+
+    expect(
+      paymentSettingsSchema.safeParse({
+        cod_enabled: true,
+        online_enabled: true,
+        razorpay_enabled: true,
+        cod_max_order_amount: 100,
+        cod_min_advance_amount: 150,
+      }).success
+    ).toBe(false);
+
+    expect(
+      paymentSettingsSchema.safeParse({
+        cod_enabled: true,
+        online_enabled: true,
+        razorpay_enabled: true,
+        cod_max_order_amount: 50000,
+        cod_min_advance_amount: 150,
+      }).success
+    ).toBe(true);
+
     expect(newsletterSubscribeSchema.parse({ email: "  User@FamousFashionHub.Com " }).email).toBe(
       "user@famousfashionhub.com"
     );
@@ -588,6 +628,7 @@ describe("Store Settings & Newsletter Zod schemas", () => {
         online_enabled: true,
         razorpay_enabled: true,
         cod_max_order_amount: 50000,
+        cod_min_advance_amount: 150,
         key_secret: "secret_1",
         razorpay_key_secret: "secret_2",
         webhook_secret: "secret_3",
@@ -610,6 +651,7 @@ describe("Store Settings & Newsletter Zod schemas", () => {
     expect(Object.keys(parsedPayment).sort()).toEqual([
       "cod_enabled",
       "cod_max_order_amount",
+      "cod_min_advance_amount",
       "online_enabled",
       "razorpay_enabled",
     ]);

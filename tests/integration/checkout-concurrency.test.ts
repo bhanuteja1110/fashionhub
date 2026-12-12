@@ -257,6 +257,8 @@ class TransactionalCommerceSimulator {
           discount_amount: totals.discountAmount,
           tax_amount: totals.taxAmount,
           total_amount: totals.totalAmount,
+          cod_advance_amount: 0,
+          cod_balance_amount: params.paymentMethod === "cod" ? totals.totalAmount : 0,
           coupon_code: normalizedCoupon,
           shipping_address_snapshot: params.shippingAddress,
           customer_name_snapshot: params.shippingAddress.full_name,

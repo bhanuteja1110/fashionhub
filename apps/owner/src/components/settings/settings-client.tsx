@@ -13,6 +13,8 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  DEFAULT_COD_MIN_ADVANCE_AMOUNT,
+  formatCurrency,
   storeSettingsSchema,
   type FaqItem,
   type StoreSettings,
@@ -182,6 +184,11 @@ export function SettingsClient({
       ? String(initialSettings.payment_settings.cod_max_order_amount)
       : ""
   );
+  const [codMinAdvanceAmount, setCodMinAdvanceAmount] = React.useState(
+    initialSettings?.payment_settings?.cod_min_advance_amount != null
+      ? String(initialSettings.payment_settings.cod_min_advance_amount)
+      : String(DEFAULT_COD_MIN_ADVANCE_AMOUNT)
+  );
 
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -251,6 +258,7 @@ export function SettingsClient({
         online_enabled: onlineEnabled,
         razorpay_enabled: razorpayEnabled,
         cod_max_order_amount: codMaxAmount.trim() ? Number(codMaxAmount) : null,
+        cod_min_advance_amount: codMinAdvanceAmount.trim() ? Number(codMinAdvanceAmount) : 0,
       },
       return_policy: returnPolicy.trim(),
       cancellation_policy: cancellationPolicy.trim(),
@@ -951,24 +959,54 @@ export function SettingsClient({
                   disabled={!canMutate}
                   onCheckedChange={setCodEnabled}
                   label="Cash on Delivery (COD)"
-                  description="Allow customers to pay in cash upon physical delivery."
+                  description="Allow customers to choose COD at checkout (with optional mandatory upfront online advance)."
                 />
 
                 {codEnabled ? (
-                  <FormField
-                    label={`COD Maximum Order Amount (${currency})`}
-                    hint="Optional ceiling for COD orders. Leave empty for no limit."
-                  >
-                    <Input
-                      type="number"
-                      min="0"
-                      step="1"
-                      placeholder="50000"
-                      value={codMaxAmount}
-                      disabled={!canMutate}
-                      onChange={(e) => setCodMaxAmount(e.target.value)}
-                    />
-                  </FormField>
+                  <div className="space-y-4 rounded-xl border border-border-subtle bg-bg-secondary/65 p-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <FormField
+                        label={`COD Minimum Advance Payment (${currency})`}
+                        hint="Minimum upfront online payment required via Razorpay to confirm COD orders (default ₹150). Set to 0 for zero-advance COD."
+                      >
+                        <Input
+                          type="number"
+                          min="0"
+                          step="1"
+                          placeholder="150"
+                          value={codMinAdvanceAmount}
+                          disabled={!canMutate}
+                          onChange={(e) => setCodMinAdvanceAmount(e.target.value)}
+                        />
+                      </FormField>
+
+                      <FormField
+                        label={`COD Maximum Order Amount (${currency})`}
+                        hint="Optional ceiling for COD orders. Leave empty for no limit."
+                      >
+                        <Input
+                          type="number"
+                          min="0"
+                          step="1"
+                          placeholder="50000"
+                          value={codMaxAmount}
+                          disabled={!canMutate}
+                          onChange={(e) => setCodMaxAmount(e.target.value)}
+                        />
+                      </FormField>
+                    </div>
+
+                    {Number(codMinAdvanceAmount || 0) > 0 ? (
+                      <div className="rounded-lg border border-accent/20 bg-accent-soft/60 px-3.5 py-2.5 text-xs text-ink-primary">
+                        <span className="font-semibold text-accent">Partial COD Active:</span>{" "}
+                        Customers choosing COD must pay at least{" "}
+                        <strong className="tabular-nums">
+                          {formatCurrency(Number(codMinAdvanceAmount || 0), currency)}
+                        </strong>{" "}
+                        upfront online via Razorpay and pay the remaining balance upon delivery.
+                      </div>
+                    ) : null}
+                  </div>
                 ) : null}
 
                 <div className="border-t border-border-subtle pt-4">
@@ -1077,11 +1115,12 @@ export function SettingsClient({
                   </div>
                 </div>
 
-                {!integrations.razorpayConfigured && onlineEnabled ? (
+                {!integrations.razorpayConfigured &&
+                (onlineEnabled || (codEnabled && Number(codMinAdvanceAmount || 0) > 0)) ? (
                   <Alert
                     variant="warning"
-                    title="Online payments unavailable until server keys are set"
-                    description="Even with Online Payments toggled on, storefront checkout keeps Razorpay disabled until server-side Razorpay API credentials are configured."
+                    title="Razorpay server keys required for online & Partial COD advance capture"
+                    description="Configure your server-side Razorpay API credentials in your deployment environment to accept full online payments and upfront Partial COD advance deposits."
                   />
                 ) : null}
               </CardContent>

@@ -437,6 +437,27 @@ describe("NotificationService honest delivery reporting", () => {
     expect(body.html).not.toContain("<script>");
     expect(body.html).toContain("&lt;script&gt;");
 
+    // Verify Partial COD payment confirmation includes advance and balance split
+    const partialCodEmail = await sendPaymentConfirmationNotification({
+      ...sampleOrderPayload,
+      paymentMethod: "cod",
+      totalAmount: 1299,
+      codAdvanceAmount: 150,
+      codBalanceAmount: 1149,
+    });
+    expect(partialCodEmail.sent).toBe(true);
+    const [, partialInit] = mockFetch.mock.calls[1] as [string, RequestInit];
+    const partialBody = JSON.parse(String(partialInit.body)) as {
+      subject: string;
+      html: string;
+      text: string;
+    };
+    expect(partialBody.subject).toMatch(/COD advance/i);
+    expect(partialBody.html).toContain("150");
+    expect(partialBody.html).toContain("1,149");
+    expect(partialBody.text).toContain("150");
+    expect(partialBody.text).toContain("1,149");
+
     // Verify Resend API 500 error returns sent: false honestly
     vi.stubGlobal(
       "fetch",

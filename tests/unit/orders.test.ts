@@ -5,7 +5,9 @@ import {
   canCustomerCancelOrder,
   canTransitionOrderStatus,
   getAllowedNextOrderStatuses,
+  getOrderOnlinePayableAmount,
   isOrderRevenueEligible,
+  isPartialCodOrder,
   ORDER_STATUS_FLOW,
   ORDER_STATUS_LABELS,
   ORDER_STATUS_TRANSITIONS,
@@ -86,6 +88,29 @@ describe("Order status transition state machine (complete 7x7 matrix)", () => {
     expect(PAYMENT_METHOD_LABELS.cod).toBeTruthy();
     expect(PAYMENT_METHOD_LABELS.razorpay).toBeTruthy();
     expect(PAYMENT_STATUS_LABELS.paid).toBe("Paid");
+    expect(PAYMENT_STATUS_LABELS.partially_paid).toBe("Partially Paid");
+  });
+
+  it("identifies Partial COD orders and resolves expected online charge amounts", () => {
+    expect(isPartialCodOrder({ payment_method: "cod", cod_advance_amount: 150 })).toBe(true);
+    expect(isPartialCodOrder({ payment_method: "cod", cod_advance_amount: 0 })).toBe(false);
+    expect(isPartialCodOrder({ payment_method: "razorpay", cod_advance_amount: 0 })).toBe(false);
+
+    expect(
+      getOrderOnlinePayableAmount({
+        payment_method: "cod",
+        total_amount: 1299,
+        cod_advance_amount: 150,
+      })
+    ).toBe(150);
+
+    expect(
+      getOrderOnlinePayableAmount({
+        payment_method: "razorpay",
+        total_amount: 1299,
+        cod_advance_amount: 0,
+      })
+    ).toBe(1299);
   });
 });
 
@@ -175,6 +200,14 @@ describe("Revenue eligibility, realized revenue, and AOV calculations", () => {
         order_status: "shipped",
         payment_method: "cod",
         payment_status: "unpaid",
+      })
+    ).toBe(false);
+
+    expect(
+      isOrderRevenueEligible({
+        order_status: "confirmed",
+        payment_method: "cod",
+        payment_status: "partially_paid",
       })
     ).toBe(false);
   });

@@ -137,10 +137,10 @@ export function OwnerShell({
               title={isCollapsed ? item.label : undefined}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "group relative flex items-center gap-3 rounded-md px-3 py-2 text-[13.5px] font-medium transition-colors duration-150",
+                "group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13.5px] font-medium transition-all duration-150",
                 isCollapsed && "justify-center px-2",
                 isActive
-                  ? "bg-accent-soft/90 font-semibold text-accent shadow-[inset_0_0_0_1px_rgb(var(--accent-rgb)/0.14)]"
+                  ? "bg-gradient-to-r from-accent-soft to-[#E6F0FF] font-semibold text-accent shadow-[inset_0_0_0_1px_rgb(var(--accent-rgb)/0.18),0_4px_12px_-4px_rgb(var(--accent-rgb)/0.22)]"
                   : "text-ink-secondary hover:bg-bg-secondary hover:text-ink-primary"
               )}
             >
@@ -165,11 +165,11 @@ export function OwnerShell({
   }
 
   return (
-    <div className="flex min-h-screen bg-bg-secondary text-ink-primary">
+    <div className="ffh-owner-canvas flex min-h-screen text-ink-primary">
       {/* Desktop / Tablet Fixed Left Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-border-subtle bg-bg-primary transition-[width] duration-200 md:flex",
+          "fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-border-subtle bg-white/95 shadow-[4px_0_28px_-14px_rgba(11,23,54,0.12)] backdrop-blur-md transition-[width] duration-200 md:flex",
           collapsed ? "w-[72px]" : "w-[244px]"
         )}
       >
@@ -210,7 +210,7 @@ export function OwnerShell({
             </button>
           ) : (
             <div className="space-y-2.5">
-              <div className="rounded-md border border-border-subtle bg-bg-secondary/80 px-3 py-2.5">
+              <div className="rounded-xl border border-border-subtle bg-gradient-to-br from-bg-secondary/95 to-accent-soft/40 px-3 py-2.5 shadow-subtle">
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-xs font-semibold text-ink-primary">
                     {ownerName || storeName}
@@ -293,7 +293,7 @@ export function OwnerShell({
         )}
       >
         {/* Top Bar */}
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border-subtle bg-bg-primary/95 px-4 backdrop-blur-md sm:px-6">
+        <header className="ffh-owner-glass-header sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-border-subtle/80 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"

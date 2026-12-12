@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   createSupabaseAdminClient,
+  getOrderOnlinePayableAmount,
+  isPartialCodOrder,
   isRazorpayWebhookConfigured,
   isSupabaseAdminConfigured,
   sendPaymentConfirmationNotification,
@@ -114,7 +116,7 @@ export async function POST(request: NextRequest) {
       admin
         .from("orders")
         .select(
-          "id, order_number, total_amount, payment_method, order_status, payment_status, customer_name_snapshot, customer_email_snapshot"
+          "id, order_number, total_amount, cod_advance_amount, cod_balance_amount, payment_method, order_status, payment_status, customer_name_snapshot, customer_email_snapshot"
         )
         .eq("id", storeOrderId)
         .maybeSingle(),
@@ -123,6 +125,7 @@ export async function POST(request: NextRequest) {
         .from("payments")
         .select("id, gateway_order_id")
         .eq("order_id", storeOrderId)
+        .eq("payment_gateway", "razorpay")
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
@@ -136,7 +139,9 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    if (orderRow.payment_method !== "razorpay") {
+    const partialCod = isPartialCodOrder(orderRow);
+
+    if (orderRow.payment_method !== "razorpay" && !partialCod) {
       return NextResponse.json(
         { error: "Webhook payment event received for non-Razorpay order." },
         { status: 400 }
@@ -154,13 +159,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const expectedAmountMinor = Math.round(Number(orderRow.total_amount) * 100);
+    const expectedOnlineAmount = getOrderOnlinePayableAmount(orderRow);
+    const expectedAmountMinor = Math.round(expectedOnlineAmount * 100);
     if (
       typeof paymentEntity?.amount === "number" &&
       paymentEntity.amount !== expectedAmountMinor
     ) {
       return NextResponse.json(
-        { error: "Webhook payment amount does not match order total." },
+        { error: "Webhook payment amount does not match expected online charge." },
         { status: 400 }
       );
     }
@@ -176,7 +182,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (orderRow.order_status === "cancelled" && orderRow.payment_status !== "paid") {
+    if (
+      orderRow.order_status === "cancelled" &&
+      orderRow.payment_status !== "paid" &&
+      orderRow.payment_status !== "partially_paid"
+    ) {
       return NextResponse.json(
         { error: "Cannot verify payment for an already cancelled order." },
         { status: 409 }
@@ -207,8 +217,10 @@ export async function POST(request: NextRequest) {
         customerName: orderRow.customer_name_snapshot,
         customerEmail: orderRow.customer_email_snapshot,
         totalAmount: orderRow.total_amount,
+        codAdvanceAmount: partialCod ? Number(orderRow.cod_advance_amount) : undefined,
+        codBalanceAmount: partialCod ? Number(orderRow.cod_balance_amount) : undefined,
         currency: settings.currency,
-        paymentMethod: "razorpay",
+        paymentMethod: orderRow.payment_method,
         storeName: settings.store_name,
       });
     }

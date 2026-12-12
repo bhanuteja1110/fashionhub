@@ -90,10 +90,11 @@ export default async function CheckoutPage({
   }
 
   // Strictly check BOTH store_settings AND server-side Razorpay credentials
+  const razorpayConfigured = isRazorpayConfigured();
   const onlinePaymentAvailable =
     Boolean(settings.payment_settings.online_enabled) &&
     Boolean(settings.payment_settings.razorpay_enabled) &&
-    isRazorpayConfigured();
+    razorpayConfigured;
 
   return (
     <div className="spread-container py-10 lg:py-12">
@@ -118,6 +119,7 @@ export default async function CheckoutPage({
         userPhone={formatPhoneForDisplay(profile?.phone || user.phone || "")}
         settings={settings}
         onlinePaymentAvailable={onlinePaymentAvailable}
+        razorpayConfigured={razorpayConfigured}
       />
     </div>
   );

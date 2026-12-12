@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { formatCurrency, isPartialCodOrder } from "@spread/shared";
 import { requireOwnerApi } from "@/lib/owner-auth";
 
 const orderIdSchema = z.string().uuid("Invalid order identifier.");
@@ -69,11 +70,25 @@ export async function POST(
     );
   }
 
+  const partialCod = isPartialCodOrder(order);
+  if (partialCod && order.payment_status === "pending") {
+    return NextResponse.json(
+      {
+        error:
+          "The upfront online COD advance has not been verified yet. Wait for online payment verification before settling the COD delivery balance.",
+      },
+      { status: 400 }
+    );
+  }
+
   if (order.payment_status === "paid") {
     return NextResponse.json({ order_id: id, payment_status: "paid", already_paid: true });
   }
 
   const nowIso = new Date().toISOString();
+  const codCollectibleAmount = partialCod
+    ? Number(order.cod_balance_amount ?? 0)
+    : Number(order.total_amount);
 
   const { error: orderErr } = await auth.supabase
     .from("orders")
@@ -87,14 +102,43 @@ export async function POST(
     );
   }
 
-  const { error: paymentErr } = await auth.supabase
+  // Locate an existing COD payment row (never overwrite a verified Razorpay advance record)
+  const { data: existingCodPayment } = await auth.supabase
     .from("payments")
-    .update({
+    .select("id")
+    .eq("order_id", id)
+    .eq("payment_gateway", "cod")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const defaultReference = partialCod
+    ? `COD-BAL-${order.order_number}`
+    : `COD-${order.order_number}`;
+
+  let paymentErr: { message?: string } | null = null;
+
+  if (existingCodPayment) {
+    const res = await auth.supabase
+      .from("payments")
+      .update({
+        payment_status: "paid",
+        transaction_reference: parsed.data.reference || defaultReference,
+        verified_at: nowIso,
+      })
+      .eq("id", existingCodPayment.id);
+    paymentErr = res.error;
+  } else if (codCollectibleAmount > 0) {
+    const res = await auth.supabase.from("payments").insert({
+      order_id: id,
+      payment_gateway: "cod",
+      amount: codCollectibleAmount,
       payment_status: "paid",
-      transaction_reference: parsed.data.reference || `COD-${order.order_number}`,
+      transaction_reference: parsed.data.reference || defaultReference,
       verified_at: nowIso,
-    })
-    .eq("order_id", id);
+    });
+    paymentErr = res.error;
+  }
 
   if (paymentErr) {
     // Roll back order payment_status to preserve orders <-> payments consistency
@@ -109,9 +153,13 @@ export async function POST(
     );
   }
 
-  const auditNote = parsed.data.reference
-    ? `COD payment confirmed by owner (Ref: ${parsed.data.reference})`
-    : "COD payment confirmed by owner";
+  const auditNote = partialCod
+    ? parsed.data.reference
+      ? `COD delivery balance (${formatCurrency(codCollectibleAmount)}) confirmed by owner (Ref: ${parsed.data.reference})`
+      : `COD delivery balance (${formatCurrency(codCollectibleAmount)}) confirmed by owner`
+    : parsed.data.reference
+      ? `COD payment confirmed by owner (Ref: ${parsed.data.reference})`
+      : "COD payment confirmed by owner";
 
   const { error: historyErr } = await auth.supabase
     .from("order_status_history")

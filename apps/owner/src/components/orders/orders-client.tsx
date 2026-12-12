@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Eye, Search, ShoppingBag } from "lucide-react";
 import {
   formatCurrency,
+  isPartialCodOrder,
   ORDER_STATUS_LABELS,
   type OrderStatus,
   type PaymentStatus,
@@ -135,6 +136,7 @@ export function OrdersClient({
             options={[
               { value: "all", label: "All Payment Statuses" },
               { value: "paid", label: "Paid" },
+              { value: "partially_paid", label: "Partially Paid (COD Advance)" },
               { value: "unpaid", label: "Unpaid (COD)" },
               { value: "pending", label: "Pending" },
               { value: "failed", label: "Failed" },
@@ -193,10 +195,18 @@ export function OrdersClient({
                     {formatDateTime(order.created_at)}
                   </TableCell>
                   <TableCell numeric className="font-semibold">
-                    {formatCurrency(order.total_amount, currency)}
+                    <div>{formatCurrency(order.total_amount, currency)}</div>
+                    {isPartialCodOrder(order) ? (
+                      <p className="text-[11px] font-normal text-ink-secondary">
+                        Adv {formatCurrency(order.cod_advance_amount, currency)} · Bal{" "}
+                        {formatCurrency(order.cod_balance_amount, currency)}
+                      </p>
+                    ) : null}
                   </TableCell>
                   <TableCell className="text-xs text-ink-secondary">
-                    {getPaymentMethodShortLabel(order.payment_method)}
+                    {isPartialCodOrder(order)
+                      ? "Partial COD"
+                      : getPaymentMethodShortLabel(order.payment_method)}
                   </TableCell>
                   <TableCell>
                     <PaymentStatusBadge status={order.payment_status} size="sm" />

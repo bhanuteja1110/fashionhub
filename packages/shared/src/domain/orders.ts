@@ -40,6 +40,7 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
   unpaid: "Unpaid",
   pending: "Pending",
+  partially_paid: "Partially Paid",
   paid: "Paid",
   failed: "Failed",
   refunded: "Refunded",
@@ -49,6 +50,27 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   cod: "Cash on Delivery",
   razorpay: "Online Payment (Razorpay)",
 };
+
+/**
+ * Returns true when a COD order requires (or collected) an upfront online advance.
+ */
+export function isPartialCodOrder(
+  order: Pick<Order, "payment_method"> & { cod_advance_amount?: number | null }
+): boolean {
+  return order.payment_method === "cod" && Number(order.cod_advance_amount ?? 0) > 0;
+}
+
+/**
+ * Returns the exact amount that should be collected / verified online via Razorpay.
+ */
+export function getOrderOnlinePayableAmount(
+  order: Pick<Order, "payment_method" | "total_amount"> & { cod_advance_amount?: number | null }
+): number {
+  if (isPartialCodOrder(order)) {
+    return roundCurrency(Number(order.cod_advance_amount ?? 0));
+  }
+  return roundCurrency(Number(order.total_amount ?? 0));
+}
 
 /**
  * Verify whether an order can transition from `from` to `to`.

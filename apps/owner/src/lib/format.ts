@@ -61,6 +61,8 @@ export function getPaymentStatusBadgeVariant(status: PaymentStatus): BadgeVarian
   switch (status) {
     case "paid":
       return "success";
+    case "partially_paid":
+      return "accent";
     case "pending":
       return "warning";
     case "unpaid":

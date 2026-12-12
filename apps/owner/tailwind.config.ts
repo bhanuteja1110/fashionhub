@@ -59,12 +59,14 @@ const config: Config = {
       },
       boxShadow: {
         subtle:
-          "0 1px 2px rgba(15, 17, 21, 0.05), 0 1px 1px rgba(15, 17, 21, 0.02)",
-        card: "0 1px 2px rgba(15, 17, 21, 0.04), 0 4px 12px rgba(15, 17, 21, 0.05)",
+          "0 1px 2px rgba(11, 23, 54, 0.05), 0 1px 1px rgba(11, 23, 54, 0.02)",
+        card: "0 1px 2px rgba(11, 23, 54, 0.05), 0 8px 22px -6px rgba(11, 23, 54, 0.08), 0 2px 8px -2px rgba(29, 78, 216, 0.05)",
         elevated:
-          "0 2px 4px rgba(15, 17, 21, 0.04), 0 8px 24px rgba(15, 17, 21, 0.08)",
+          "0 2px 6px rgba(11, 23, 54, 0.05), 0 16px 36px -8px rgba(11, 23, 54, 0.12), 0 6px 16px -4px rgba(29, 78, 216, 0.09)",
+        floating:
+          "0 4px 12px rgba(11, 23, 54, 0.06), 0 22px 48px -12px rgba(11, 23, 54, 0.15), 0 8px 20px -6px rgba(29, 78, 216, 0.11)",
         modal:
-          "0 4px 12px rgba(15, 17, 21, 0.06), 0 20px 48px rgba(15, 17, 21, 0.14)",
+          "0 6px 18px rgba(11, 23, 54, 0.08), 0 28px 60px -12px rgba(11, 23, 54, 0.20)",
       },
     },
   },

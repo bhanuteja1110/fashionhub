@@ -4,6 +4,7 @@ import { cn } from "../utils/cn";
 export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   interactive?: boolean;
   padding?: "none" | "sm" | "md" | "lg";
+  elevation?: "flat" | "subtle" | "raised" | "floating";
 }
 
 const paddingClasses: Record<NonNullable<CardProps["padding"]>, string> = {
@@ -13,17 +14,25 @@ const paddingClasses: Record<NonNullable<CardProps["padding"]>, string> = {
   lg: "p-8",
 };
 
+const elevationClasses: Record<NonNullable<CardProps["elevation"]>, string> = {
+  flat: "shadow-none",
+  subtle: "shadow-card ring-1 ring-inset ring-white/80",
+  raised: "shadow-elevated ring-1 ring-inset ring-white/90",
+  floating: "shadow-modal ring-1 ring-inset ring-white/95",
+};
+
 export const Card = React.forwardRef<HTMLDivElement, CardProps>(function Card(
-  { className, interactive = false, padding = "none", ...props },
+  { className, interactive = false, padding = "none", elevation = "subtle", ...props },
   ref
 ) {
   return (
     <div
       ref={ref}
       className={cn(
-        "rounded-lg border border-border-subtle bg-bg-primary text-ink-primary shadow-subtle",
+        "rounded-xl border border-border-subtle bg-bg-primary text-ink-primary",
+        elevationClasses[elevation],
         interactive &&
-          "transition-all duration-200 ease-out hover:border-border-strong hover:shadow-card",
+          "transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-accent/35 hover:shadow-elevated",
         paddingClasses[padding],
         className
       )}

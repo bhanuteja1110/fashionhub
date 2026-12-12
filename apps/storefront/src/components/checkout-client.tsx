@@ -9,16 +9,20 @@ import {
   Check,
   ChevronDown,
   CreditCard,
+  IndianRupee,
   Lock,
   MapPin,
   Plus,
+  ShieldCheck,
   ShoppingBag,
   Tag,
   Truck,
+  Wallet,
   X,
 } from "lucide-react";
 import {
   addressSchema,
+  calculateCodAdvanceSplit,
   calculateOrderTotals,
   formatCurrency,
   type Address,
@@ -138,6 +142,7 @@ export interface CheckoutClientProps {
   userPhone: string;
   settings: StoreSettings;
   onlinePaymentAvailable: boolean;
+  razorpayConfigured: boolean;
 }
 
 export function CheckoutClient({
@@ -150,6 +155,7 @@ export function CheckoutClient({
   userPhone,
   settings,
   onlinePaymentAvailable,
+  razorpayConfigured,
 }: CheckoutClientProps) {
   const router = useRouter();
   const { toast } = useToast();
@@ -248,6 +254,78 @@ export function CheckoutClient({
   const codMax = settings.payment_settings.cod_max_order_amount;
   const codOverLimit =
     codMax != null && codMax > 0 && totals.totalAmount > codMax;
+  const codMinAdvanceConfig = Math.max(
+    0,
+    Number(settings.payment_settings.cod_min_advance_amount ?? 0)
+  );
+  const effectiveMinAdvance =
+    codMinAdvanceConfig > 0 && totals.totalAmount > 0
+      ? Math.min(totals.totalAmount, codMinAdvanceConfig)
+      : 0;
+
+  const [codAdvanceInput, setCodAdvanceInput] = React.useState<string>(() =>
+    effectiveMinAdvance > 0 ? String(effectiveMinAdvance) : ""
+  );
+
+  React.useEffect(() => {
+    if (effectiveMinAdvance <= 0) {
+      setCodAdvanceInput("");
+      return;
+    }
+    setCodAdvanceInput((prev) => {
+      const parsed = Number(prev);
+      if (!prev.trim() || !Number.isFinite(parsed) || parsed < effectiveMinAdvance) {
+        return String(effectiveMinAdvance);
+      }
+      if (parsed > totals.totalAmount) {
+        return String(totals.totalAmount);
+      }
+      return prev;
+    });
+  }, [effectiveMinAdvance, totals.totalAmount]);
+
+  const parsedCodAdvance = React.useMemo(() => {
+    if (effectiveMinAdvance <= 0) return null;
+    if (!codAdvanceInput.trim()) return Number.NaN;
+    return Number(codAdvanceInput);
+  }, [codAdvanceInput, effectiveMinAdvance]);
+
+  const codSplit = React.useMemo(
+    () =>
+      calculateCodAdvanceSplit({
+        totalAmount: totals.totalAmount,
+        minAdvanceConfig: codMinAdvanceConfig,
+        requestedAdvance: parsedCodAdvance,
+      }),
+    [codMinAdvanceConfig, parsedCodAdvance, totals.totalAmount]
+  );
+
+  const codAdvanceQuickPicks = React.useMemo(() => {
+    if (!codSplit.requiresOnlineAdvance || totals.totalAmount <= codSplit.requiredMinAdvance) {
+      return [];
+    }
+    const candidates: { label: string; amount: number }[] = [
+      {
+        label: `Min ${formatCurrency(codSplit.requiredMinAdvance, currency)}`,
+        amount: codSplit.requiredMinAdvance,
+      },
+    ];
+    const quarter = Math.round(totals.totalAmount * 0.25);
+    const half = Math.round(totals.totalAmount * 0.5);
+    if (quarter > codSplit.requiredMinAdvance && quarter < totals.totalAmount) {
+      candidates.push({ label: `25% (${formatCurrency(quarter, currency)})`, amount: quarter });
+    }
+    if (
+      half > codSplit.requiredMinAdvance &&
+      half !== quarter &&
+      half < totals.totalAmount
+    ) {
+      candidates.push({ label: `50% (${formatCurrency(half, currency)})`, amount: half });
+    }
+    return candidates;
+  }, [codSplit.requiredMinAdvance, codSplit.requiresOnlineAdvance, currency, totals.totalAmount]);
+
+  const codRequiresMissingGateway = codSplit.requiresOnlineAdvance && !razorpayConfigured;
   const codSelectable = codEnabled && !codOverLimit;
   const noPaymentMethodsAvailable = !codSelectable && !onlinePaymentAvailable;
 
@@ -412,6 +490,22 @@ export function CheckoutClient({
       return;
     }
 
+    if (paymentMethod === "cod" && codSplit.requiresOnlineAdvance) {
+      if (!codSplit.isValid) {
+        setCheckoutError(
+          codSplit.errorMessage ??
+            `Cash on Delivery requires at least ${formatCurrency(codSplit.requiredMinAdvance, currency)} upfront.`
+        );
+        return;
+      }
+      if (!razorpayConfigured) {
+        setCheckoutError(
+          `Cash on Delivery requires a minimum ${formatCurrency(codSplit.requiredMinAdvance, currency)} online advance, but Razorpay credentials are not configured on the server yet.`
+        );
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/checkout", {
@@ -430,6 +524,10 @@ export function CheckoutClient({
             country: selectedAddress.country,
           },
           payment_method: paymentMethod,
+          cod_advance_amount:
+            paymentMethod === "cod" && codSplit.requiresOnlineAdvance
+              ? codSplit.advanceAmount
+              : null,
           coupon_code: appliedCoupon?.code ?? null,
           notes: notes.trim() || null,
           idempotency_key: idempotencyKey,
@@ -446,6 +544,7 @@ export function CheckoutClient({
           amount: number;
           currency: string;
           key_id: string | null;
+          is_cod_advance?: boolean;
         };
         error?: string;
       };
@@ -458,7 +557,8 @@ export function CheckoutClient({
 
       const order = data.order;
 
-      if (paymentMethod === "cod") {
+      // Pure zero-advance COD completes directly without online gateway capture
+      if (paymentMethod === "cod" && !data.razorpay) {
         await refreshCart();
         router.push(`/order-confirmation/${order.order_id}`);
         return;
@@ -522,7 +622,9 @@ export function CheckoutClient({
         amount: data.razorpay.amount,
         currency: data.razorpay.currency,
         name: settings.store_name || "Famous Fashion Hub",
-        description: `Order ${order.order_number}`,
+        description: data.razorpay.is_cod_advance
+          ? `COD Advance — Order ${order.order_number}`
+          : `Order ${order.order_number}`,
         order_id: data.razorpay.gateway_order_id,
         prefill: {
           name: selectedAddress.full_name,
@@ -722,12 +824,41 @@ export function CheckoutClient({
         ) : null}
 
         <div className="flex items-center justify-between border-t border-border-subtle pt-3 text-base font-semibold text-ink-primary">
-          <dt>Total Payable</dt>
+          <dt>Order Total</dt>
           <dd className="spread-tabular text-lg">
             {formatCurrency(totals.totalAmount, currency)}
           </dd>
         </div>
       </dl>
+
+      {paymentMethod === "cod" && codSplit.requiresOnlineAdvance && codSelectable ? (
+        <div className="rounded-xl border border-accent/25 bg-gradient-to-br from-[#F4F8FF] via-white to-[#EAF2FF] p-3.5 shadow-subtle">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-accent">
+            Partial COD Payment Split
+          </p>
+          <dl className="mt-2.5 space-y-1.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <dt className="font-medium text-ink-primary">Pay Now Online (Advance)</dt>
+              <dd className="spread-tabular font-bold text-accent">
+                {codSplit.isValid
+                  ? formatCurrency(codSplit.advanceAmount, currency)
+                  : formatCurrency(codSplit.requiredMinAdvance, currency)}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-ink-secondary">Pay Cash / UPI on Delivery</dt>
+              <dd className="spread-tabular font-semibold text-ink-primary">
+                {codSplit.isValid
+                  ? formatCurrency(codSplit.balanceOnDelivery, currency)
+                  : formatCurrency(
+                      Math.max(0, totals.totalAmount - codSplit.requiredMinAdvance),
+                      currency
+                    )}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      ) : null}
     </div>
   );
 
@@ -805,10 +936,15 @@ export function CheckoutClient({
         ) : null}
 
         {/* Customer Info */}
-        <section className="rounded-lg border border-border-subtle bg-bg-primary p-6">
-          <h2 className="font-display text-base font-semibold text-ink-primary">
-            Customer Information
-          </h2>
+        <section className="ffh-surface-elevated rounded-xl border border-border-subtle bg-bg-primary p-6">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft font-mono text-[11px] font-bold text-accent ring-1 ring-accent/20">
+              01
+            </span>
+            <h2 className="font-display text-base font-semibold text-ink-primary">
+              Customer Information
+            </h2>
+          </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-secondary">
             <div>
               <p className="font-medium text-ink-primary">{userName || "Famous Fashion Hub Customer"}</p>
@@ -824,9 +960,12 @@ export function CheckoutClient({
         </section>
 
         {/* Shipping Address */}
-        <section className="rounded-lg border border-border-subtle bg-bg-primary p-6">
+        <section className="ffh-surface-elevated rounded-xl border border-border-subtle bg-bg-primary p-6">
           <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft font-mono text-[11px] font-bold text-accent ring-1 ring-accent/20">
+                02
+              </span>
               <MapPin className="h-4 w-4 text-accent" aria-hidden="true" />
               <h2 className="font-display text-base font-semibold text-ink-primary">
                 Delivery Address
@@ -998,8 +1137,11 @@ export function CheckoutClient({
         </section>
 
         {/* Payment Method */}
-        <section className="rounded-lg border border-border-subtle bg-bg-primary p-6">
-          <div className="flex items-center gap-2">
+        <section className="ffh-surface-elevated rounded-xl border border-border-subtle bg-bg-primary p-6">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft font-mono text-[11px] font-bold text-accent ring-1 ring-accent/20">
+              03
+            </span>
             <CreditCard className="h-4 w-4 text-accent" aria-hidden="true" />
             <h2 className="font-display text-base font-semibold text-ink-primary">
               Payment Method
@@ -1014,7 +1156,7 @@ export function CheckoutClient({
               description="Please contact store support or review order limits."
             />
           ) : (
-            <div className="mt-4 space-y-3">
+            <div className="mt-4 space-y-3.5">
               {onlinePaymentAvailable ? (
                 <button
                   type="button"
@@ -1023,17 +1165,22 @@ export function CheckoutClient({
                     setIdempotencyKey(generateIdempotencyKey());
                   }}
                   className={cn(
-                    "flex w-full items-start justify-between gap-4 rounded-lg border p-4 text-left transition-colors",
+                    "flex w-full items-start justify-between gap-4 rounded-xl border p-4 text-left transition-all duration-150",
                     paymentMethod === "razorpay"
-                      ? "border-accent bg-accent-soft/50 ring-1 ring-accent"
-                      : "border-border-subtle hover:border-[#CFD4DF]"
+                      ? "border-accent bg-accent-soft/65 shadow-card ring-1 ring-accent"
+                      : "border-border-subtle bg-bg-primary hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-subtle"
                   )}
                 >
                   <div>
-                    <p className="text-sm font-semibold text-ink-primary">
-                      Online Payment (Razorpay)
-                    </p>
-                    <p className="mt-0.5 text-xs text-ink-secondary">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold text-ink-primary">
+                        Online Payment (Razorpay)
+                      </p>
+                      <Badge variant="accent" size="sm">
+                        Instant Confirmation
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-xs text-ink-secondary">
                       Pay securely via UPI, Credit/Debit Card, or NetBanking with server-verified confirmation.
                     </p>
                   </div>
@@ -1041,7 +1188,7 @@ export function CheckoutClient({
                     className={cn(
                       "mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border",
                       paymentMethod === "razorpay"
-                        ? "border-accent bg-accent text-white"
+                        ? "border-accent bg-accent text-white shadow-subtle"
                         : "border-[#CFD4DF]"
                     )}
                   >
@@ -1051,43 +1198,171 @@ export function CheckoutClient({
               ) : null}
 
               {codEnabled ? (
-                <button
-                  type="button"
-                  disabled={!codSelectable}
-                  onClick={() => {
-                    setPaymentMethod("cod");
-                    setIdempotencyKey(generateIdempotencyKey());
-                  }}
+                <div
                   className={cn(
-                    "flex w-full items-start justify-between gap-4 rounded-lg border p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-55",
+                    "overflow-hidden rounded-xl border transition-all duration-150",
                     paymentMethod === "cod" && codSelectable
-                      ? "border-accent bg-accent-soft/50 ring-1 ring-accent"
-                      : "border-border-subtle hover:border-[#CFD4DF]"
+                      ? "border-accent bg-accent-soft/45 shadow-card ring-1 ring-accent"
+                      : "border-border-subtle bg-bg-primary hover:border-accent/40 hover:shadow-subtle",
+                    !codSelectable && "opacity-60"
                   )}
                 >
-                  <div>
-                    <p className="text-sm font-semibold text-ink-primary">
-                      Cash on Delivery (COD)
-                    </p>
-                    <p className="mt-0.5 text-xs text-ink-secondary">
-                      {codOverLimit && codMax != null
-                        ? `Unavailable for orders above ${formatCurrency(codMax, currency)}.`
-                        : "Pay in cash or UPI upon delivery of your order."}
-                    </p>
-                  </div>
-                  <span
-                    className={cn(
-                      "mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border",
-                      paymentMethod === "cod" && codSelectable
-                        ? "border-accent bg-accent text-white"
-                        : "border-[#CFD4DF]"
-                    )}
+                  <button
+                    type="button"
+                    disabled={!codSelectable}
+                    onClick={() => {
+                      setPaymentMethod("cod");
+                      setIdempotencyKey(generateIdempotencyKey());
+                    }}
+                    className="flex w-full items-start justify-between gap-4 p-4 text-left disabled:cursor-not-allowed"
                   >
-                    {paymentMethod === "cod" && codSelectable ? (
-                      <Check className="h-3 w-3" />
-                    ) : null}
-                  </span>
-                </button>
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-semibold text-ink-primary">
+                          Cash on Delivery (COD)
+                        </p>
+                        {codSplit.requiresOnlineAdvance && codSelectable ? (
+                          <Badge variant="accent" size="sm">
+                            Min {formatCurrency(codSplit.requiredMinAdvance, currency)} Upfront
+                          </Badge>
+                        ) : null}
+                      </div>
+                      <p className="mt-1 text-xs text-ink-secondary">
+                        {codOverLimit && codMax != null
+                          ? `Unavailable for orders above ${formatCurrency(codMax, currency)}.`
+                          : codSplit.requiresOnlineAdvance
+                            ? `Pay at least ${formatCurrency(codSplit.requiredMinAdvance, currency)} online now to confirm your COD order, and pay the remaining balance upon delivery.`
+                            : "Pay in cash or UPI upon delivery of your order."}
+                      </p>
+                    </div>
+                    <span
+                      className={cn(
+                        "mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border",
+                        paymentMethod === "cod" && codSelectable
+                          ? "border-accent bg-accent text-white shadow-subtle"
+                          : "border-[#CFD4DF]"
+                      )}
+                    >
+                      {paymentMethod === "cod" && codSelectable ? (
+                        <Check className="h-3 w-3" />
+                      ) : null}
+                    </span>
+                  </button>
+
+                  {paymentMethod === "cod" && codSelectable && codSplit.requiresOnlineAdvance ? (
+                    <div className="space-y-4 border-t border-accent/20 bg-white/95 px-4 pb-4 pt-4">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="rounded-lg border border-accent/25 bg-accent-soft/65 p-3 shadow-subtle">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-accent">
+                            <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Pay Now Online</span>
+                          </div>
+                          <p className="spread-tabular mt-1 font-display text-lg font-bold text-ink-primary">
+                            {codSplit.isValid
+                              ? formatCurrency(codSplit.advanceAmount, currency)
+                              : formatCurrency(codSplit.requiredMinAdvance, currency)}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-ink-secondary">
+                            Verified via Razorpay (UPI / Card)
+                          </p>
+                        </div>
+
+                        <div className="rounded-lg border border-border-subtle bg-bg-secondary/75 p-3">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-secondary">
+                            <Truck className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                            <span>Balance on Delivery</span>
+                          </div>
+                          <p className="spread-tabular mt-1 font-display text-lg font-bold text-ink-primary">
+                            {codSplit.isValid
+                              ? formatCurrency(codSplit.balanceOnDelivery, currency)
+                              : formatCurrency(
+                                  Math.max(0, totals.totalAmount - codSplit.requiredMinAdvance),
+                                  currency
+                                )}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-ink-secondary">
+                            {codSplit.balanceOnDelivery > 0
+                              ? "Pay in cash or UPI to courier"
+                              : "Full order covered by advance"}
+                          </p>
+                        </div>
+                      </div>
+
+                      {totals.totalAmount > codSplit.requiredMinAdvance ? (
+                        <div className="space-y-2.5">
+                          <FormField
+                            label={`Advance Amount to Pay Now (${currency})`}
+                            hint={`Minimum ${formatCurrency(codSplit.requiredMinAdvance, currency)} required · Maximum ${formatCurrency(totals.totalAmount, currency)}.`}
+                            error={!codSplit.isValid ? codSplit.errorMessage : undefined}
+                          >
+                            <Input
+                              type="number"
+                              min={codSplit.requiredMinAdvance}
+                              max={totals.totalAmount}
+                              step="1"
+                              inputSize="sm"
+                              leftIcon={<IndianRupee className="h-3.5 w-3.5" />}
+                              value={codAdvanceInput}
+                              error={!codSplit.isValid}
+                              onChange={(e) => {
+                                setCodAdvanceInput(e.target.value);
+                                setIdempotencyKey(generateIdempotencyKey());
+                              }}
+                              aria-label="COD advance payment amount"
+                            />
+                          </FormField>
+
+                          {codAdvanceQuickPicks.length > 0 ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {codAdvanceQuickPicks.map((preset) => {
+                                const isCurrent =
+                                  codSplit.isValid &&
+                                  Math.abs(codSplit.advanceAmount - preset.amount) < 0.01;
+                                return (
+                                  <button
+                                    key={preset.label}
+                                    type="button"
+                                    onClick={() => {
+                                      setCodAdvanceInput(String(preset.amount));
+                                      setIdempotencyKey(generateIdempotencyKey());
+                                    }}
+                                    className={cn(
+                                      "rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all",
+                                      isCurrent
+                                        ? "border-accent bg-accent text-white shadow-subtle"
+                                        : "border-border-subtle bg-bg-secondary text-ink-secondary hover:border-accent/40 hover:text-accent"
+                                    )}
+                                  >
+                                    {preset.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <p className="flex items-center gap-2 rounded-lg border border-border-subtle bg-bg-secondary/70 px-3 py-2 text-xs text-ink-secondary">
+                          <ShieldCheck className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                          <span>
+                            Order total is under {formatCurrency(codMinAdvanceConfig, currency)}, so the full{" "}
+                            <strong className="text-ink-primary">
+                              {formatCurrency(totals.totalAmount, currency)}
+                            </strong>{" "}
+                            is paid upfront to confirm your order.
+                          </span>
+                        </p>
+                      )}
+
+                      {codRequiresMissingGateway ? (
+                        <Alert
+                          variant="warning"
+                          title="Online advance payment gateway not configured"
+                          description={`Cash on Delivery requires a minimum ${formatCurrency(codSplit.requiredMinAdvance, currency)} online advance via Razorpay. Server-side Razorpay API credentials must be configured before Partial COD orders can be captured.`}
+                        />
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
               ) : null}
             </div>
           )}
@@ -1111,7 +1386,7 @@ export function CheckoutClient({
 
       {/* Right column: Live Server Order Summary + Coupon + Place Order */}
       <div className="lg:col-span-5">
-        <div className="sticky top-24 space-y-5 rounded-lg border border-border-subtle bg-bg-primary p-6 shadow-subtle">
+        <div className="sticky top-24 space-y-5 rounded-2xl border border-[#C7DAFA] bg-bg-primary p-6 shadow-floating ring-1 ring-inset ring-white/80">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-base font-semibold text-ink-primary">
               Order Summary
@@ -1124,7 +1399,7 @@ export function CheckoutClient({
           {orderSummaryDetails}
 
           {settings.expected_delivery_text ? (
-            <div className="flex items-center gap-2 rounded-md bg-bg-secondary px-3 py-2 text-xs text-ink-secondary">
+            <div className="flex items-center gap-2 rounded-lg border border-border-subtle bg-bg-secondary/80 px-3.5 py-2.5 text-xs text-ink-secondary">
               <Truck className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
               <span>Estimated delivery: {settings.expected_delivery_text}</span>
             </div>
@@ -1134,7 +1409,14 @@ export function CheckoutClient({
             size="lg"
             fullWidth
             loading={submitting}
-            disabled={!selectedAddress || noPaymentMethodsAvailable || hasUnavailableItems}
+            disabled={
+              !selectedAddress ||
+              noPaymentMethodsAvailable ||
+              hasUnavailableItems ||
+              (paymentMethod === "cod" &&
+                codSplit.requiresOnlineAdvance &&
+                (!codSplit.isValid || codRequiresMissingGateway))
+            }
             leftIcon={<Lock className="h-4 w-4" />}
             onClick={handlePlaceOrder}
           >
@@ -1142,7 +1424,14 @@ export function CheckoutClient({
               ? "Item Unavailable"
               : paymentMethod === "razorpay"
                 ? `Pay ${formatCurrency(totals.totalAmount, currency)}`
-                : `Place Order (${formatCurrency(totals.totalAmount, currency)})`}
+                : codSplit.requiresOnlineAdvance
+                  ? codSplit.balanceOnDelivery > 0
+                    ? `Pay ${formatCurrency(
+                        codSplit.isValid ? codSplit.advanceAmount : codSplit.requiredMinAdvance,
+                        currency
+                      )} Advance & Place COD Order`
+                    : `Pay ${formatCurrency(totals.totalAmount, currency)} & Confirm Order`
+                  : `Place Order (${formatCurrency(totals.totalAmount, currency)})`}
           </Button>
         </div>
       </div>

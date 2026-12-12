@@ -2,6 +2,45 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  /* Elevated White & Royal Blue Owner Portal Palette */
+  --bg-primary-rgb: 255 255 255;
+  --bg-secondary-rgb: 244 247 253;
+  --bg-tertiary-rgb: 233 240 253;
+
+  --text-primary-rgb: 11 23 54;
+  --text-secondary-rgb: 70 86 117;
+  --text-muted-rgb: 107 123 153;
+
+  --border-subtle-rgb: 216 228 250;
+  --border-strong-rgb: 176 198 240;
+
+  --accent-rgb: 29 78 216;
+  --accent-hover-rgb: 23 60 179;
+  --accent-soft-rgb: 239 245 255;
+
+  --bg-primary: #ffffff;
+  --bg-secondary: #f4f7fd;
+  --bg-tertiary: #e9f0fd;
+
+  --text-primary: #0b1736;
+  --text-secondary: #465675;
+  --text-muted: #6b7b99;
+
+  --border-subtle: #d8e4fa;
+  --border-strong: #b0c6f0;
+
+  --accent: #1d4ed8;
+  --accent-hover: #173cb3;
+  --accent-soft: #eff5ff;
+
+  --btn-primary-bg: #1d4ed8;
+  --btn-primary-hover: #173cb3;
+  --badge-default-bg: #0f265c;
+  --brand-mark-bg: #1d4ed8;
+  --brand-mark-accent: #93c5fd;
+}
+
 @layer base {
   html,
   body {
@@ -9,9 +48,25 @@
     font-family:
       var(--font-inter), Inter, system-ui, -apple-system, BlinkMacSystemFont,
       "Segoe UI", sans-serif;
-    background-color: var(--bg-secondary, #f8f8f7);
-    color: var(--text-primary, #0f1115);
+    background-color: var(--bg-secondary, #f4f7fd);
+    color: var(--text-primary, #0b1736);
   }
+}
+
+.ffh-owner-canvas {
+  background-color: #f4f7fd;
+  background-image:
+    radial-gradient(circle at 12% 0%, rgba(29, 78, 216, 0.055), transparent 36%),
+    radial-gradient(circle at 88% 8%, rgba(56, 189, 248, 0.05), transparent 32%);
+}
+
+.ffh-owner-glass-header {
+  background-color: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  box-shadow:
+    0 1px 0 rgba(216, 228, 250, 0.85),
+    0 8px 24px -14px rgba(11, 23, 54, 0.14);
 }
 
 @layer utilities {

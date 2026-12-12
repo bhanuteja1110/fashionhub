@@ -159,7 +159,7 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
         </div>
       ) : null}
 
-      <header className="sticky top-0 z-40 border-b border-border-subtle bg-white/95 backdrop-blur-md">
+      <header className="ffh-glass-header sticky top-0 z-40 border-b border-border-subtle/80">
         <div className="spread-container flex h-16 items-center justify-between gap-2 sm:gap-3">
           {/* Left: Mobile menu toggle + Brand Logo */}
           <div className="flex min-w-0 items-center gap-1 sm:gap-2.5">
@@ -226,7 +226,7 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
               {categoriesOpen ? (
                 <div
                   role="menu"
-                  className="spread-animate-dropdown absolute left-0 top-full mt-3.5 w-64 rounded-xl border border-border-subtle bg-white p-2 shadow-modal"
+                  className="spread-animate-dropdown absolute left-0 top-full mt-3.5 w-64 rounded-2xl border border-[#C7DAFA] bg-white/98 p-2 shadow-modal ring-1 ring-inset ring-white backdrop-blur-xl"
                 >
                   {categories.length > 0 ? (
                     <>
@@ -295,7 +295,7 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
               onClick={() => setSearchOpen(true)}
               aria-label="Search products"
               aria-keyshortcuts="Meta+K Control+K /"
-              className="inline-flex h-10 w-9 items-center justify-center gap-2 rounded-lg border border-transparent px-1.5 text-sm text-ink-secondary transition-colors hover:border-border-strong hover:bg-bg-secondary hover:text-accent sm:h-11 sm:w-auto sm:min-w-[44px] sm:px-2 md:border-border-subtle md:bg-bg-secondary/80 md:px-3 lg:h-9 lg:min-w-0"
+              className="inline-flex h-10 w-9 items-center justify-center gap-2 rounded-lg border border-transparent px-1.5 text-sm text-ink-secondary transition-all duration-150 hover:-translate-y-[1px] hover:border-accent/40 hover:bg-white hover:text-accent hover:shadow-card sm:h-11 sm:w-auto sm:min-w-[44px] sm:px-2 md:border-border-subtle md:bg-bg-secondary/90 md:px-3 md:shadow-subtle lg:h-9 lg:min-w-0"
             >
               <Search className="h-[18px] w-[18px] text-accent md:h-4 md:w-4" aria-hidden="true" />
               <span className="hidden text-xs font-medium text-ink-secondary md:inline">

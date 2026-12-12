@@ -11,7 +11,7 @@ const fieldSizeClasses: Record<FieldSize, string> = {
 };
 
 const baseControlClasses =
-  "w-full border border-border-subtle bg-bg-primary text-ink-primary placeholder:text-ink-muted shadow-subtle transition-colors duration-150 hover:border-border-strong focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:cursor-not-allowed disabled:bg-bg-secondary disabled:text-ink-secondary disabled:shadow-none";
+  "w-full border border-border-subtle bg-bg-primary text-ink-primary placeholder:text-ink-muted shadow-[inset_0_1px_2px_rgba(11,23,54,0.03),0_1px_2px_rgba(11,23,54,0.03)] transition-all duration-150 hover:border-border-strong focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 focus:shadow-[0_2px_10px_-2px_rgb(var(--accent-rgb,29_78_216)/0.18)] disabled:cursor-not-allowed disabled:bg-bg-secondary disabled:text-ink-secondary disabled:shadow-none";
 
 const errorControlClasses =
   "border-status-error hover:border-status-error focus:border-status-error focus:ring-status-error/15";

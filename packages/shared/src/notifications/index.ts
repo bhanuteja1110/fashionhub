@@ -20,6 +20,8 @@ export interface OrderNotificationPayload {
   customerName: string;
   customerEmail: string;
   totalAmount: number;
+  codAdvanceAmount?: number;
+  codBalanceAmount?: number;
   currency?: string;
   paymentMethod: "cod" | "razorpay";
   itemCount?: number;
@@ -217,13 +219,34 @@ export async function sendPaymentConfirmationNotification(
   payload: OrderNotificationPayload
 ): Promise<NotificationResult> {
   const storeName = payload.storeName || "Famous Fashion Hub";
-  const formattedTotal = formatCurrency(payload.totalAmount, payload.currency || "INR");
+  const currency = payload.currency || "INR";
+  const isPartialCod =
+    payload.paymentMethod === "cod" &&
+    typeof payload.codAdvanceAmount === "number" &&
+    payload.codAdvanceAmount > 0;
+  const formattedTotal = formatCurrency(payload.totalAmount, currency);
+  const formattedAdvance = isPartialCod
+    ? formatCurrency(payload.codAdvanceAmount!, currency)
+    : formattedTotal;
+  const formattedBalance = isPartialCod
+    ? formatCurrency(payload.codBalanceAmount ?? Math.max(0, payload.totalAmount - payload.codAdvanceAmount!), currency)
+    : null;
   const ordersUrl = `${getStoreUrl()}/account/orders`;
 
   const html = wrapEmailLayout({
     storeName,
-    heading: `Payment Verified — ${payload.orderNumber}`,
-    bodyHtml: `
+    heading: isPartialCod
+      ? `COD Advance Verified — ${payload.orderNumber}`
+      : `Payment Verified — ${payload.orderNumber}`,
+    bodyHtml: isPartialCod
+      ? `
+      <p>Hi ${escapeHtml(payload.customerName)},</p>
+      <p>Your upfront COD advance of <strong>${escapeHtml(formattedAdvance)}</strong> for order <strong>${escapeHtml(payload.orderNumber)}</strong> has been verified and your order is now confirmed.</p>
+      <p><strong>Order Total:</strong> ${escapeHtml(formattedTotal)}<br/>
+      <strong>Advance Paid Online:</strong> ${escapeHtml(formattedAdvance)}<br/>
+      <strong>Balance Payable on Delivery (COD):</strong> ${escapeHtml(formattedBalance!)}</p>
+    `
+      : `
       <p>Hi ${escapeHtml(payload.customerName)},</p>
       <p>Your payment of <strong>${escapeHtml(formattedTotal)}</strong> for order <strong>${escapeHtml(payload.orderNumber)}</strong> has been verified and your order is now confirmed.</p>
     `,
@@ -231,15 +254,24 @@ export async function sendPaymentConfirmationNotification(
     ctaHref: ordersUrl,
   });
 
-  const text = [
-    `Hi ${payload.customerName},`,
-    `Your payment of ${formattedTotal} for order ${payload.orderNumber} has been verified.`,
-    `View order: ${ordersUrl}`,
-  ].join("\n\n");
+  const text = isPartialCod
+    ? [
+        `Hi ${payload.customerName},`,
+        `Your upfront COD advance of ${formattedAdvance} for order ${payload.orderNumber} has been verified and your order is confirmed.`,
+        `Order Total: ${formattedTotal} | Advance Paid Online: ${formattedAdvance} | Balance Payable on Delivery: ${formattedBalance}`,
+        `View order: ${ordersUrl}`,
+      ].join("\n\n")
+    : [
+        `Hi ${payload.customerName},`,
+        `Your payment of ${formattedTotal} for order ${payload.orderNumber} has been verified.`,
+        `View order: ${ordersUrl}`,
+      ].join("\n\n");
 
   return sendEmailNotification({
     to: payload.customerEmail,
-    subject: `${storeName} — Payment received for ${payload.orderNumber}`,
+    subject: isPartialCod
+      ? `${storeName} — COD advance received for ${payload.orderNumber}`
+      : `${storeName} — Payment received for ${payload.orderNumber}`,
     html,
     text,
   });

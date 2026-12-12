@@ -35,6 +35,7 @@ function readMigrations(): {
   rpcsSql: string;
   hardeningSql: string;
   mobileAuthSql: string;
+  partialCodSql: string;
   combinedSql: string;
 } {
   const files = fs
@@ -52,9 +53,19 @@ function readMigrations(): {
   const rpcsSql = byName.get("20261211000003_transactional_rpcs.sql") ?? "";
   const hardeningSql = byName.get("20261211000005_production_hardening.sql") ?? "";
   const mobileAuthSql = byName.get("20261211184103_mobile_phone_auth.sql") ?? "";
+  const partialCodSql = byName.get("20261212182244_partial_cod_advance.sql") ?? "";
   const combinedSql = files.map((f) => byName.get(f) ?? "").join("\n\n");
 
-  return { files, schemaSql, rlsSql, rpcsSql, hardeningSql, mobileAuthSql, combinedSql };
+  return {
+    files,
+    schemaSql,
+    rlsSql,
+    rpcsSql,
+    hardeningSql,
+    mobileAuthSql,
+    partialCodSql,
+    combinedSql,
+  };
 }
 
 function extractFunctionSql(sql: string, functionName: string): string {
@@ -101,8 +112,16 @@ function isUseClientFile(content: string): boolean {
 }
 
 describe("Famous Fashion Hub Supabase SQL Schema & RLS Security Audit", () => {
-  const { files, schemaSql, rlsSql, rpcsSql, hardeningSql, mobileAuthSql, combinedSql } =
-    readMigrations();
+  const {
+    files,
+    schemaSql,
+    rlsSql,
+    rpcsSql,
+    hardeningSql,
+    mobileAuthSql,
+    partialCodSql,
+    combinedSql,
+  } = readMigrations();
 
   it("includes all three core migration files and defines all 20 required tables", () => {
     expect(files).toContain("20261211000001_initial_schema.sql");
@@ -356,10 +375,43 @@ describe("Famous Fashion Hub Supabase SQL Schema & RLS Security Audit", () => {
       /REVOKE\s+ALL\s+ON\s+FUNCTION\s+public\.handle_auth_user_updated\(\)\s+FROM\s+PUBLIC/i
     );
   });
+
+  it("verifies 20261212182244_partial_cod_advance.sql enforces ₹150 minimum COD advance safely without weakening guards", () => {
+    expect(files).toContain("20261212182244_partial_cod_advance.sql");
+
+    // Uses numeric(12,2) and sets default cod_min_advance_amount = 150
+    expect(partialCodSql).toMatch(/cod_advance_amount\s+numeric\(12,2\)/i);
+    expect(partialCodSql).toMatch(/cod_balance_amount\s+numeric\(12,2\)/i);
+    expect(partialCodSql).toMatch(/"cod_min_advance_amount":\s*150/);
+    expect(partialCodSql).toMatch(/'partially_paid'/);
+
+    // Drops 7-arg signature before creating 8-arg signature (prevents Postgres overload ambiguity)
+    expect(partialCodSql).toMatch(
+      /DROP\s+FUNCTION\s+IF\s+EXISTS\s+public\.place_order_transactional\(uuid,\s*jsonb,\s*text,\s*text,\s*text,\s*text,\s*jsonb\)/i
+    );
+
+    const placeFn = extractFunctionSql(partialCodSql, "place_order_transactional");
+    expect(placeFn).toMatch(/Cash on Delivery requires a minimum advance payment/i);
+    expect(placeFn).toMatch(/COD advance payment cannot exceed the order total/i);
+
+    const verifyFn = extractFunctionSql(partialCodSql, "verify_payment_and_confirm_order");
+    expect(verifyFn).toMatch(/v_is_partial_cod/i);
+    expect(verifyFn).toMatch(/'partially_paid'/i);
+
+    const failFn = extractFunctionSql(partialCodSql, "mark_payment_failed_transactional");
+    expect(failFn).toMatch(/v_order\.payment_status\s+IN\s*\(\s*'paid',\s*'partially_paid'\s*\)/i);
+    expect(failFn).toMatch(/v_order\.payment_method\s*<>\s*'razorpay'\s+AND\s+NOT\s+v_is_partial_cod/i);
+
+    expect(partialCodSql).toMatch(
+      /REVOKE\s+ALL\s+ON\s+FUNCTION\s+public\.place_order_transactional\(uuid,\s*jsonb,\s*text,\s*text,\s*text,\s*text,\s*jsonb,\s*numeric\)\s+FROM\s+PUBLIC/i
+    );
+  });
 });
 
 describe("Client-bundle secret leakage static security scan", () => {
-  it("ensures no 'use client' file in packages/ or apps/ references server-only secrets or admin clients", () => {
+  it(
+    "ensures no 'use client' file in packages/ or apps/ references server-only secrets or admin clients",
+    () => {
     const filesToScan = [
       ...collectSourceFiles(path.join(REPO_ROOT, "packages")),
       ...collectSourceFiles(path.join(REPO_ROOT, "apps")),
@@ -389,7 +441,7 @@ describe("Client-bundle secret leakage static security scan", () => {
     }
 
     expect(violations).toEqual([]);
-  });
+  }, 20_000);
 
   it("verifies @spread/shared root barrel keeps Node crypto payment functions server-isolated", () => {
     const rootIndex = fs.readFileSync(

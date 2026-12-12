@@ -444,7 +444,7 @@ export function RevenueChart({ orders, currency }: RevenueChartProps) {
           <div
             role="group"
             aria-label="Chart granularity"
-            className="inline-flex rounded-md border border-border-subtle bg-bg-secondary p-0.5"
+            className="inline-flex rounded-lg border border-border-subtle bg-bg-secondary/90 p-0.5 shadow-subtle"
           >
             {GRANULARITY_OPTIONS.map((opt) => (
               <button
@@ -544,7 +544,7 @@ export function RevenueChart({ orders, currency }: RevenueChartProps) {
         ) : (
           <div className="space-y-3">
             {/* Dedicated Inspector Strip (Accessible on Touch, Mobile & Keyboard without overlapping bars) */}
-            <div className="flex min-h-[38px] flex-wrap items-center justify-between gap-2 rounded-md border border-border-subtle bg-bg-secondary/70 px-3.5 py-2 text-xs">
+            <div className="flex min-h-[40px] flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-gradient-to-r from-bg-secondary/85 via-white to-accent-soft/45 px-4 py-2 text-xs shadow-subtle">
               {activeBucket ? (
                 <>
                   <span className="font-medium text-ink-secondary">{activeBucket.fullLabel}</span>

@@ -153,6 +153,7 @@ export const paymentMethodSchema = z.enum(["cod", "razorpay"]);
 export const paymentStatusSchema = z.enum([
   "unpaid",
   "pending",
+  "partially_paid",
   "paid",
   "failed",
   "refunded",
@@ -515,6 +516,7 @@ export const applyCouponSchema = z.object({
 export const checkoutSchema = z.object({
   shipping_address: shippingAddressSnapshotSchema,
   payment_method: paymentMethodSchema,
+  cod_advance_amount: nonNegativeMoneySchema.optional().nullable(),
   coupon_code: z
     .string()
     .trim()
@@ -627,12 +629,25 @@ export const taxConfigurationSchema = z.object({
   label: z.string().trim().min(1).max(40).default("GST"),
 });
 
-export const paymentSettingsSchema = z.object({
-  cod_enabled: z.boolean().default(true),
-  online_enabled: z.boolean().default(true),
-  razorpay_enabled: z.boolean().default(true),
-  cod_max_order_amount: nonNegativeMoneySchema.optional().nullable(),
-});
+export const paymentSettingsSchema = z
+  .object({
+    cod_enabled: z.boolean().default(true),
+    online_enabled: z.boolean().default(true),
+    razorpay_enabled: z.boolean().default(true),
+    cod_max_order_amount: nonNegativeMoneySchema.optional().nullable(),
+    cod_min_advance_amount: nonNegativeMoneySchema.optional().nullable(),
+  })
+  .refine(
+    (data) =>
+      data.cod_max_order_amount == null ||
+      data.cod_min_advance_amount == null ||
+      data.cod_max_order_amount === 0 ||
+      data.cod_min_advance_amount <= data.cod_max_order_amount,
+    {
+      message: "COD minimum advance cannot exceed COD maximum order amount.",
+      path: ["cod_min_advance_amount"],
+    }
+  );
 
 export const faqItemSchema = z.object({
   question: z.string().trim().min(3, "Question is required.").max(300),

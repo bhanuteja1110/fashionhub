@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { CheckCircle2, Package, Truck } from "lucide-react";
 import {
   formatCurrency,
+  isPartialCodOrder,
   isSupabaseConfigured,
   PAYMENT_METHOD_LABELS,
 } from "@spread/shared";
@@ -54,10 +55,13 @@ export default async function OrderConfirmationPage({
 
   const currency = settings.currency || "INR";
   const addr = order.shipping_address_snapshot;
+  const partialCod = isPartialCodOrder(order);
+  const codAdvanceAmount = Number(order.cod_advance_amount ?? 0);
+  const codBalanceAmount = Number(order.cod_balance_amount ?? 0);
 
   return (
     <div className="spread-container max-w-4xl py-10 lg:py-14">
-      <div className="rounded-xl border border-border-subtle bg-bg-primary p-6 shadow-subtle sm:p-8">
+      <div className="rounded-2xl border border-[#C7DAFA] bg-bg-primary p-6 shadow-floating ring-1 ring-inset ring-white/80 sm:p-8">
         <div className="flex flex-col items-start gap-4 border-b border-border-subtle pb-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3.5">
             <div className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#BBF7D0] bg-[#F0FDF4] text-[#16A34A]">
@@ -111,7 +115,26 @@ export default async function OrderConfirmationPage({
               </h2>
               <p className="mt-1.5 text-sm font-medium text-ink-primary">
                 {PAYMENT_METHOD_LABELS[order.payment_method] ?? order.payment_method}
+                {partialCod ? " (Partial Advance)" : ""}
               </p>
+              {partialCod ? (
+                <div className="mt-2.5 rounded-lg border border-accent/20 bg-accent-soft/60 px-3.5 py-2.5 text-xs">
+                  <p className="font-semibold text-ink-primary">
+                    Online Advance Paid:{" "}
+                    <span className="spread-tabular text-accent">
+                      {formatCurrency(codAdvanceAmount, currency)}
+                    </span>
+                  </p>
+                  {codBalanceAmount > 0 ? (
+                    <p className="mt-0.5 text-ink-secondary">
+                      Balance Payable on Delivery:{" "}
+                      <span className="spread-tabular font-semibold text-ink-primary">
+                        {formatCurrency(codBalanceAmount, currency)}
+                      </span>
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
 
             {settings.expected_delivery_text ? (
@@ -198,6 +221,22 @@ export default async function OrderConfirmationPage({
             <dt>Total</dt>
             <dd className="spread-tabular">{formatCurrency(order.total_amount, currency)}</dd>
           </div>
+          {partialCod ? (
+            <>
+              <div className="flex justify-between text-xs font-medium text-accent">
+                <dt>Advance Paid Online</dt>
+                <dd className="spread-tabular">
+                  {formatCurrency(codAdvanceAmount, currency)}
+                </dd>
+              </div>
+              <div className="flex justify-between text-xs font-semibold text-ink-primary">
+                <dt>Balance on Delivery (COD)</dt>
+                <dd className="spread-tabular">
+                  {formatCurrency(codBalanceAmount, currency)}
+                </dd>
+              </div>
+            </>
+          ) : null}
         </dl>
 
         <div className="mt-8 flex flex-wrap items-center gap-3">

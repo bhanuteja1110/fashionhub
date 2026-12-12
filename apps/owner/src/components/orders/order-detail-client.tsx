@@ -16,6 +16,7 @@ import {
 import {
   formatCurrency,
   getAllowedNextOrderStatuses,
+  isPartialCodOrder,
   ORDER_STATUS_LABELS,
   PAYMENT_METHOD_LABELS,
   type OrderStatus,
@@ -173,6 +174,20 @@ export function OrderDetailClient({
   }
 
   const latestPayment = payments[0] ?? null;
+  const razorpayPayment =
+    payments.find((p) => p.payment_gateway === "razorpay") ?? null;
+  const codPayment =
+    payments.find((p) => p.payment_gateway === "cod") ?? null;
+  const partialCod = isPartialCodOrder(order);
+  const codAdvanceAmount = Number(order.cod_advance_amount ?? 0);
+  const codBalanceAmount = Number(order.cod_balance_amount ?? 0);
+  const codCollectibleAmount = partialCod ? codBalanceAmount : Number(order.total_amount);
+  const canSettleCodBalance =
+    order.payment_method === "cod" &&
+    order.payment_status !== "paid" &&
+    order.order_status !== "cancelled" &&
+    (!partialCod || order.payment_status === "partially_paid") &&
+    isOwner;
   const addr = order.shipping_address_snapshot;
 
   return (
@@ -321,6 +336,22 @@ export function OrderDetailClient({
                       {formatCurrency(order.total_amount, currency)}
                     </dd>
                   </div>
+                  {partialCod ? (
+                    <>
+                      <div className="flex items-center justify-between text-xs font-medium text-accent">
+                        <dt>COD Online Advance</dt>
+                        <dd className="tabular-nums">
+                          {formatCurrency(codAdvanceAmount, currency)}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between text-xs font-semibold text-ink-primary">
+                        <dt>COD Balance on Delivery</dt>
+                        <dd className="tabular-nums">
+                          {formatCurrency(codBalanceAmount, currency)}
+                        </dd>
+                      </div>
+                    </>
+                  ) : null}
                 </dl>
               </div>
             </CardContent>
@@ -490,6 +521,7 @@ export function OrderDetailClient({
                 <span className="text-ink-secondary">Method</span>
                 <span className="font-medium text-ink-primary">
                   {PAYMENT_METHOD_LABELS[order.payment_method]}
+                  {partialCod ? " (Partial Advance)" : ""}
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -497,35 +529,56 @@ export function OrderDetailClient({
                 <PaymentStatusBadge status={order.payment_status} size="sm" />
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-ink-secondary">Amount</span>
+                <span className="text-ink-secondary">Order Total</span>
                 <span className="font-semibold tabular-nums text-ink-primary">
                   {formatCurrency(order.total_amount, currency)}
                 </span>
               </div>
 
-              {latestPayment?.gateway_order_id ? (
+              {partialCod ? (
+                <div className="space-y-2 rounded-lg border border-accent/20 bg-accent-soft/50 p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ink-secondary">Online Advance (Razorpay)</span>
+                    <span className="font-semibold tabular-nums text-accent">
+                      {formatCurrency(codAdvanceAmount, currency)}
+                      {razorpayPayment?.payment_status === "paid" ? " · Verified" : " · Pending"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ink-secondary">Balance on Delivery (COD)</span>
+                    <span className="font-semibold tabular-nums text-ink-primary">
+                      {formatCurrency(codBalanceAmount, currency)}
+                      {order.payment_status === "paid" || codPayment?.payment_status === "paid"
+                        ? " · Collected"
+                        : " · Due"}
+                    </span>
+                  </div>
+                </div>
+              ) : null}
+
+              {(razorpayPayment?.gateway_order_id || latestPayment?.gateway_order_id) ? (
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="text-ink-secondary">Gateway Order ID</span>
                   <span className="truncate font-mono text-ink-primary">
-                    {latestPayment.gateway_order_id}
+                    {razorpayPayment?.gateway_order_id || latestPayment?.gateway_order_id}
                   </span>
                 </div>
               ) : null}
 
-              {latestPayment?.gateway_payment_id ? (
+              {(razorpayPayment?.gateway_payment_id || latestPayment?.gateway_payment_id) ? (
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="text-ink-secondary">Payment ID</span>
                   <span className="truncate font-mono text-ink-primary">
-                    {latestPayment.gateway_payment_id}
+                    {razorpayPayment?.gateway_payment_id || latestPayment?.gateway_payment_id}
                   </span>
                 </div>
               ) : null}
 
-              {latestPayment?.transaction_reference ? (
+              {(codPayment?.transaction_reference || latestPayment?.transaction_reference) ? (
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="text-ink-secondary">Reference</span>
                   <span className="truncate font-mono text-ink-primary">
-                    {latestPayment.transaction_reference}
+                    {codPayment?.transaction_reference || latestPayment?.transaction_reference}
                   </span>
                 </div>
               ) : null}
@@ -547,9 +600,14 @@ export function OrderDetailClient({
                     webhook reconciliation. Manual paid overrides are disabled.
                   </span>
                 </div>
-              ) : order.payment_status !== "paid" &&
-                order.order_status !== "cancelled" &&
-                isOwner ? (
+              ) : partialCod && order.payment_status === "pending" ? (
+                <div className="mt-2 flex items-start gap-2 rounded-md border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs text-[#92400E]">
+                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />
+                  <span>
+                    Awaiting verified Razorpay advance payment ({formatCurrency(codAdvanceAmount, currency)}) before COD balance collection can be marked settled.
+                  </span>
+                </div>
+              ) : canSettleCodBalance ? (
                 <div className="pt-2">
                   <Button
                     variant="outline"
@@ -561,7 +619,9 @@ export function OrderDetailClient({
                     }}
                     leftIcon={<CheckCircle2 className="h-3.5 w-3.5 text-[#15803D]" />}
                   >
-                    Mark COD Cash Collected
+                    {partialCod
+                      ? `Mark COD Balance Collected (${formatCurrency(codCollectibleAmount, currency)})`
+                      : "Mark COD Cash Collected"}
                   </Button>
                 </div>
               ) : null}
@@ -656,8 +716,12 @@ export function OrderDetailClient({
           }
         }}
         size="sm"
-        title="Confirm Cash on Delivery Collection"
-        description={`Mark ${formatCurrency(order.total_amount, currency)} as collected in cash for COD order ${order.order_number}.`}
+        title={partialCod ? "Confirm COD Balance Collection" : "Confirm Cash on Delivery Collection"}
+        description={
+          partialCod
+            ? `Mark the remaining COD delivery balance of ${formatCurrency(codCollectibleAmount, currency)} as collected for order ${order.order_number} (${formatCurrency(codAdvanceAmount, currency)} already paid online).`
+            : `Mark ${formatCurrency(order.total_amount, currency)} as collected in cash for COD order ${order.order_number}.`
+        }
         footer={
           <>
             <Button

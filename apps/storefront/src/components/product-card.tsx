@@ -70,8 +70,8 @@ function ProductCardInner({
 
   return (
     <>
-      <article className="ffh-editorial-card group flex flex-col rounded-xl border border-border-subtle bg-white p-2 sm:p-2.5">
-        <div className="relative aspect-[4/5] w-full overflow-hidden rounded-lg border border-border-subtle/80 bg-bg-secondary">
+      <article className="ffh-editorial-card group flex flex-col rounded-2xl border border-border-subtle bg-white p-2 sm:p-2.5">
+        <div className="relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-border-subtle/80 bg-bg-secondary shadow-subtle">
           <Link
             href={productHref}
             prefetch={true}
@@ -143,7 +143,7 @@ function ProductCardInner({
             }
             aria-pressed={saved}
             className={cn(
-              "absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-full border bg-white/95 shadow-subtle backdrop-blur-sm transition-all duration-150 hover:scale-[1.06] active:scale-95 sm:right-2.5 sm:top-2.5 sm:h-9 sm:w-9",
+              "absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-full border bg-white/95 shadow-card backdrop-blur-md transition-all duration-150 hover:scale-[1.08] hover:shadow-elevated active:scale-95 sm:right-2.5 sm:top-2.5 sm:h-9 sm:w-9",
               saved
                 ? "border-[#FECACA] text-[#DC2626]"
                 : "border-border-subtle text-ink-secondary hover:border-accent hover:text-accent"
@@ -156,11 +156,11 @@ function ProductCardInner({
           </button>
 
           {/* Quick View trigger — desktop/tablet hover & focus overlay */}
-          <div className="hidden sm:block sm:absolute sm:inset-x-2.5 sm:bottom-2.5 sm:opacity-0 sm:transition-all sm:duration-200 sm:translate-y-1 sm:group-hover:translate-y-0 sm:group-hover:opacity-100 sm:focus-within:translate-y-0 sm:focus-within:opacity-100">
+          <div className="hidden sm:block sm:absolute sm:inset-x-2.5 sm:bottom-2.5 sm:opacity-0 sm:transition-all sm:duration-200 sm:translate-y-1.5 sm:group-hover:translate-y-0 sm:group-hover:opacity-100 sm:focus-within:translate-y-0 sm:focus-within:opacity-100">
             <button
               type="button"
               onClick={handleOpenQuickView}
-              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-accent/25 bg-white/95 px-3 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-ink-primary shadow-card backdrop-blur-sm transition-all duration-150 hover:border-accent hover:bg-accent hover:text-white active:scale-[0.98]"
+              className="ffh-glass-surface inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-accent/25 px-3 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-ink-primary transition-all duration-150 hover:border-accent hover:bg-accent hover:text-white hover:shadow-glow-accent active:scale-[0.98]"
             >
               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
               Quick View

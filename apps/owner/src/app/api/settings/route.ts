@@ -68,6 +68,7 @@ export async function PATCH(request: Request) {
     online_enabled: parsed.data.payment_settings.online_enabled,
     razorpay_enabled: parsed.data.payment_settings.razorpay_enabled,
     cod_max_order_amount: parsed.data.payment_settings.cod_max_order_amount ?? null,
+    cod_min_advance_amount: parsed.data.payment_settings.cod_min_advance_amount ?? 0,
   };
 
   const payload = {

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import {
   createSupabaseAdminClient,
+  isPartialCodOrder,
   isRazorpayConfigured,
   isSupabaseAdminConfigured,
   isSupabaseConfigured,
@@ -60,7 +61,7 @@ export async function POST(request: NextRequest) {
   const { data: order } = await supabase
     .from("orders")
     .select(
-      "id, order_number, total_amount, payment_method, order_status, payment_status, customer_name_snapshot, customer_email_snapshot"
+      "id, order_number, total_amount, cod_advance_amount, cod_balance_amount, payment_method, order_status, payment_status, customer_name_snapshot, customer_email_snapshot"
     )
     .eq("id", order_id)
     .eq("user_id", user.id)
@@ -70,14 +71,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Order not found." }, { status: 404 });
   }
 
-  if (order.payment_method !== "razorpay") {
+  const partialCod = isPartialCodOrder(order);
+
+  if (order.payment_method !== "razorpay" && !partialCod) {
     return NextResponse.json(
-      { error: "Razorpay verification is only valid for online payment orders." },
+      { error: "Razorpay verification is only valid for online or Partial COD advance orders." },
       { status: 400 }
     );
   }
 
-  if (order.order_status === "cancelled" && order.payment_status !== "paid") {
+  if (
+    order.order_status === "cancelled" &&
+    order.payment_status !== "paid" &&
+    order.payment_status !== "partially_paid"
+  ) {
     return NextResponse.json(
       { error: "Cannot verify payment for a cancelled order." },
       { status: 400 }
@@ -86,11 +93,12 @@ export async function POST(request: NextRequest) {
 
   const admin = createSupabaseAdminClient();
 
-  // Bind razorpay_order_id strictly to the latest payment row for this order (blocks cross-order replay)
+  // Bind razorpay_order_id strictly to the latest Razorpay payment row for this order (blocks cross-order replay)
   const { data: latestPayment, error: paymentLookupError } = await admin
     .from("payments")
     .select("id, gateway_order_id, payment_status")
     .eq("order_id", order_id)
+    .eq("payment_gateway", "razorpay")
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -146,8 +154,10 @@ export async function POST(request: NextRequest) {
       customerName: order.customer_name_snapshot,
       customerEmail: order.customer_email_snapshot,
       totalAmount: order.total_amount,
+      codAdvanceAmount: partialCod ? Number(order.cod_advance_amount) : undefined,
+      codBalanceAmount: partialCod ? Number(order.cod_balance_amount) : undefined,
       currency: settings.currency,
-      paymentMethod: "razorpay",
+      paymentMethod: order.payment_method,
       storeName: settings.store_name,
     });
   }

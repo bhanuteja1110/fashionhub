@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   addMoney,
+  calculateCodAdvanceSplit,
   calculateDiscountPercent,
   calculateOrderTotals,
   calculateShippingCharge,
   calculateTaxAmount,
+  DEFAULT_COD_MIN_ADVANCE_AMOUNT,
   formatCurrency,
   fromMinorUnits,
   getEffectiveVariantPrice,
@@ -440,6 +442,103 @@ describe("Full calculateOrderTotals scenarios", () => {
     expect(empty.shippingCharge).toBe(0);
     expect(empty.taxAmount).toBe(0);
     expect(empty.totalAmount).toBe(0);
+  });
+});
+
+describe("Partial COD minimum advance split", () => {
+  it("defaults to ₹150 upfront online advance and computes remaining balance on delivery", () => {
+    expect(DEFAULT_COD_MIN_ADVANCE_AMOUNT).toBe(150);
+
+    const split = calculateCodAdvanceSplit({
+      totalAmount: 1299,
+      minAdvanceConfig: DEFAULT_COD_MIN_ADVANCE_AMOUNT,
+    });
+
+    expect(split).toEqual({
+      requiredMinAdvance: 150,
+      advanceAmount: 150,
+      balanceOnDelivery: 1149,
+      requiresOnlineAdvance: true,
+      isValid: true,
+    });
+  });
+
+  it("allows customer to pay more than the ₹150 minimum upfront up to the full total", () => {
+    const split = calculateCodAdvanceSplit({
+      totalAmount: 1299.5,
+      minAdvanceConfig: 150,
+      requestedAdvance: 500.25,
+    });
+
+    expect(split.isValid).toBe(true);
+    expect(split.advanceAmount).toBe(500.25);
+    expect(split.balanceOnDelivery).toBe(799.25);
+
+    const fullUpfront = calculateCodAdvanceSplit({
+      totalAmount: 1299,
+      minAdvanceConfig: 150,
+      requestedAdvance: 1299,
+    });
+    expect(fullUpfront.isValid).toBe(true);
+    expect(fullUpfront.balanceOnDelivery).toBe(0);
+  });
+
+  it("rejects requested advance below ₹150 or exceeding order total", () => {
+    const tooLow = calculateCodAdvanceSplit({
+      totalAmount: 1299,
+      minAdvanceConfig: 150,
+      requestedAdvance: 149.99,
+    });
+    expect(tooLow.isValid).toBe(false);
+    expect(tooLow.errorMessage).toMatch(/150/);
+
+    const tooHigh = calculateCodAdvanceSplit({
+      totalAmount: 500,
+      minAdvanceConfig: 150,
+      requestedAdvance: 501,
+    });
+    expect(tooHigh.isValid).toBe(false);
+    expect(tooHigh.errorMessage).toMatch(/exceed/i);
+  });
+
+  it("clamps required minimum advance to the order total when order is below ₹150", () => {
+    const smallOrder = calculateCodAdvanceSplit({
+      totalAmount: 120,
+      minAdvanceConfig: 150,
+    });
+    expect(smallOrder.isValid).toBe(true);
+    expect(smallOrder.requiredMinAdvance).toBe(120);
+    expect(smallOrder.advanceAmount).toBe(120);
+    expect(smallOrder.balanceOnDelivery).toBe(0);
+
+    const smallOrderTooLow = calculateCodAdvanceSplit({
+      totalAmount: 120,
+      minAdvanceConfig: 150,
+      requestedAdvance: 100,
+    });
+    expect(smallOrderTooLow.isValid).toBe(false);
+  });
+
+  it("supports classic zero-advance COD when minAdvanceConfig is 0 or null", () => {
+    expect(
+      calculateCodAdvanceSplit({ totalAmount: 999, minAdvanceConfig: 0 })
+    ).toEqual({
+      requiredMinAdvance: 0,
+      advanceAmount: 0,
+      balanceOnDelivery: 999,
+      requiresOnlineAdvance: false,
+      isValid: true,
+    });
+
+    expect(
+      calculateCodAdvanceSplit({ totalAmount: 999, minAdvanceConfig: null })
+    ).toEqual({
+      requiredMinAdvance: 0,
+      advanceAmount: 0,
+      balanceOnDelivery: 999,
+      requiresOnlineAdvance: false,
+      isValid: true,
+    });
   });
 });
 

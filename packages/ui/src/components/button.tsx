@@ -24,17 +24,17 @@ export interface ButtonProps
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "border border-[var(--btn-primary-border,var(--btn-primary-bg,#111318))] bg-[var(--btn-primary-bg,#111318)] text-white shadow-subtle hover:border-[var(--btn-primary-hover,#232730)] hover:bg-[var(--btn-primary-hover,#232730)] active:brightness-95 focus-visible:ring-accent",
+    "border border-[var(--btn-primary-border,var(--btn-primary-bg,#1D4ED8))] bg-[var(--btn-primary-bg,#1D4ED8)] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_2px_6px_-1px_rgba(11,23,54,0.16)] hover:-translate-y-[1px] hover:border-[var(--btn-primary-hover,#173CB3)] hover:bg-[var(--btn-primary-hover,#173CB3)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.24),0_8px_20px_-4px_rgb(var(--accent-rgb,29_78_216)/0.42)] active:translate-y-0 active:brightness-95 focus-visible:ring-accent",
   accent:
-    "border border-transparent bg-accent text-white shadow-subtle hover:bg-accent-hover active:brightness-95 focus-visible:ring-accent",
+    "border border-transparent bg-accent text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_2px_6px_-1px_rgb(var(--accent-rgb,29_78_216)/0.28)] hover:-translate-y-[1px] hover:bg-accent-hover hover:shadow-[0_8px_20px_-4px_rgb(var(--accent-rgb,29_78_216)/0.45)] active:translate-y-0 active:brightness-95 focus-visible:ring-accent",
   secondary:
-    "border border-transparent bg-bg-secondary text-ink-primary hover:bg-bg-tertiary active:brightness-95 focus-visible:ring-accent",
+    "border border-border-subtle/60 bg-bg-secondary text-ink-primary shadow-subtle hover:border-border-strong hover:bg-bg-tertiary active:brightness-95 focus-visible:ring-accent",
   outline:
-    "border border-border-subtle bg-bg-primary text-ink-primary shadow-subtle hover:border-border-strong hover:bg-bg-secondary active:bg-bg-tertiary focus-visible:ring-accent",
+    "border border-border-subtle bg-bg-primary text-ink-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_1px_3px_rgba(11,23,54,0.06)] hover:-translate-y-[1px] hover:border-accent/40 hover:bg-bg-secondary hover:shadow-card active:translate-y-0 active:bg-bg-tertiary focus-visible:ring-accent",
   ghost:
     "border border-transparent bg-transparent text-ink-primary hover:bg-bg-secondary active:bg-bg-tertiary focus-visible:ring-accent",
   danger:
-    "border border-transparent bg-status-error text-white shadow-subtle hover:bg-[#B91C1C] active:bg-[#991B1B] focus-visible:ring-status-error",
+    "border border-transparent bg-status-error text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_2px_6px_-1px_rgba(220,38,38,0.28)] hover:-translate-y-[1px] hover:bg-[#B91C1C] hover:shadow-[0_8px_18px_-4px_rgba(220,38,38,0.4)] active:translate-y-0 active:bg-[#991B1B] focus-visible:ring-status-error",
 };
 
 const sizeClasses: Record<ButtonSize, string> = {

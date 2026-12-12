@@ -19,6 +19,7 @@ const ORDER_VARIANT_MAP: Record<OrderStatus, BadgeVariant> = {
 const PAYMENT_VARIANT_MAP: Record<PaymentStatus, BadgeVariant> = {
   unpaid: "secondary",
   pending: "warning",
+  partially_paid: "accent",
   paid: "success",
   failed: "error",
   refunded: "outline",

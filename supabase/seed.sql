@@ -71,7 +71,7 @@ INSERT INTO public.store_settings (
   999.00,
   '3–5 business days across India',
   '{"enabled": true, "rate_percent": 18, "inclusive": true, "label": "GST (Included)"}'::jsonb,
-  '{"cod_enabled": true, "online_enabled": true, "razorpay_enabled": true, "cod_max_order_amount": 50000}'::jsonb,
+  '{"cod_enabled": true, "online_enabled": true, "razorpay_enabled": true, "cod_max_order_amount": 50000, "cod_min_advance_amount": 150}'::jsonb,
   'We accept easy returns and exchanges within 14 days of delivery for unused items in original packaging with tags intact. Refunds are issued to the original payment method within 5–7 business days after inspection.',
   'Orders may be cancelled directly from your account before they move to Processing or Packed status. Once shipped, orders cannot be cancelled and may be returned after delivery under our 14-day return policy.',
   'All orders are dispatched within 24–48 business hours from our Bengaluru fulfillment center. Orders above ₹999 qualify for complimentary standard shipping; orders below ₹999 carry a flat ₹99 shipping fee. Live tracking is emailed as soon as your parcel ships.',
@@ -81,7 +81,7 @@ INSERT INTO public.store_settings (
   '[
     {"question": "How long does shipping take?", "answer": "Orders ship within 24–48 business hours and arrive within 3–5 business days across major Indian cities."},
     {"question": "When do I qualify for free shipping?", "answer": "Orders with a post-discount subtotal of ₹999 or more automatically receive free shipping."},
-    {"question": "Which payment methods are accepted?", "answer": "We support Cash on Delivery (COD) as well as secure online payments via UPI, cards, and netbanking through Razorpay when enabled."},
+    {"question": "Which payment methods are accepted?", "answer": "We support secure online payments via UPI, cards, and netbanking through Razorpay, as well as Partial Cash on Delivery (COD) with a minimum ₹150 upfront advance paid online and the remaining balance payable on delivery."},
     {"question": "Can I cancel my order?", "answer": "Yes. You can cancel your order directly from Account → Orders while it is in Pending or Confirmed status."},
     {"question": "How do returns and refunds work?", "answer": "Unused items in original condition can be returned within 14 days of delivery. Approved refunds are processed within 5–7 business days."},
     {"question": "How do I track my shipment?", "answer": "Once your order is marked Shipped, your courier partner and tracking number appear on your order detail page."}

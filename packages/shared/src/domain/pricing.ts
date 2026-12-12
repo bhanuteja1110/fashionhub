@@ -213,6 +213,88 @@ export function calculateOrderTotals(params: {
   };
 }
 
+export const DEFAULT_COD_MIN_ADVANCE_AMOUNT = 150;
+
+export interface CodAdvanceSplit {
+  /** Minimum advance required by store settings (clamped to totalAmount). */
+  requiredMinAdvance: number;
+  /** Upfront amount to collect online before dispatching COD order. */
+  advanceAmount: number;
+  /** Remaining cash/UPI balance to collect on delivery. */
+  balanceOnDelivery: number;
+  /** True when an upfront online advance payment is required to confirm COD. */
+  requiresOnlineAdvance: boolean;
+  /** True when requestedAdvance satisfies [requiredMinAdvance, totalAmount]. */
+  isValid: boolean;
+  /** Validation error message when isValid is false. */
+  errorMessage?: string;
+}
+
+/**
+ * Deterministic Partial COD advance split calculation mirroring place_order_transactional().
+ * Enforces a minimum upfront online advance (default ₹150) while allowing the customer
+ * to optionally pay more upfront (up to the full order total).
+ */
+export function calculateCodAdvanceSplit(params: {
+  totalAmount: number;
+  minAdvanceConfig: number | null | undefined;
+  requestedAdvance?: number | null;
+}): CodAdvanceSplit {
+  const totalMinor = Math.max(0, toMinorUnits(params.totalAmount));
+  const total = fromMinorUnits(totalMinor);
+  const configuredMinMinor = Math.max(0, toMinorUnits(params.minAdvanceConfig ?? 0));
+
+  if (configuredMinMinor <= 0 || totalMinor <= 0) {
+    return {
+      requiredMinAdvance: 0,
+      advanceAmount: 0,
+      balanceOnDelivery: total,
+      requiresOnlineAdvance: false,
+      isValid: true,
+    };
+  }
+
+  const requiredMinMinor = Math.min(totalMinor, configuredMinMinor);
+  const requiredMinAdvance = fromMinorUnits(requiredMinMinor);
+
+  const requestedRaw = params.requestedAdvance;
+  const hasExplicitRequest = requestedRaw !== undefined && requestedRaw !== null;
+  const chosenMinor = hasExplicitRequest ? toMinorUnits(requestedRaw) : requiredMinMinor;
+  const chosenAdvance = fromMinorUnits(chosenMinor);
+
+  if (hasExplicitRequest && (!Number.isFinite(requestedRaw) || chosenMinor < requiredMinMinor)) {
+    return {
+      requiredMinAdvance,
+      advanceAmount: chosenAdvance,
+      balanceOnDelivery: fromMinorUnits(Math.max(0, totalMinor - Math.max(0, chosenMinor))),
+      requiresOnlineAdvance: true,
+      isValid: false,
+      errorMessage: `Minimum COD advance payment is ${formatCurrency(requiredMinAdvance)}.`,
+    };
+  }
+
+  if (hasExplicitRequest && chosenMinor > totalMinor) {
+    return {
+      requiredMinAdvance,
+      advanceAmount: chosenAdvance,
+      balanceOnDelivery: 0,
+      requiresOnlineAdvance: true,
+      isValid: false,
+      errorMessage: `COD advance payment cannot exceed the order total of ${formatCurrency(total)}.`,
+    };
+  }
+
+  const balanceOnDelivery = fromMinorUnits(Math.max(0, totalMinor - chosenMinor));
+
+  return {
+    requiredMinAdvance,
+    advanceAmount: chosenAdvance,
+    balanceOnDelivery,
+    requiresOnlineAdvance: true,
+    isValid: true,
+  };
+}
+
 /**
  * Format a numeric monetary value for UI display (defaults to INR / en-IN).
  */

@@ -85,7 +85,7 @@ export function LoginForm({ storeUrl }: { storeUrl: string }) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-bg-secondary px-4 py-12">
+    <div className="ffh-owner-canvas flex min-h-screen flex-col items-center justify-center px-4 py-12">
       <div className="w-full max-w-[420px] space-y-6">
         <div className="flex flex-col items-center text-center">
           <BrandLogo size="lg" subtitle="Owner" />
@@ -97,7 +97,7 @@ export function LoginForm({ storeUrl }: { storeUrl: string }) {
           </p>
         </div>
 
-        <Card>
+        <Card elevation="raised">
           <CardContent className="space-y-5 p-6">
             {serverError ? (
               <Alert variant="error" title="Sign in failed" description={serverError} />

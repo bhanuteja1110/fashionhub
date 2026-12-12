@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import {
   createSupabaseAdminClient,
+  isPartialCodOrder,
   isSupabaseAdminConfigured,
   isSupabaseConfigured,
 } from "@spread/shared";
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
   // Confirm order belongs to the authenticated customer and is eligible for online payment failure
   const { data: order } = await supabase
     .from("orders")
-    .select("id, payment_method, order_status, payment_status")
+    .select("id, payment_method, cod_advance_amount, order_status, payment_status")
     .eq("id", parsed.data.order_id)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -57,16 +58,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Order not found." }, { status: 404 });
   }
 
-  if (order.payment_method !== "razorpay") {
+  if (order.payment_method !== "razorpay" && !isPartialCodOrder(order)) {
     return NextResponse.json(
-      { error: "Payment failure reporting is only valid for online Razorpay orders." },
+      { error: "Payment failure reporting is only valid for online or Partial COD advance orders." },
       { status: 400 }
     );
   }
 
-  if (order.payment_status === "paid") {
+  if (order.payment_status === "paid" || order.payment_status === "partially_paid") {
     return NextResponse.json(
-      { error: "Cannot mark an already paid order as failed." },
+      { error: "Cannot mark an already paid or advance-verified order as failed." },
       { status: 400 }
     );
   }

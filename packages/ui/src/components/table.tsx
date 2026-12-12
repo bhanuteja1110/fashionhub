@@ -11,7 +11,7 @@ export const Table = React.forwardRef<HTMLTableElement, TableProps>(
     return (
       <div
         className={cn(
-          "spread-scrollbar w-full overflow-x-auto rounded-lg border border-border-subtle bg-bg-primary shadow-subtle",
+          "spread-scrollbar w-full overflow-x-auto rounded-xl border border-border-subtle bg-bg-primary shadow-card ring-1 ring-inset ring-white/80",
           wrapperClassName
         )}
       >
@@ -38,7 +38,7 @@ export const TableHeader = React.forwardRef<
     <thead
       ref={ref}
       className={cn(
-        "border-b border-border-subtle bg-bg-secondary/80",
+        "border-b border-border-subtle bg-bg-secondary/90",
         className
       )}
       {...props}

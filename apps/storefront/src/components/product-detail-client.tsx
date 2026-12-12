@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Truck,
+  Wallet,
   Zap,
   ZoomIn,
 } from "lucide-react";
@@ -201,13 +202,17 @@ export function ProductDetailClient({
   const specEntries = Object.entries(product.specifications ?? {}).filter(
     ([k, v]) => k.trim() && String(v).trim()
   );
+  const codMinAdvance = Math.max(
+    0,
+    Number(settings.payment_settings.cod_min_advance_amount ?? 0)
+  );
 
   return (
     <div className="space-y-14">
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
         {/* Left: Image Gallery + Lightbox Trigger */}
-        <div className="space-y-3 lg:col-span-7">
-          <div className="group relative aspect-[4/5] w-full overflow-hidden rounded-xl border border-border-subtle bg-bg-secondary">
+        <div className="space-y-3.5 lg:col-span-7">
+          <div className="group relative aspect-[4/5] w-full overflow-hidden rounded-2xl border border-[#C7DAFA] bg-bg-secondary shadow-floating ring-1 ring-inset ring-white/80">
             <StoreImage
               key={currentImage?.url ?? "empty"}
               src={currentImage?.url}
@@ -293,7 +298,7 @@ export function ProductDetailClient({
 
         {/* Right: Product Info, Variant Selectors, Actions */}
         <div className="lg:col-span-5">
-          <div className="sticky top-24 space-y-6">
+          <div className="ffh-surface-elevated sticky top-24 space-y-6 rounded-2xl border border-[#C7DAFA] bg-white p-6 sm:p-7">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 {product.brand ? (
@@ -510,7 +515,7 @@ export function ProductDetailClient({
             </div>
 
             {/* Delivery & Trust Summary */}
-            <div className="space-y-2.5 rounded-lg border border-border-subtle bg-bg-secondary p-4 text-xs text-ink-secondary">
+            <div className="space-y-2.5 rounded-xl border border-border-subtle bg-gradient-to-br from-bg-secondary/90 to-accent-soft/45 p-4 text-xs text-ink-secondary shadow-subtle">
               <div className="flex items-center gap-2.5 text-ink-primary">
                 <Truck className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
                 <span>
@@ -526,6 +531,18 @@ export function ProductDetailClient({
                 <p className="pl-6">
                   Estimated delivery: {settings.expected_delivery_text}
                 </p>
+              ) : null}
+              {settings.payment_settings.cod_enabled && codMinAdvance > 0 ? (
+                <div className="flex items-center gap-2.5 text-ink-primary">
+                  <Wallet className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                  <span>
+                    Cash on Delivery available with minimum{" "}
+                    <strong className="font-semibold text-accent">
+                      {formatCurrency(codMinAdvance, currency)}
+                    </strong>{" "}
+                    upfront online advance
+                  </span>
+                </div>
               ) : null}
               <div className="flex items-center gap-2.5 text-ink-primary">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />

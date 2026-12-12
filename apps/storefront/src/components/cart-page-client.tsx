@@ -103,13 +103,17 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
     settings.free_shipping_threshold > 0
       ? Math.min(100, Math.round((totals.subtotal / settings.free_shipping_threshold) * 100))
       : 100;
+  const codMinAdvance = Math.max(
+    0,
+    Number(settings.payment_settings.cod_min_advance_amount ?? 0)
+  );
 
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
       {/* Cart Items */}
       <div className="space-y-4 lg:col-span-8">
         {settings.free_shipping_threshold > 0 ? (
-          <div className="rounded-lg border border-border-subtle bg-bg-secondary p-4">
+          <div className="ffh-surface-elevated rounded-xl border border-[#C7DAFA] bg-gradient-to-r from-[#F4F8FF] via-white to-[#EEF4FF] p-4">
             <div className="flex items-center gap-2.5 text-sm">
               <Truck className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
               {totals.qualifiesForFreeShipping ? (
@@ -143,7 +147,7 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
           />
         ) : null}
 
-        <div className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-bg-primary">
+        <div className="ffh-surface-elevated divide-y divide-border-subtle rounded-2xl border border-border-subtle bg-bg-primary">
           {items.map((item) => {
             const maxQty =
               item.track_inventory && !item.continue_selling_out_of_stock
@@ -276,8 +280,8 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
 
       {/* Order Summary */}
       <div className="lg:col-span-4">
-        <div className="sticky top-24 rounded-lg border border-border-subtle bg-bg-primary p-6 shadow-subtle">
-          <h2 className="text-base font-semibold tracking-[-0.015em] text-ink-primary">
+        <div className="sticky top-24 rounded-2xl border border-[#C7DAFA] bg-bg-primary p-6 shadow-floating ring-1 ring-inset ring-white/80">
+          <h2 className="font-display text-base font-semibold tracking-[-0.015em] text-ink-primary">
             Order Summary
           </h2>
 
@@ -319,6 +323,17 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
           <p className="mt-1 text-xs text-ink-secondary">
             Coupons and exact delivery totals are confirmed at checkout.
           </p>
+
+          {settings.payment_settings.cod_enabled && codMinAdvance > 0 ? (
+            <div className="mt-4 rounded-xl border border-accent/20 bg-accent-soft/60 px-3.5 py-2.5 text-xs text-ink-primary">
+              <span className="font-semibold text-accent">Partial COD Available:</span>{" "}
+              Pay minimum{" "}
+              <strong className="spread-tabular">
+                {formatCurrency(Math.min(totals.totalAmount, codMinAdvance), currency)}
+              </strong>{" "}
+              upfront online &amp; balance on delivery.
+            </div>
+          ) : null}
 
           <div className="mt-6 space-y-2.5">
             <Button

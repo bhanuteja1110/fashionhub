@@ -5,6 +5,7 @@ import { ArrowLeft, CheckCircle2, Clock, Truck } from "lucide-react";
 import {
   canCustomerCancelOrder,
   formatCurrency,
+  isPartialCodOrder,
   ORDER_STATUS_LABELS,
   PAYMENT_METHOD_LABELS,
 } from "@spread/shared";
@@ -42,6 +43,9 @@ export default async function AccountOrderDetailPage({
   const addr = order.shipping_address_snapshot;
   const latestPayment = order.payments[0] ?? null;
   const cancellable = canCustomerCancelOrder(order.order_status);
+  const partialCod = isPartialCodOrder(order);
+  const codAdvanceAmount = Number(order.cod_advance_amount ?? 0);
+  const codBalanceAmount = Number(order.cod_balance_amount ?? 0);
 
   return (
     <div className="space-y-6">
@@ -102,7 +106,7 @@ export default async function AccountOrderDetailPage({
       ) : null}
 
       {/* Immutable Item Snapshots */}
-      <section className="rounded-lg border border-border-subtle bg-bg-primary p-6">
+      <section className="ffh-surface-elevated rounded-xl border border-border-subtle bg-bg-primary p-6">
         <h2 className="text-sm font-semibold text-ink-primary">Order Items</h2>
         <ul className="mt-4 divide-y divide-[#E7E9EE]">
           {order.items.map((item) => {
@@ -175,12 +179,32 @@ export default async function AccountOrderDetailPage({
             <dt>Total</dt>
             <dd className="spread-tabular">{formatCurrency(order.total_amount, currency)}</dd>
           </div>
+          {partialCod ? (
+            <>
+              <div className="flex justify-between text-xs font-medium text-accent">
+                <dt>Online Advance Paid</dt>
+                <dd className="spread-tabular">
+                  {formatCurrency(codAdvanceAmount, currency)}
+                </dd>
+              </div>
+              <div className="flex justify-between text-xs font-semibold text-ink-primary">
+                <dt>
+                  {order.payment_status === "paid"
+                    ? "COD Balance (Collected)"
+                    : "COD Balance Payable on Delivery"}
+                </dt>
+                <dd className="spread-tabular">
+                  {formatCurrency(codBalanceAmount, currency)}
+                </dd>
+              </div>
+            </>
+          ) : null}
         </dl>
       </section>
 
       {/* Delivery Address Snapshot & Payment Details */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        <section className="rounded-lg border border-border-subtle bg-bg-primary p-6">
+        <section className="ffh-surface-elevated rounded-xl border border-border-subtle bg-bg-primary p-6">
           <h2 className="text-sm font-semibold text-ink-primary">
             Delivery Address Snapshot
           </h2>
@@ -199,13 +223,14 @@ export default async function AccountOrderDetailPage({
           </div>
         </section>
 
-        <section className="rounded-lg border border-border-subtle bg-bg-primary p-6">
+        <section className="ffh-surface-elevated rounded-xl border border-border-subtle bg-bg-primary p-6">
           <h2 className="text-sm font-semibold text-ink-primary">Payment Details</h2>
           <dl className="mt-3 space-y-2 text-sm">
             <div className="flex justify-between gap-2">
               <dt className="text-ink-secondary">Method</dt>
               <dd className="font-medium text-ink-primary">
                 {PAYMENT_METHOD_LABELS[order.payment_method] ?? order.payment_method}
+                {partialCod ? " (Partial Advance)" : ""}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
@@ -214,6 +239,24 @@ export default async function AccountOrderDetailPage({
                 <PaymentStatusBadge status={order.payment_status} />
               </dd>
             </div>
+            {partialCod ? (
+              <div className="mt-2 rounded-lg border border-accent/20 bg-accent-soft/55 p-3 text-xs">
+                <div className="flex justify-between gap-2">
+                  <span className="text-ink-secondary">Online Advance</span>
+                  <span className="spread-tabular font-semibold text-accent">
+                    {formatCurrency(codAdvanceAmount, currency)}
+                  </span>
+                </div>
+                <div className="mt-1 flex justify-between gap-2">
+                  <span className="text-ink-secondary">
+                    {order.payment_status === "paid" ? "COD Balance Paid" : "Due on Delivery"}
+                  </span>
+                  <span className="spread-tabular font-semibold text-ink-primary">
+                    {formatCurrency(codBalanceAmount, currency)}
+                  </span>
+                </div>
+              </div>
+            ) : null}
             {latestPayment?.transaction_reference || latestPayment?.gateway_payment_id ? (
               <div className="flex justify-between gap-2">
                 <dt className="text-ink-secondary">Reference</dt>
@@ -233,7 +276,7 @@ export default async function AccountOrderDetailPage({
       </div>
 
       {/* Full Order Status Timeline */}
-      <section className="rounded-lg border border-border-subtle bg-bg-primary p-6">
+      <section className="ffh-surface-elevated rounded-xl border border-border-subtle bg-bg-primary p-6">
         <h2 className="text-sm font-semibold text-ink-primary">Order Timeline</h2>
         {order.status_history.length > 0 ? (
           <ol className="mt-4 space-y-4">

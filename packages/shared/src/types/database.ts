@@ -23,7 +23,13 @@ export type OrderStatus =
   | "delivered"
   | "cancelled";
 export type PaymentMethod = "cod" | "razorpay";
-export type PaymentStatus = "unpaid" | "pending" | "paid" | "failed" | "refunded";
+export type PaymentStatus =
+  | "unpaid"
+  | "pending"
+  | "partially_paid"
+  | "paid"
+  | "failed"
+  | "refunded";
 export type DiscountType = "percentage" | "fixed";
 export type StockStatus = "in_stock" | "low_stock" | "out_of_stock";
 
@@ -39,6 +45,7 @@ export interface PaymentSettings {
   online_enabled: boolean;
   razorpay_enabled: boolean;
   cod_max_order_amount?: number | null;
+  cod_min_advance_amount?: number | null;
 }
 
 export interface FaqItem {
@@ -282,6 +289,8 @@ export interface Order {
   discount_amount: number;
   tax_amount: number;
   total_amount: number;
+  cod_advance_amount: number;
+  cod_balance_amount: number;
   coupon_code: string | null;
   shipping_address_snapshot: ShippingAddressSnapshot;
   customer_name_snapshot: string;
@@ -406,6 +415,8 @@ export interface PlaceOrderRpcResult {
   shipping_charge: number;
   tax_amount: number;
   total_amount: number;
+  cod_advance_amount: number;
+  cod_balance_amount: number;
   coupon_code: string | null;
   idempotent_replay: boolean;
 }
@@ -756,6 +767,8 @@ export type Database = {
           | "shipping_charge"
           | "discount_amount"
           | "tax_amount"
+          | "cod_advance_amount"
+          | "cod_balance_amount"
           | "coupon_code"
           | "courier_name"
           | "tracking_number"
@@ -772,6 +785,8 @@ export type Database = {
           shipping_charge?: number;
           discount_amount?: number;
           tax_amount?: number;
+          cod_advance_amount?: number;
+          cod_balance_amount?: number;
           coupon_code?: string | null;
           courier_name?: string | null;
           tracking_number?: string | null;
@@ -1001,6 +1016,7 @@ export type Database = {
           p_coupon_code?: string | null;
           p_notes?: string | null;
           p_items?: { variant_id: string; quantity: number }[] | null;
+          p_cod_advance_amount?: number | null;
         };
         Returns: PlainRecord<PlaceOrderRpcResult>;
       };

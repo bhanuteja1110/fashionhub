@@ -4,6 +4,7 @@ import {
   checkoutSchema,
   createRateLimiter,
   createSupabaseAdminClient,
+  formatCurrency,
   getClientIp,
   isRazorpayConfigured,
   isSupabaseAdminConfigured,
@@ -64,14 +65,46 @@ export async function POST(request: NextRequest) {
   }
 
   const settings = await getStoreSettings();
-  const { shipping_address, payment_method, coupon_code, notes, idempotency_key, items } =
-    parsed.data;
+  const {
+    shipping_address,
+    payment_method,
+    cod_advance_amount,
+    coupon_code,
+    notes,
+    idempotency_key,
+    items,
+  } = parsed.data;
 
-  if (payment_method === "cod" && !settings.payment_settings.cod_enabled) {
-    return NextResponse.json(
-      { error: "Cash on Delivery is currently unavailable." },
-      { status: 400 }
-    );
+  const codMinAdvance = Math.max(
+    0,
+    Number(settings.payment_settings.cod_min_advance_amount ?? 0)
+  );
+
+  if (payment_method === "cod") {
+    if (!settings.payment_settings.cod_enabled) {
+      return NextResponse.json(
+        { error: "Cash on Delivery is currently unavailable." },
+        { status: 400 }
+      );
+    }
+
+    if (codMinAdvance > 0) {
+      if (!isRazorpayConfigured()) {
+        return NextResponse.json(
+          {
+            error: `Cash on Delivery requires a minimum ${formatCurrency(codMinAdvance, settings.currency)} upfront online advance, which needs Razorpay API credentials configured on the server.`,
+          },
+          { status: 503 }
+        );
+      }
+
+      if (!isSupabaseAdminConfigured()) {
+        return NextResponse.json(
+          { error: "Server payment verification credentials are not configured." },
+          { status: 503 }
+        );
+      }
+    }
   }
 
   if (payment_method === "razorpay") {
@@ -95,7 +128,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // Atomically validate stock, compute prices/coupon/shipping/tax, decrement inventory, create order
+  // Atomically validate stock, compute prices/coupon/shipping/tax, enforce COD advance, decrement inventory, create order
   const { data: rpcData, error: rpcError } = await supabase.rpc(
     "place_order_transactional",
     {
@@ -106,6 +139,7 @@ export async function POST(request: NextRequest) {
       p_coupon_code: coupon_code ?? null,
       p_notes: notes ?? null,
       p_items: items && items.length > 0 ? items : null,
+      p_cod_advance_amount: payment_method === "cod" ? (cod_advance_amount ?? null) : null,
     }
   );
 
@@ -117,8 +151,16 @@ export async function POST(request: NextRequest) {
   }
 
   const orderResult = rpcData as PlaceOrderRpcResult;
+  const isPartialCod =
+    payment_method === "cod" && Number(orderResult.cod_advance_amount ?? 0) > 0;
+  const onlineChargeAmount =
+    payment_method === "razorpay"
+      ? Number(orderResult.total_amount)
+      : isPartialCod
+        ? Number(orderResult.cod_advance_amount)
+        : 0;
 
-  if (payment_method === "razorpay") {
+  if (onlineChargeAmount > 0) {
     const admin = createSupabaseAdminClient();
     const keyId = getPublicRazorpayKeyId();
 
@@ -129,6 +171,7 @@ export async function POST(request: NextRequest) {
         .from("payments")
         .select("gateway_order_id")
         .eq("order_id", orderResult.order_id)
+        .eq("payment_gateway", "razorpay")
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -136,19 +179,22 @@ export async function POST(request: NextRequest) {
       gatewayOrderId = existingPayment?.gateway_order_id ?? null;
     }
 
-    let razorpayAmountMinor = Math.round(orderResult.total_amount * 100);
+    let razorpayAmountMinor = Math.round(onlineChargeAmount * 100);
     let razorpayCurrency = settings.currency || "INR";
 
     if (!gatewayOrderId) {
       try {
         const rzpOrder = await createRazorpayOrder({
-          amount: orderResult.total_amount,
+          amount: onlineChargeAmount,
           currency: razorpayCurrency,
           receipt: orderResult.order_number,
           notes: {
             order_id: orderResult.order_id,
             order_number: orderResult.order_number,
             user_id: user.id,
+            payment_mode: isPartialCod ? "cod_advance" : "full_online",
+            cod_advance_amount: String(orderResult.cod_advance_amount ?? 0),
+            cod_balance_amount: String(orderResult.cod_balance_amount ?? 0),
           },
         });
 
@@ -159,7 +205,8 @@ export async function POST(request: NextRequest) {
         const { error: paymentUpdateError } = await admin
           .from("payments")
           .update({ gateway_order_id: rzpOrder.id })
-          .eq("order_id", orderResult.order_id);
+          .eq("order_id", orderResult.order_id)
+          .eq("payment_gateway", "razorpay");
 
         if (paymentUpdateError) {
           throw new Error(
@@ -192,6 +239,7 @@ export async function POST(request: NextRequest) {
         amount: razorpayAmountMinor,
         currency: razorpayCurrency,
         key_id: keyId,
+        is_cod_advance: isPartialCod,
       },
     });
   }

@@ -238,13 +238,19 @@ export default async function HomePage() {
   const featuredIndex = displayedFeatured.length > 0 ? nextIndex() : null;
 
   // Dynamic marquee highlights derived from live store settings
+  const codMinAdvance = Math.max(
+    0,
+    Number(settings.payment_settings.cod_min_advance_amount ?? 0)
+  );
   const marqueeItems = [
     settings.announcement_text?.trim() || "FESTIVE SEASON EDIT",
     storeName.toUpperCase(),
     settings.free_shipping_threshold > 0
       ? `FREE SHIPPING OVER ${formatCurrency(settings.free_shipping_threshold, currency)}`
       : "EXPRESS NATIONWIDE DELIVERY",
-    "NEW ARRIVALS LIVE",
+    settings.payment_settings.cod_enabled && codMinAdvance > 0
+      ? `PARTIAL COD · ${formatCurrency(codMinAdvance, currency)} MIN ADVANCE`
+      : "NEW ARRIVALS LIVE",
     "CURATED EVERYDAY STYLE",
   ];
 
@@ -261,9 +267,9 @@ export default async function HomePage() {
       <CrackerFireworksOverlay storeName={storeName} />
 
       {/* 1. Framed Editorial White & Royal Blue Hero */}
-      <section className="bg-white py-5 sm:py-7 lg:py-9">
+      <section className="bg-gradient-to-b from-[#F4F8FF]/70 via-white to-white py-6 sm:py-8 lg:py-10">
         <div className="spread-container">
-          <div className="relative overflow-hidden rounded-2xl border border-[#C7DAFA] bg-gradient-to-br from-white via-[#F6F9FF] to-[#E8F1FF] shadow-editorial-lg">
+          <div className="ffh-hero-frame relative overflow-hidden rounded-2xl border border-[#C7DAFA] bg-gradient-to-br from-white via-[#F6F9FF] to-[#E5EFFF]">
             {/* Architectural light blueprint grid + soft sapphire radial light */}
             <div
               aria-hidden="true"
@@ -334,7 +340,7 @@ export default async function HomePage() {
                 </div>
 
                 {/* Editorial Barcode Strip & Live Store Privilege */}
-                <div className="ffh-rise-4 flex flex-wrap items-center gap-4 border-t border-border-subtle/80 pt-5">
+                <div className="ffh-rise-4 flex flex-wrap items-center gap-3 border-t border-border-subtle/80 pt-5">
                   <div
                     aria-hidden="true"
                     className="flex h-5 items-stretch gap-[3px] opacity-60"
@@ -347,19 +353,28 @@ export default async function HomePage() {
                       />
                     ))}
                   </div>
-                  <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-ink-secondary">
+                  <span className="inline-flex items-center rounded-full border border-[#C7DAFA] bg-white/90 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.11em] text-ink-primary shadow-subtle">
                     {settings.free_shipping_threshold > 0
                       ? `Free shipping over ${formatCurrency(settings.free_shipping_threshold, currency)}`
                       : "Curated everyday essentials"}
                   </span>
+                  {settings.payment_settings.cod_enabled && codMinAdvance > 0 ? (
+                    <span className="inline-flex items-center rounded-full border border-accent/25 bg-accent-soft/90 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.11em] text-accent shadow-subtle">
+                      COD from {formatCurrency(codMinAdvance, currency)} advance
+                    </span>
+                  ) : null}
                 </div>
               </div>
 
               {/* Right Framed Editorial Showcase Column */}
-              <div className="ffh-rise-3 lg:col-span-6">
+              <div className="ffh-rise-3 relative lg:col-span-6">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -bottom-3 -right-3 left-3 top-3 hidden rounded-2xl border border-accent/20 bg-accent-soft/65 sm:block"
+                />
                 {settings.hero_image_url ? (
-                  <div className="relative rounded-xl border border-[#C7DAFA] bg-white p-2.5 shadow-editorial">
-                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-bg-secondary lg:aspect-[5/4]">
+                  <div className="relative rounded-2xl border border-[#C7DAFA] bg-white p-2.5 shadow-floating ring-1 ring-inset ring-white">
+                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-bg-secondary lg:aspect-[5/4]">
                       <StoreImage
                         src={settings.hero_image_url}
                         alt={settings.hero_title || `${storeName} editorial showcase`}
@@ -373,7 +388,7 @@ export default async function HomePage() {
                 ) : heroFallbackFeature ? (
                   <Link
                     href={heroFallbackFeature.href}
-                    className="ffh-editorial-card group relative block rounded-xl border border-[#C7DAFA] bg-white p-2.5"
+                    className="ffh-editorial-card group relative block rounded-2xl border border-[#C7DAFA] bg-white p-2.5"
                   >
                     <div className="relative aspect-[4/4] w-full overflow-hidden rounded-lg bg-bg-secondary sm:aspect-[4/3] lg:aspect-[5/4]">
                       <StoreImage
@@ -602,7 +617,7 @@ export default async function HomePage() {
       {/* 7. Interactive Style Discovery / Promotional Feature Box (Light White & Blue) */}
       <section className="border-t border-border-subtle bg-white py-14 lg:py-16">
         <div className="spread-container">
-          <div className="relative overflow-hidden rounded-2xl border-2 border-accent/20 bg-gradient-to-br from-[#F4F8FF] via-white to-[#EAF2FF] shadow-editorial-lg">
+          <div className="ffh-hero-frame relative overflow-hidden rounded-2xl border border-[#C7DAFA] bg-gradient-to-br from-[#F4F8FF] via-white to-[#E6F0FF]">
             <div
               aria-hidden="true"
               className="ffh-blueprint-grid pointer-events-none absolute inset-0 opacity-70"
@@ -697,7 +712,10 @@ export default async function HomePage() {
               {
                 icon: ShieldCheck,
                 title: "Verified Checkout",
-                body: "Server-verified pricing, live inventory checks, and trusted payment options.",
+                body:
+                  settings.payment_settings.cod_enabled && codMinAdvance > 0
+                    ? `Secure Razorpay checkout or Partial COD starting at just ${formatCurrency(codMinAdvance, currency)} advance.`
+                    : "Server-verified pricing, live inventory checks, and trusted payment options.",
               },
               {
                 icon: RefreshCw,
@@ -735,7 +753,7 @@ export default async function HomePage() {
       {/* 10. Newsletter Subscription */}
       <section className="border-t border-border-subtle bg-white py-14 lg:py-16">
         <div className="spread-container">
-          <div className="flex flex-col items-start justify-between gap-8 rounded-2xl border border-border-subtle bg-bg-secondary/60 p-7 sm:p-10 lg:flex-row lg:items-center">
+          <div className="ffh-surface-elevated flex flex-col items-start justify-between gap-8 rounded-2xl border border-[#C7DAFA] bg-gradient-to-br from-[#F5F8FF] via-white to-[#EEF4FF] p-7 sm:p-10 lg:flex-row lg:items-center">
             <div className="max-w-lg">
               <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-accent">
                 Private Dispatch

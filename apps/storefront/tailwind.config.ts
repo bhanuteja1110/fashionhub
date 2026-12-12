@@ -80,17 +80,21 @@ const config: Config = {
       boxShadow: {
         subtle:
           "0 1px 2px rgba(11, 23, 54, 0.05), 0 1px 1px rgba(11, 23, 54, 0.02)",
-        card: "0 1px 2px rgba(11, 23, 54, 0.04), 0 6px 18px rgba(29, 78, 216, 0.06)",
+        card: "0 1px 2px rgba(11, 23, 54, 0.05), 0 8px 22px -6px rgba(11, 23, 54, 0.08), 0 2px 8px -2px rgba(29, 78, 216, 0.05)",
         elevated:
-          "0 2px 4px rgba(11, 23, 54, 0.04), 0 10px 28px rgba(29, 78, 216, 0.10)",
+          "0 2px 6px rgba(11, 23, 54, 0.05), 0 16px 36px -8px rgba(11, 23, 54, 0.12), 0 6px 16px -4px rgba(29, 78, 216, 0.10)",
+        floating:
+          "0 4px 12px rgba(11, 23, 54, 0.06), 0 22px 48px -12px rgba(11, 23, 54, 0.16), 0 8px 20px -6px rgba(29, 78, 216, 0.12)",
         modal:
-          "0 4px 12px rgba(11, 23, 54, 0.06), 0 22px 48px rgba(11, 23, 54, 0.16)",
+          "0 6px 18px rgba(11, 23, 54, 0.08), 0 28px 64px -12px rgba(11, 23, 54, 0.22)",
+        "glow-accent":
+          "0 10px 28px -6px rgba(29, 78, 216, 0.32), 0 4px 12px -2px rgba(29, 78, 216, 0.18)",
         editorial:
-          "4px 4px 0px rgba(29, 78, 216, 0.14), 0 8px 20px -6px rgba(11, 23, 54, 0.07)",
+          "5px 5px 0px rgba(29, 78, 216, 0.15), 0 14px 30px -8px rgba(11, 23, 54, 0.11)",
         "editorial-hover":
-          "6px 6px 0px rgba(29, 78, 216, 0.25), 0 14px 28px -8px rgba(29, 78, 216, 0.16)",
+          "7px 7px 0px rgba(29, 78, 216, 0.26), 0 22px 42px -10px rgba(29, 78, 216, 0.20)",
         "editorial-lg":
-          "6px 6px 0px rgba(29, 78, 216, 0.18), 0 18px 38px -10px rgba(11, 23, 54, 0.10)",
+          "8px 8px 0px rgba(29, 78, 216, 0.17), 0 26px 56px -14px rgba(11, 23, 54, 0.15), 0 8px 20px -6px rgba(29, 78, 216, 0.10)",
       },
     },
   },

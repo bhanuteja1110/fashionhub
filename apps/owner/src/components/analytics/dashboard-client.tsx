@@ -19,6 +19,7 @@ import {
 import {
   formatCurrency,
   formatPhoneForDisplay,
+  isPartialCodOrder,
   ORDER_STATUS_LABELS,
   type OrderStatus,
 } from "@spread/shared";
@@ -151,18 +152,28 @@ export function DashboardClient({ data }: { data: DashboardData }) {
             <Link key={kpi.label} href={kpi.href} className="group block h-full">
               <Card
                 interactive
-                className="spread-hover-lift h-full border-border-subtle bg-bg-primary transition-colors group-hover:border-border-strong"
+                className="spread-hover-lift relative h-full overflow-hidden border-border-subtle bg-gradient-to-br from-white via-white to-[#F6F9FF] transition-all group-hover:border-accent/40"
               >
+                <div
+                  aria-hidden="true"
+                  className={
+                    kpi.alert
+                      ? "absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-[#F59E0B] to-[#FBBF24]"
+                      : kpi.attention
+                        ? "absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-accent to-[#60A5FA]"
+                        : "absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-accent/0 via-accent/45 to-accent/0 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+                  }
+                />
                 <CardContent className="flex h-full flex-col justify-between gap-4 p-5">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-[13px] font-medium text-ink-secondary">{kpi.label}</span>
                     <span
                       className={
                         kpi.alert
-                          ? "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#FFFBEB] text-[#B45309] ring-1 ring-[#FDE68A]"
+                          ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFFBEB] text-[#B45309] shadow-subtle ring-1 ring-[#FDE68A]"
                           : kpi.attention
-                            ? "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent"
-                            : "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-bg-secondary text-ink-secondary"
+                            ? "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent shadow-subtle ring-1 ring-accent/20"
+                            : "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-bg-secondary text-accent/85 shadow-subtle ring-1 ring-border-subtle/80 transition-colors group-hover:bg-accent-soft group-hover:text-accent"
                       }
                     >
                       <Icon className="h-4 w-4" aria-hidden="true" />
@@ -258,7 +269,7 @@ export function DashboardClient({ data }: { data: DashboardData }) {
                 {data.paymentMethodSales.map((pm) => (
                   <div
                     key={pm.method}
-                    className="rounded-md border border-border-subtle bg-bg-secondary/70 p-3.5"
+                    className="rounded-xl border border-border-subtle bg-gradient-to-br from-bg-secondary/90 to-white p-4 shadow-subtle"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-ink-secondary">{pm.label}</span>
@@ -378,7 +389,9 @@ export function DashboardClient({ data }: { data: DashboardData }) {
                       {formatDate(order.created_at)}
                     </TableCell>
                     <TableCell className="text-xs text-ink-secondary">
-                      {getPaymentMethodShortLabel(order.payment_method)}
+                      {isPartialCodOrder(order)
+                        ? "Partial COD"
+                        : getPaymentMethodShortLabel(order.payment_method)}
                     </TableCell>
                     <TableCell>
                       <PaymentStatusBadge status={order.payment_status} size="sm" />

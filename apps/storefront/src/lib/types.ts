@@ -120,6 +120,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
     online_enabled: false,
     razorpay_enabled: false,
     cod_max_order_amount: 50000,
+    cod_min_advance_amount: 150,
   },
   return_policy: "",
   cancellation_policy: "",
