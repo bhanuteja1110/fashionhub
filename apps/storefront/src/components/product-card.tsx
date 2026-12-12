@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Eye, Heart } from "lucide-react";
+import { ArrowUpRight, Eye, Heart } from "lucide-react";
 import { formatCurrency, getProductStockStatus } from "@spread/shared";
 import { Badge, cn } from "@spread/ui";
 import { getProductDisplayPrice } from "@/lib/product-pricing";
@@ -70,8 +70,8 @@ function ProductCardInner({
 
   return (
     <>
-      <article className="group flex flex-col">
-        <div className="relative aspect-[4/5] w-full overflow-hidden rounded-lg border border-border-subtle bg-bg-secondary">
+      <article className="ffh-editorial-card group flex flex-col rounded-xl border border-border-subtle bg-white p-2 sm:p-2.5">
+        <div className="relative aspect-[4/5] w-full overflow-hidden rounded-lg border border-border-subtle/80 bg-bg-secondary">
           <Link
             href={productHref}
             prefetch={true}
@@ -85,17 +85,17 @@ function ProductCardInner({
               priority={priority}
               objectPosition="top"
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-              className="object-top transition-transform duration-300 ease-out group-hover:scale-[1.03]"
+              className="object-top transition-transform duration-500 ease-out group-hover:scale-[1.04]"
             />
           </Link>
 
-          {/* Status & editorial badges — restrained on mobile so they never collide with wishlist button */}
+          {/* Editorial status badges — crisp white & royal blue, restrained on mobile */}
           <div className="pointer-events-none absolute left-2 top-2 right-12 flex flex-wrap items-center gap-1 sm:left-2.5 sm:top-2.5 sm:right-14 sm:gap-1.5">
             {stockStatus === "out_of_stock" ? (
               <Badge
                 variant="default"
                 size="sm"
-                className="px-1.5 text-[10px] leading-4 sm:px-2 sm:text-[11px] sm:leading-5"
+                className="px-2 font-mono text-[9.5px] font-bold uppercase tracking-[0.06em] leading-4 sm:text-[10px] sm:leading-5"
               >
                 Sold out
               </Badge>
@@ -105,17 +105,17 @@ function ProductCardInner({
                   <Badge
                     variant="default"
                     size="sm"
-                    className="px-1.5 text-[10px] leading-4 sm:px-2 sm:text-[11px] sm:leading-5"
+                    className="px-2 font-mono text-[9.5px] font-bold uppercase tracking-[0.06em] leading-4 sm:text-[10px] sm:leading-5"
                   >
                     Bestseller
                   </Badge>
                 ) : isNew ? (
                   <Badge
-                    variant="secondary"
+                    variant="accent"
                     size="sm"
-                    className="bg-bg-primary/95 px-1.5 text-[10px] leading-4 shadow-subtle sm:px-2 sm:text-[11px] sm:leading-5"
+                    className="border-accent/25 bg-white/95 px-2 font-mono text-[9.5px] font-bold uppercase tracking-[0.06em] text-accent leading-4 shadow-subtle backdrop-blur-sm sm:text-[10px] sm:leading-5"
                   >
-                    New
+                    New Drop
                   </Badge>
                 ) : null}
                 {discountPercent > 0 ? (
@@ -123,7 +123,7 @@ function ProductCardInner({
                     variant="accent"
                     size="sm"
                     className={cn(
-                      "bg-bg-primary/95 px-1.5 text-[10px] leading-4 shadow-subtle sm:px-2 sm:text-[11px] sm:leading-5",
+                      "border-transparent bg-accent px-2 font-mono text-[9.5px] font-bold uppercase tracking-[0.04em] text-white leading-4 shadow-subtle sm:text-[10px] sm:leading-5",
                       hasPrimaryBadge && "hidden sm:inline-flex"
                     )}
                   >
@@ -143,10 +143,10 @@ function ProductCardInner({
             }
             aria-pressed={saved}
             className={cn(
-              "absolute right-2 top-2 inline-flex h-9 w-9 items-center justify-center rounded-full border bg-bg-primary/95 shadow-subtle backdrop-blur-sm transition-all duration-150 hover:scale-[1.04] active:scale-95 sm:right-2.5 sm:top-2.5 sm:h-9 sm:w-9",
+              "absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-full border bg-white/95 shadow-subtle backdrop-blur-sm transition-all duration-150 hover:scale-[1.06] active:scale-95 sm:right-2.5 sm:top-2.5 sm:h-9 sm:w-9",
               saved
                 ? "border-[#FECACA] text-[#DC2626]"
-                : "border-border-subtle text-ink-secondary hover:border-border-strong hover:text-ink-primary"
+                : "border-border-subtle text-ink-secondary hover:border-accent hover:text-accent"
             )}
           >
             <Heart
@@ -155,12 +155,12 @@ function ProductCardInner({
             />
           </button>
 
-          {/* Quick View trigger — desktop/tablet hover & focus overlay only (keeps mobile photography unobstructed) */}
-          <div className="hidden sm:block sm:absolute sm:inset-x-2.5 sm:bottom-2.5 sm:opacity-0 sm:transition-opacity sm:duration-150 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+          {/* Quick View trigger — desktop/tablet hover & focus overlay */}
+          <div className="hidden sm:block sm:absolute sm:inset-x-2.5 sm:bottom-2.5 sm:opacity-0 sm:transition-all sm:duration-200 sm:translate-y-1 sm:group-hover:translate-y-0 sm:group-hover:opacity-100 sm:focus-within:translate-y-0 sm:focus-within:opacity-100">
             <button
               type="button"
               onClick={handleOpenQuickView}
-              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md border border-border-subtle bg-bg-primary/95 px-3 text-xs font-medium text-ink-primary shadow-card backdrop-blur-sm transition-all duration-150 hover:bg-bg-primary active:scale-[0.98]"
+              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-accent/25 bg-white/95 px-3 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-ink-primary shadow-card backdrop-blur-sm transition-all duration-150 hover:border-accent hover:bg-accent hover:text-white active:scale-[0.98]"
             >
               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
               Quick View
@@ -168,34 +168,47 @@ function ProductCardInner({
           </div>
         </div>
 
-        <div className="mt-2.5 flex flex-1 flex-col justify-between gap-1 px-0.5 sm:mt-3">
+        {/* Framed Editorial Metadata Footer */}
+        <div className="flex flex-1 flex-col justify-between px-1 pb-1 pt-2.5 sm:px-1.5 sm:pt-3">
           <div>
-            {product.brand || product.category ? (
-              <p className="truncate text-[11px] font-medium uppercase tracking-[0.06em] text-ink-secondary">
-                {product.brand || product.category?.name}
+            <div className="flex items-center justify-between gap-2">
+              <p className="truncate font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-ink-muted">
+                {product.brand || product.category?.name || "Collection"}
               </p>
-            ) : null}
+              {stockStatus === "low_stock" ? (
+                <span className="shrink-0 font-mono text-[9.5px] font-bold uppercase tracking-[0.06em] text-status-warning">
+                  Low stock
+                </span>
+              ) : null}
+            </div>
             <Link
               href={productHref}
               prefetch={true}
-              className="mt-0.5 line-clamp-2 text-[13.5px] font-medium leading-snug text-ink-primary transition-colors hover:text-accent sm:text-sm"
+              className="mt-1 line-clamp-2 font-display text-[13.5px] font-semibold leading-snug text-ink-primary transition-colors group-hover:text-accent sm:text-[14.5px]"
             >
               {product.name}
             </Link>
           </div>
 
-          <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="spread-tabular text-sm font-semibold text-ink-primary">
-              {formatCurrency(sellingPrice, effectiveCurrency)}
-            </span>
-            {originalPrice ? (
-              <span className="spread-tabular text-xs text-ink-muted line-through">
-                {formatCurrency(originalPrice, effectiveCurrency)}
+          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border-subtle/75 pt-2">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="spread-tabular text-sm font-bold text-accent sm:text-[15px]">
+                {formatCurrency(sellingPrice, effectiveCurrency)}
               </span>
-            ) : null}
-            {stockStatus === "low_stock" ? (
-              <span className="text-[11px] font-medium text-status-warning">Low stock</span>
-            ) : null}
+              {originalPrice ? (
+                <span className="spread-tabular text-xs text-ink-muted line-through">
+                  {formatCurrency(originalPrice, effectiveCurrency)}
+                </span>
+              ) : null}
+            </div>
+            <Link
+              href={productHref}
+              tabIndex={-1}
+              aria-hidden="true"
+              className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent transition-colors group-hover:bg-accent group-hover:text-white sm:inline-flex"
+            >
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
         </div>
       </article>

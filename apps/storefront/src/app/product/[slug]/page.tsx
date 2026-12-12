@@ -41,12 +41,18 @@ async function RelatedProductsSection({
 
   return (
     <section className="mt-16 border-t border-border-subtle pt-12">
-      <div className="mb-6">
-        <h2 className="font-display spread-balance text-xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-2xl">
+      <div className="mb-7 border-b border-border-subtle pb-4">
+        <div className="inline-flex items-center gap-2.5">
+          <span className="h-[2px] w-6 bg-accent" aria-hidden="true" />
+          <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-accent">
+            Curated Matches
+          </p>
+        </div>
+        <h2 className="mt-1.5 font-editorial spread-balance text-2xl font-bold uppercase tracking-[0.02em] text-ink-primary sm:text-3xl">
           You May Also Like
         </h2>
         <p className="mt-1 text-sm text-ink-secondary">
-          Similar pieces curated from the SPREAD catalogue.
+          Similar pieces curated from the Famous Fashion Hub catalogue.
         </p>
       </div>
       <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
@@ -136,7 +142,7 @@ export default async function ProductPage({
     ].filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i),
     brand: product.brand
       ? { "@type": "Brand", name: product.brand }
-      : { "@type": "Brand", name: settings.store_name || "SPREAD" },
+      : { "@type": "Brand", name: settings.store_name || "Famous Fashion Hub" },
     offers: {
       "@type": "Offer",
       url: `${storeUrl}/product/${product.slug}`,

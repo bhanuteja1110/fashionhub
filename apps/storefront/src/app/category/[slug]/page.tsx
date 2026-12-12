@@ -43,11 +43,11 @@ export async function generateMetadata({
     title: category.name,
     description:
       category.description ||
-      `Explore ${category.name} products available now at SPREAD.`,
+      `Explore ${category.name} products available now at Famous Fashion Hub.`,
     openGraph: {
       title: category.name,
       description:
-        category.description || `Explore ${category.name} products at SPREAD.`,
+        category.description || `Explore ${category.name} products at Famous Fashion Hub.`,
       images: category.banner_url || category.image_url ? [category.banner_url || category.image_url || ""] : undefined,
     },
   };
@@ -117,7 +117,13 @@ export default async function CategoryPage({
 
           <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
             <div className="space-y-2 lg:col-span-7">
-              <h1 className="font-display spread-balance text-3xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-4xl">
+              <div className="inline-flex items-center gap-2.5">
+                <span className="h-[2px] w-6 bg-accent" aria-hidden="true" />
+                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-accent">
+                  Collection
+                </p>
+              </div>
+              <h1 className="font-editorial spread-balance text-4xl font-bold uppercase tracking-[0.02em] text-ink-primary sm:text-5xl">
                 {category.name}
               </h1>
               {category.description ? (

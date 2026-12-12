@@ -217,7 +217,7 @@ export function CatalogView({
           <Input
             value={searchDraft}
             onChange={(e) => setSearchDraft(e.target.value)}
-            placeholder="Keyword or SKU"
+            placeholder="Search..."
             inputSize="sm"
             leftIcon={<Search className="h-3.5 w-3.5" />}
           />
@@ -347,8 +347,8 @@ export function CatalogView({
                   className={cn(
                     "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
                     selected
-                      ? "border-ink-primary bg-ink-primary text-white"
-                      : "border-border-subtle bg-bg-primary text-ink-primary hover:border-[#C5CAD6]"
+                      ? "border-accent bg-accent text-white shadow-subtle"
+                      : "border-border-subtle bg-bg-primary text-ink-primary hover:border-accent/50 hover:text-accent"
                   )}
                 >
                   {size}
@@ -380,8 +380,8 @@ export function CatalogView({
                   className={cn(
                     "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
                     selected
-                      ? "border-ink-primary bg-ink-primary text-white"
-                      : "border-border-subtle bg-bg-primary text-ink-primary hover:border-[#C5CAD6]"
+                      ? "border-accent bg-accent text-white shadow-subtle"
+                      : "border-border-subtle bg-bg-primary text-ink-primary hover:border-accent/50 hover:text-accent"
                   )}
                 >
                   {color}

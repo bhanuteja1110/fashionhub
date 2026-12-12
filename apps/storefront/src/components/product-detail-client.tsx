@@ -273,7 +273,7 @@ export function ProductDetailClient({
                     className={cn(
                       "relative aspect-[4/5] overflow-hidden rounded-md border bg-bg-secondary transition-all duration-150",
                       isActive
-                        ? "border-ink-primary ring-2 ring-ink-primary/15"
+                        ? "border-accent ring-2 ring-accent/20"
                         : "border-border-subtle opacity-75 hover:border-border-strong hover:opacity-100"
                     )}
                   >
@@ -318,7 +318,7 @@ export function ProductDetailClient({
               </h1>
 
               <div className="mt-4 flex flex-wrap items-baseline gap-3">
-                <span className="spread-tabular text-2xl font-semibold text-ink-primary">
+                <span className="spread-tabular text-2xl font-bold text-accent">
                   {formatCurrency(sellingPrice, currency)}
                 </span>
                 {originalPrice ? (
@@ -385,9 +385,9 @@ export function ProductDetailClient({
                               className={cn(
                                 "inline-flex min-w-[46px] items-center justify-center gap-1.5 rounded-md border px-3.5 py-2 text-sm font-medium transition-colors",
                                 isSelected
-                                  ? "border-ink-primary bg-ink-primary text-white"
+                                  ? "border-accent bg-accent text-white shadow-subtle"
                                   : available
-                                    ? "border-border-subtle bg-bg-primary text-ink-primary hover:border-[#BFC5D2]"
+                                    ? "border-border-subtle bg-bg-primary text-ink-primary hover:border-accent/50 hover:text-accent"
                                     : "border-border-subtle bg-bg-secondary text-ink-secondary/60 line-through"
                               )}
                             >

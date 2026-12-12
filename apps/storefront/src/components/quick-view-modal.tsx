@@ -227,9 +227,9 @@ export function QuickViewModal({ product, open, onClose }: QuickViewModalProps) 
                               className={cn(
                                 "inline-flex min-w-[40px] items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
                                 isSelected
-                                  ? "border-ink-primary bg-ink-primary text-white"
+                                  ? "border-accent bg-accent text-white shadow-subtle"
                                   : available
-                                    ? "border-border-subtle bg-bg-primary text-ink-primary hover:border-[#C5CAD6]"
+                                    ? "border-border-subtle bg-bg-primary text-ink-primary hover:border-accent/50 hover:text-accent"
                                     : "border-border-subtle bg-bg-secondary text-ink-secondary/60 line-through"
                               )}
                             >

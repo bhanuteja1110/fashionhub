@@ -19,7 +19,7 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 const variantClasses: Record<BadgeVariant, string> = {
-  default: "border-transparent bg-[#111318] text-white",
+  default: "border-transparent bg-[var(--badge-default-bg,#111318)] text-white",
   secondary: "border-border-subtle bg-bg-secondary text-ink-primary",
   accent: "border-accent/20 bg-accent-soft text-accent",
   success: "border-status-success/20 bg-[#F0FDF4] text-status-success",

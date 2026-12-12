@@ -2,19 +2,59 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  /* Crisp White & Editorial Cobalt Blue Light Theme */
+  --bg-primary-rgb: 255 255 255;
+  --bg-secondary-rgb: 245 248 255;
+  --bg-tertiary-rgb: 235 242 254;
+
+  --text-primary-rgb: 11 23 54;
+  --text-secondary-rgb: 70 86 117;
+  --text-muted-rgb: 107 123 153;
+
+  --border-subtle-rgb: 216 228 250;
+  --border-strong-rgb: 176 198 240;
+
+  --accent-rgb: 29 78 216;
+  --accent-hover-rgb: 23 60 179;
+  --accent-soft-rgb: 239 245 255;
+
+  --bg-primary: #ffffff;
+  --bg-secondary: #f5f8ff;
+  --bg-tertiary: #ebf2fe;
+
+  --text-primary: #0b1736;
+  --text-secondary: #465675;
+  --text-muted: #6b7b99;
+
+  --border-subtle: #d8e4fa;
+  --border-strong: #b0c6f0;
+
+  --accent: #1d4ed8;
+  --accent-hover: #173cb3;
+  --accent-soft: #eff5ff;
+
+  /* Storefront primary controls rendered in confident royal blue */
+  --btn-primary-bg: var(--accent, #1d4ed8);
+  --btn-primary-hover: var(--accent-hover, #173cb3);
+  --badge-default-bg: #0f265c;
+  --brand-mark-bg: #1d4ed8;
+  --brand-mark-accent: #93c5fd;
+}
+
 @layer base {
   body {
     font-family:
       var(--font-inter), Inter, system-ui, -apple-system, BlinkMacSystemFont,
       "Segoe UI", sans-serif;
     background-color: var(--bg-primary, #ffffff);
-    color: var(--text-primary, #0f1115);
+    color: var(--text-primary, #0b1736);
   }
 }
 
 .spread-container {
   width: 100%;
-  max-width: 1280px;
+  max-width: 1320px;
   margin-left: auto;
   margin-right: auto;
   padding-left: 1rem;
@@ -32,5 +72,110 @@
   .spread-container {
     padding-left: 2rem;
     padding-right: 2rem;
+  }
+}
+
+/* Editorial architectural blueprint background pattern */
+.ffh-blueprint-grid {
+  background-image:
+    linear-gradient(to right, rgba(29, 78, 216, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(29, 78, 216, 0.055) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+/* Tactile editorial offset card interaction (white + cobalt light interpretation) */
+.ffh-editorial-card {
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease;
+  box-shadow:
+    4px 4px 0px rgba(29, 78, 216, 0.13),
+    0 6px 18px -6px rgba(11, 23, 54, 0.06);
+}
+
+.ffh-editorial-card:hover {
+  transform: translate(-2px, -3px);
+  border-color: rgba(29, 78, 216, 0.55);
+  box-shadow:
+    6px 6px 0px rgba(29, 78, 216, 0.24),
+    0 14px 28px -8px rgba(29, 78, 216, 0.15);
+}
+
+/* Smooth running editorial marquee ticker */
+@keyframes ffh-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.ffh-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: ffh-marquee 30s linear infinite;
+}
+
+.ffh-marquee-wrap:hover .ffh-marquee-track {
+  animation-play-state: paused;
+}
+
+/* Rotating circular brand seal */
+@keyframes ffh-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ffh-spin-slow {
+  animation: ffh-spin-slow 16s linear infinite;
+}
+
+/* Graceful staggered hero editorial entrance */
+@keyframes ffh-editorial-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ffh-rise-1 {
+  animation: ffh-editorial-rise 500ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both;
+}
+
+.ffh-rise-2 {
+  animation: ffh-editorial-rise 560ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
+}
+
+.ffh-rise-3 {
+  animation: ffh-editorial-rise 560ms cubic-bezier(0.16, 1, 0.3, 1) 240ms both;
+}
+
+.ffh-rise-4 {
+  animation: ffh-editorial-rise 560ms cubic-bezier(0.16, 1, 0.3, 1) 340ms both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ffh-marquee-track,
+  .ffh-spin-slow,
+  .ffh-rise-1,
+  .ffh-rise-2,
+  .ffh-rise-3,
+  .ffh-rise-4 {
+    animation: none;
+  }
+
+  .ffh-editorial-card:hover {
+    transform: none;
   }
 }

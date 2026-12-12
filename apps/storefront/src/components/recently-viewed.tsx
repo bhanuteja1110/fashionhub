@@ -74,17 +74,21 @@ export function RecentlyViewedSection({
   }
 
   return (
-    <section className="py-12 lg:py-16">
+    <section className="border-t border-border-subtle bg-white py-12 lg:py-16">
       <div className="spread-container">
-        <div className="mb-6 flex items-end justify-between gap-4">
-          <div>
-            <h2 className="font-display spread-balance text-xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-2xl">
-              {title}
-            </h2>
-            <p className="mt-1 text-sm text-ink-secondary">
-              Pick up where you left off.
+        <div className="mb-7 border-b border-border-subtle pb-4">
+          <div className="inline-flex items-center gap-2.5">
+            <span className="h-[2px] w-6 bg-accent" aria-hidden="true" />
+            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-accent">
+              Your History
             </p>
           </div>
+          <h2 className="mt-1.5 font-editorial spread-balance text-2xl font-bold uppercase tracking-[0.02em] text-ink-primary sm:text-3xl">
+            {title}
+          </h2>
+          <p className="mt-1 text-sm text-ink-secondary">
+            Pick up where you left off.
+          </p>
         </div>
 
         {loading ? (

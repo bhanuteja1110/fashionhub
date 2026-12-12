@@ -9,6 +9,7 @@ import {
   Menu,
   Search,
   ShoppingBag,
+  Sparkles,
   User,
   X,
 } from "lucide-react";
@@ -125,10 +126,10 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
 
   const navLinkClass = (active: boolean) =>
     cn(
-      "relative py-1 text-sm font-medium transition-colors",
+      "relative py-1 text-[12px] font-semibold uppercase tracking-[0.09em] transition-colors",
       active
-        ? "text-ink-primary after:absolute after:inset-x-0 after:-bottom-[21px] after:h-[2px] after:rounded-full after:bg-ink-primary"
-        : "text-ink-secondary hover:text-ink-primary"
+        ? "text-accent after:absolute after:inset-x-0 after:-bottom-[22px] after:h-[2.5px] after:rounded-full after:bg-accent"
+        : "text-ink-secondary hover:text-accent"
     );
 
   const categoriesActive = pathname.startsWith("/category");
@@ -139,11 +140,12 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
         <div
           role="region"
           aria-label="Store announcement"
-          className="bg-[#111318] text-white"
+          className="bg-[#0F265C] text-white"
         >
           <div className="spread-container relative flex min-h-[36px] items-center justify-center py-1.5 pr-9 sm:px-10">
-            <p className="text-center text-xs font-medium tracking-[0.02em] text-white/95">
-              {announcementText}
+            <p className="inline-flex items-center gap-2 text-center font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-white/95">
+              <Sparkles className="h-3 w-3 shrink-0 text-[#93C5FD]" aria-hidden="true" />
+              <span>{announcementText}</span>
             </p>
             <button
               type="button"
@@ -157,29 +159,29 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
         </div>
       ) : null}
 
-      <header className="sticky top-0 z-40 border-b border-border-subtle bg-bg-primary/95 backdrop-blur-md">
-        <div className="spread-container flex h-16 items-center justify-between gap-3">
-          {/* Left: Mobile menu toggle (≥44px tap target) + Brand Logo */}
-          <div className="flex items-center gap-1.5 sm:gap-2.5">
+      <header className="sticky top-0 z-40 border-b border-border-subtle bg-white/95 backdrop-blur-md">
+        <div className="spread-container flex h-16 items-center justify-between gap-2 sm:gap-3">
+          {/* Left: Mobile menu toggle + Brand Logo */}
+          <div className="flex min-w-0 items-center gap-1 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="-ml-2 inline-flex h-11 min-w-[44px] items-center justify-center rounded-md text-ink-primary transition-colors hover:bg-bg-secondary lg:hidden"
+              className="-ml-1.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-ink-primary transition-colors hover:bg-accent-soft hover:text-accent sm:-ml-2 sm:h-11 sm:min-w-[44px] lg:hidden"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
 
             <Link
               href="/"
-              className="inline-flex items-center"
+              className="inline-flex min-w-0 items-center transition-opacity hover:opacity-90"
               aria-label={settings.store_name || "Famous Fashion Hub"}
             >
               <BrandLogo size="md" />
             </Link>
           </div>
 
-          {/* Center: Desktop horizontal navigation */}
+          {/* Center: Desktop horizontal editorial navigation */}
           <nav aria-label="Main navigation" className="hidden items-center gap-7 lg:flex">
             <Link
               href="/"
@@ -203,15 +205,15 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
                 aria-expanded={categoriesOpen}
                 aria-haspopup="menu"
                 className={cn(
-                  "relative inline-flex items-center gap-1 py-1 text-sm font-medium transition-colors",
+                  "relative inline-flex items-center gap-1 py-1 text-[12px] font-semibold uppercase tracking-[0.09em] transition-colors",
                   categoriesActive || categoriesOpen
-                    ? "text-ink-primary"
-                    : "text-ink-secondary hover:text-ink-primary",
+                    ? "text-accent"
+                    : "text-ink-secondary hover:text-accent",
                   categoriesActive &&
-                    "after:absolute after:inset-x-0 after:-bottom-[21px] after:h-[2px] after:rounded-full after:bg-ink-primary"
+                    "after:absolute after:inset-x-0 after:-bottom-[22px] after:h-[2.5px] after:rounded-full after:bg-accent"
                 )}
               >
-                Categories
+                Collections
                 <ChevronDown
                   className={cn(
                     "h-3.5 w-3.5 transition-transform duration-150",
@@ -224,7 +226,7 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
               {categoriesOpen ? (
                 <div
                   role="menu"
-                  className="spread-animate-dropdown absolute left-0 top-full mt-3.5 w-64 rounded-lg border border-border-subtle bg-bg-primary p-2 shadow-modal"
+                  className="spread-animate-dropdown absolute left-0 top-full mt-3.5 w-64 rounded-xl border border-border-subtle bg-white p-2 shadow-modal"
                 >
                   {categories.length > 0 ? (
                     <>
@@ -237,27 +239,27 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
                             role="menuitem"
                             onClick={() => setCategoriesOpen(false)}
                             className={cn(
-                              "flex items-center justify-between rounded-md px-3 py-2 text-sm transition-colors",
+                              "flex items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors",
                               isCurrentCat
                                 ? "bg-accent-soft font-semibold text-accent"
-                                : "text-ink-primary hover:bg-bg-secondary"
+                                : "text-ink-primary hover:bg-bg-secondary hover:text-accent"
                             )}
                           >
                             <span className="truncate font-medium">{category.name}</span>
-                            <span className="spread-tabular text-xs text-ink-secondary">
+                            <span className="spread-tabular font-mono text-[11px] text-ink-muted">
                               {category.product_count}
                             </span>
                           </Link>
                         );
                       })}
-                      <div className="mt-1 border-t border-border-subtle pt-1">
+                      <div className="mt-1.5 border-t border-border-subtle pt-1.5">
                         <Link
                           href="/shop"
                           role="menuitem"
                           onClick={() => setCategoriesOpen(false)}
-                          className="block rounded-md px-3 py-2 text-xs font-semibold text-accent hover:bg-accent-soft"
+                          className="block rounded-lg px-3 py-2 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-accent transition-colors hover:bg-accent-soft"
                         >
-                          Browse all products
+                          Browse all products →
                         </Link>
                       </div>
                     </>
@@ -286,20 +288,20 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
             </Link>
           </nav>
 
-          {/* Right: Search, Account, Wishlist, Cart (≥44px touch targets on < lg) */}
-          <div className="flex items-center gap-0.5 sm:gap-1">
+          {/* Right: Search, Account, Wishlist, Cart */}
+          <div className="flex shrink-0 items-center gap-0 sm:gap-1.5">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
               aria-label="Search products"
               aria-keyshortcuts="Meta+K Control+K /"
-              className="inline-flex h-11 min-w-[44px] items-center justify-center gap-2 rounded-md border border-transparent px-2 text-sm text-ink-secondary transition-colors hover:bg-bg-secondary hover:text-ink-primary md:border-border-subtle md:bg-bg-secondary/70 md:px-3 lg:h-9 lg:min-w-0"
+              className="inline-flex h-10 w-9 items-center justify-center gap-2 rounded-lg border border-transparent px-1.5 text-sm text-ink-secondary transition-colors hover:border-border-strong hover:bg-bg-secondary hover:text-accent sm:h-11 sm:w-auto sm:min-w-[44px] sm:px-2 md:border-border-subtle md:bg-bg-secondary/80 md:px-3 lg:h-9 lg:min-w-0"
             >
-              <Search className="h-[18px] w-[18px] text-ink-primary md:h-4 md:w-4" aria-hidden="true" />
+              <Search className="h-[18px] w-[18px] text-accent md:h-4 md:w-4" aria-hidden="true" />
               <span className="hidden text-xs font-medium text-ink-secondary md:inline">
                 Search
               </span>
-              <kbd className="hidden items-center rounded border border-border-subtle bg-bg-primary px-1.5 py-0.5 font-sans text-[10px] font-medium text-ink-muted lg:inline-flex">
+              <kbd className="hidden items-center rounded border border-border-subtle bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink-muted lg:inline-flex">
                 ⌘K
               </kbd>
             </button>
@@ -308,26 +310,26 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
               href={isAuthenticated ? "/account" : "/login"}
               aria-label={isAuthenticated ? "My Account" : "Sign in"}
               className={cn(
-                "inline-flex h-11 min-w-[44px] items-center justify-center rounded-md text-ink-primary transition-colors hover:bg-bg-secondary lg:h-9 lg:w-9 lg:min-w-0",
-                pathname.startsWith("/account") && "bg-bg-secondary"
+                "inline-flex h-10 w-9 items-center justify-center rounded-lg text-ink-primary transition-colors hover:bg-accent-soft hover:text-accent sm:h-11 sm:min-w-[44px] lg:h-9 lg:w-9 lg:min-w-0",
+                pathname.startsWith("/account") && "bg-accent-soft text-accent"
               )}
             >
-              <User className="h-[19px] w-[19px] lg:h-[18px] lg:w-[18px]" aria-hidden="true" />
+              <User className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px] lg:h-[18px] lg:w-[18px]" aria-hidden="true" />
             </Link>
 
             <Link
               href={isAuthenticated ? "/account/wishlist" : "/login?next=/account/wishlist"}
               aria-label={`Wishlist (${wishlistIds.length} saved)`}
               className={cn(
-                "relative hidden h-11 min-w-[44px] items-center justify-center rounded-md text-ink-primary transition-colors hover:bg-bg-secondary sm:inline-flex lg:h-9 lg:w-9 lg:min-w-0",
-                pathname === "/account/wishlist" && "bg-bg-secondary"
+                "relative hidden h-11 min-w-[44px] items-center justify-center rounded-lg text-ink-primary transition-colors hover:bg-accent-soft hover:text-accent sm:inline-flex lg:h-9 lg:w-9 lg:min-w-0",
+                pathname === "/account/wishlist" && "bg-accent-soft text-accent"
               )}
             >
               <Heart className="h-[19px] w-[19px] lg:h-[18px] lg:w-[18px]" aria-hidden="true" />
               {wishlistIds.length > 0 ? (
                 <span
                   aria-hidden="true"
-                  className="spread-tabular absolute right-1.5 top-1.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-ink-primary px-1 text-[10px] font-semibold leading-none text-white lg:right-0.5 lg:top-0.5"
+                  className="spread-tabular absolute right-1.5 top-1.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-none text-white lg:right-0.5 lg:top-0.5"
                 >
                   {wishlistIds.length > 99 ? "99+" : wishlistIds.length}
                 </span>
@@ -338,17 +340,17 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
               href="/cart"
               aria-label={`Shopping cart (${cartCount} items)`}
               className={cn(
-                "relative inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-md px-2 text-ink-primary transition-colors hover:bg-bg-secondary lg:h-9 lg:min-w-0 lg:px-2.5",
-                pathname === "/cart" && "bg-bg-secondary"
+                "relative inline-flex h-10 items-center justify-center gap-1 rounded-lg px-1.5 text-ink-primary transition-colors hover:bg-accent-soft hover:text-accent sm:h-11 sm:min-w-[44px] sm:gap-1.5 sm:px-2 lg:h-9 lg:min-w-0 lg:px-2.5",
+                pathname === "/cart" && "bg-accent-soft text-accent"
               )}
             >
-              <ShoppingBag className="h-[19px] w-[19px] lg:h-[18px] lg:w-[18px]" aria-hidden="true" />
+              <ShoppingBag className="h-[18px] w-[18px] sm:h-[19px] sm:w-[19px] lg:h-[18px] lg:w-[18px]" aria-hidden="true" />
               <span
                 aria-hidden="true"
                 className={cn(
-                  "spread-tabular inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold leading-none",
+                  "spread-tabular inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold leading-none transition-colors",
                   cartCount > 0
-                    ? "bg-[#111318] text-white"
+                    ? "bg-accent text-white shadow-subtle"
                     : "bg-bg-secondary text-ink-secondary"
                 )}
               >
@@ -384,9 +386,9 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
               setMobileMenuOpen(false);
               setSearchOpen(true);
             }}
-            className="flex h-11 w-full items-center gap-2.5 rounded-md border border-border-subtle bg-bg-secondary px-3.5 text-sm text-ink-secondary transition-colors hover:border-border-strong"
+            className="flex h-11 w-full items-center gap-2.5 rounded-lg border border-border-subtle bg-bg-secondary px-3.5 text-sm text-ink-secondary transition-colors hover:border-accent/50"
           >
-            <Search className="h-4 w-4 text-ink-primary" aria-hidden="true" />
+            <Search className="h-4 w-4 text-accent" aria-hidden="true" />
             Search products...
           </button>
 
@@ -395,9 +397,9 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
               href="/"
               onClick={() => setMobileMenuOpen(false)}
               className={cn(
-                "flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium transition-colors",
+                "flex min-h-[44px] items-center rounded-lg px-3 text-sm font-medium transition-colors",
                 pathname === "/"
-                  ? "bg-bg-secondary text-ink-primary"
+                  ? "bg-accent-soft font-semibold text-accent"
                   : "text-ink-primary hover:bg-bg-secondary"
               )}
             >
@@ -407,9 +409,9 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
               href="/shop"
               onClick={() => setMobileMenuOpen(false)}
               className={cn(
-                "flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium transition-colors",
+                "flex min-h-[44px] items-center rounded-lg px-3 text-sm font-medium transition-colors",
                 pathname === "/shop"
-                  ? "bg-bg-secondary text-ink-primary"
+                  ? "bg-accent-soft font-semibold text-accent"
                   : "text-ink-primary hover:bg-bg-secondary"
               )}
             >
@@ -418,17 +420,17 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
             <Link
               href="/cart"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex min-h-[44px] items-center justify-between rounded-md px-3 text-sm font-medium text-ink-primary hover:bg-bg-secondary"
+              className="flex min-h-[44px] items-center justify-between rounded-lg px-3 text-sm font-medium text-ink-primary hover:bg-bg-secondary"
             >
               <span>Cart</span>
-              <span className="spread-tabular text-xs font-semibold text-ink-secondary">
+              <span className="spread-tabular rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent">
                 {cartCount}
               </span>
             </Link>
             <Link
               href={isAuthenticated ? "/account/wishlist" : "/login?next=/account/wishlist"}
               onClick={() => setMobileMenuOpen(false)}
-              className="flex min-h-[44px] items-center justify-between rounded-md px-3 text-sm font-medium text-ink-primary hover:bg-bg-secondary"
+              className="flex min-h-[44px] items-center justify-between rounded-lg px-3 text-sm font-medium text-ink-primary hover:bg-bg-secondary"
             >
               <span>Wishlist</span>
               <span className="spread-tabular text-xs font-semibold text-ink-secondary">
@@ -438,7 +440,7 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
             <Link
               href={isAuthenticated ? "/account" : "/login"}
               onClick={() => setMobileMenuOpen(false)}
-              className="flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-ink-primary hover:bg-bg-secondary"
+              className="flex min-h-[44px] items-center rounded-lg px-3 text-sm font-medium text-ink-primary hover:bg-bg-secondary"
             >
               {isAuthenticated ? "My Account" : "Sign In / Register"}
             </Link>
@@ -446,8 +448,8 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
 
           {categories.length > 0 ? (
             <div className="border-t border-border-subtle pt-4">
-              <p className="px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-secondary">
-                Categories
+              <p className="px-3 font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-accent">
+                Collections
               </p>
               <div className="mt-2 flex flex-col gap-0.5">
                 {categories.map((cat) => (
@@ -456,14 +458,14 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
                     href={`/category/${cat.slug}`}
                     onClick={() => setMobileMenuOpen(false)}
                     className={cn(
-                      "flex min-h-[42px] items-center justify-between rounded-md px-3 text-sm transition-colors",
+                      "flex min-h-[42px] items-center justify-between rounded-lg px-3 text-sm transition-colors",
                       pathname === `/category/${cat.slug}`
-                        ? "bg-accent-soft font-medium text-accent"
+                        ? "bg-accent-soft font-semibold text-accent"
                         : "text-ink-primary hover:bg-bg-secondary"
                     )}
                   >
                     <span>{cat.name}</span>
-                    <span className="spread-tabular text-xs text-ink-secondary">
+                    <span className="spread-tabular font-mono text-xs text-ink-muted">
                       {cat.product_count}
                     </span>
                   </Link>
@@ -473,28 +475,28 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
           ) : null}
 
           <div className="border-t border-border-subtle pt-4">
-            <p className="px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-secondary">
+            <p className="px-3 font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-ink-muted">
               Information
             </p>
             <div className="mt-2 flex flex-col gap-0.5">
               <Link
                 href="/about"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex min-h-[40px] items-center rounded-md px-3 text-sm text-ink-secondary hover:bg-bg-secondary hover:text-ink-primary"
+                className="flex min-h-[40px] items-center rounded-lg px-3 text-sm text-ink-secondary hover:bg-bg-secondary hover:text-accent"
               >
                 About {settings.store_name || "Famous Fashion Hub"}
               </Link>
               <Link
                 href="/faq"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex min-h-[40px] items-center rounded-md px-3 text-sm text-ink-secondary hover:bg-bg-secondary hover:text-ink-primary"
+                className="flex min-h-[40px] items-center rounded-lg px-3 text-sm text-ink-secondary hover:bg-bg-secondary hover:text-accent"
               >
                 FAQ
               </Link>
               <Link
                 href="/contact"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex min-h-[40px] items-center rounded-md px-3 text-sm text-ink-secondary hover:bg-bg-secondary hover:text-ink-primary"
+                className="flex min-h-[40px] items-center rounded-lg px-3 text-sm text-ink-secondary hover:bg-bg-secondary hover:text-accent"
               >
                 Contact Us
               </Link>

@@ -24,11 +24,11 @@ export interface ButtonProps
 
 const variantClasses: Record<ButtonVariant, string> = {
   primary:
-    "border border-[#111318] bg-[#111318] text-white shadow-subtle hover:border-[#232730] hover:bg-[#232730] active:border-[#090A0D] active:bg-[#090A0D] focus-visible:ring-accent",
+    "border border-[var(--btn-primary-border,var(--btn-primary-bg,#111318))] bg-[var(--btn-primary-bg,#111318)] text-white shadow-subtle hover:border-[var(--btn-primary-hover,#232730)] hover:bg-[var(--btn-primary-hover,#232730)] active:brightness-95 focus-visible:ring-accent",
   accent:
     "border border-transparent bg-accent text-white shadow-subtle hover:bg-accent-hover active:brightness-95 focus-visible:ring-accent",
   secondary:
-    "border border-transparent bg-bg-secondary text-ink-primary hover:bg-bg-tertiary active:bg-[#E7E7E2] focus-visible:ring-accent",
+    "border border-transparent bg-bg-secondary text-ink-primary hover:bg-bg-tertiary active:brightness-95 focus-visible:ring-accent",
   outline:
     "border border-border-subtle bg-bg-primary text-ink-primary shadow-subtle hover:border-border-strong hover:bg-bg-secondary active:bg-bg-tertiary focus-visible:ring-accent",
   ghost:

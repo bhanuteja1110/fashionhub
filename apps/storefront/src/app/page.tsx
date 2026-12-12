@@ -5,14 +5,21 @@ import {
   RefreshCw,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   Truck,
 } from "lucide-react";
 import { formatCurrency } from "@spread/shared";
 import { buttonVariants, cn, EmptyState } from "@spread/ui";
+import { CrackerFireworksOverlay } from "@/components/cracker-fireworks";
+import { EditorialMarquee } from "@/components/editorial-marquee";
 import { NewsletterForm } from "@/components/newsletter-form";
 import { ProductCard } from "@/components/product-card";
 import { RecentlyViewedSection } from "@/components/recently-viewed";
 import { StoreImage } from "@/components/store-image";
+import {
+  StyleDiscoveryWheel,
+  type StyleWheelOption,
+} from "@/components/style-discovery-wheel";
 import { getProductDisplayPrice } from "@/lib/product-pricing";
 import { getHomepageData, sanitizeHref } from "@/lib/storefront-data";
 import type { CategoryWithCount, StorefrontProduct } from "@/lib/types";
@@ -43,12 +50,47 @@ function getProductGridClass(count: number): string {
 
 function getCategoryGridClass(count: number): string {
   if (count <= 2) {
-    return "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:max-w-3xl";
+    return "grid grid-cols-1 gap-5 sm:grid-cols-2 lg:max-w-3xl";
   }
   if (count === 3) {
-    return "grid grid-cols-2 gap-4 sm:grid-cols-3";
+    return "grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5";
   }
-  return "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4";
+  return "grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4";
+}
+
+/**
+ * Splits a dynamic hero headline into a bold condensed uppercase lead
+ * and an italic serif royal-blue accent tail for editorial contrast.
+ */
+function splitHeroEditorialTitle(rawTitle: string): {
+  lead: string;
+  accent: string | null;
+} {
+  const clean = rawTitle.trim();
+  if (!clean) {
+    return { lead: "Everything you love.", accent: "One place." };
+  }
+
+  // Prefer splitting on sentence boundary if two short clauses exist
+  const periodIdx = clean.indexOf(".");
+  if (periodIdx > 2 && periodIdx < clean.length - 2) {
+    const left = clean.slice(0, periodIdx + 1).trim();
+    const right = clean.slice(periodIdx + 1).trim();
+    if (right.length > 0 && right.length <= 28) {
+      return { lead: left, accent: right };
+    }
+  }
+
+  const words = clean.split(/\s+/);
+  if (words.length >= 3) {
+    const splitAt = words.length > 4 ? words.length - 2 : words.length - 1;
+    return {
+      lead: words.slice(0, splitAt).join(" "),
+      accent: words.slice(splitAt).join(" "),
+    };
+  }
+
+  return { lead: clean, accent: null };
 }
 
 interface HeroEditorialFeature {
@@ -72,7 +114,7 @@ function pickHeroEditorialFeature(params: {
   const productCandidates: { item: StorefrontProduct; eyebrow: string }[] = [
     ...featured.map((item) => ({ item, eyebrow: "Featured Edit" })),
     ...bestsellers.map((item) => ({ item, eyebrow: "Bestseller" })),
-    ...newArrivals.map((item) => ({ item, eyebrow: "New Arrival" })),
+    ...newArrivals.map((item) => ({ item, eyebrow: "New Drop" })),
   ];
 
   for (const candidate of productCandidates) {
@@ -107,6 +149,49 @@ function pickHeroEditorialFeature(params: {
   return null;
 }
 
+function EditorialSectionHeader({
+  index,
+  title,
+  subtitle,
+  ctaLabel,
+  ctaHref,
+}: {
+  index: string;
+  title: string;
+  subtitle: string;
+  ctaLabel: string;
+  ctaHref: string;
+}) {
+  return (
+    <div className="mb-8 flex flex-col justify-between gap-4 border-b border-border-subtle pb-5 sm:flex-row sm:items-end">
+      <div className="min-w-0">
+        <div className="inline-flex items-center gap-2.5">
+          <span className="h-[2px] w-6 bg-accent" aria-hidden="true" />
+          <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-accent">
+            Index — {index}
+          </p>
+        </div>
+        <h2 className="mt-1.5 font-editorial spread-balance text-3xl font-bold uppercase leading-[1.02] tracking-[0.02em] text-ink-primary sm:text-4xl">
+          {title}
+        </h2>
+        <p className="mt-1.5 text-sm text-ink-secondary">{subtitle}</p>
+      </div>
+      <Link
+        href={ctaHref}
+        className="group inline-flex shrink-0 items-center gap-1.5 self-start whitespace-nowrap border-b-2 border-accent pb-1 font-mono text-[11.5px] font-bold uppercase tracking-[0.12em] text-accent transition-colors hover:border-accent-hover hover:text-accent-hover sm:self-auto"
+      >
+        {ctaLabel}
+        <ArrowRight
+          className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
+          aria-hidden="true"
+        />
+      </Link>
+    </div>
+  );
+}
+
+const BARCODE_WIDTHS = [2, 1, 3, 1, 1, 2, 1, 3, 2, 1, 2, 1, 1, 3, 1, 2, 1, 2];
+
 export default async function HomePage() {
   const { settings, categories, newArrivals, bestsellers, featured } =
     await getHomepageData();
@@ -119,6 +204,10 @@ export default async function HomePage() {
     ? sanitizeHref(settings.hero_secondary_href, "/shop?sort=newest")
     : null;
   const promoCtaHref = sanitizeHref(settings.promo_banner_cta_href, "/shop");
+
+  const heroTitleParts = splitHeroEditorialTitle(
+    settings.hero_title || "Everything you love. One place."
+  );
 
   const heroFallbackFeature = !settings.hero_image_url
     ? pickHeroEditorialFeature({
@@ -135,89 +224,186 @@ export default async function HomePage() {
   const displayedBestsellers = bestsellers.slice(0, 4);
   const displayedFeatured = featured.slice(0, 4);
 
-  const monogramLetter = storeName.trim().charAt(0).toUpperCase() || "S";
+  const monogramLetter = storeName.trim().charAt(0).toUpperCase() || "F";
+
+  // Sequential editorial section numbering so indices never skip
+  let sectionNum = 0;
+  const nextIndex = () => {
+    sectionNum += 1;
+    return String(sectionNum).padStart(2, "0");
+  };
+  const categoriesIndex = displayedCategories.length > 0 ? nextIndex() : null;
+  const newArrivalsIndex = nextIndex();
+  const bestsellersIndex = displayedBestsellers.length > 0 ? nextIndex() : null;
+  const featuredIndex = displayedFeatured.length > 0 ? nextIndex() : null;
+
+  // Dynamic marquee highlights derived from live store settings
+  const marqueeItems = [
+    settings.announcement_text?.trim() || "FESTIVE SEASON EDIT",
+    storeName.toUpperCase(),
+    settings.free_shipping_threshold > 0
+      ? `FREE SHIPPING OVER ${formatCurrency(settings.free_shipping_threshold, currency)}`
+      : "EXPRESS NATIONWIDE DELIVERY",
+    "NEW ARRIVALS LIVE",
+    "CURATED EVERYDAY STYLE",
+  ];
+
+  // Live category options for the interactive Style Discovery Wheel
+  const wheelOptions: StyleWheelOption[] = categories.slice(0, 6).map((cat) => ({
+    label: cat.name,
+    href: `/category/${cat.slug}`,
+    subtitle: `${cat.product_count} ${cat.product_count === 1 ? "piece" : "pieces"}`,
+  }));
 
   return (
-    <div className="bg-bg-primary">
-      {/* 1. Editorial Hero Banner */}
-      <section className="border-b border-border-subtle bg-bg-secondary">
-        <div className="spread-container py-12 sm:py-16 lg:py-20">
-          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-14">
-            <div className="space-y-6 lg:col-span-6">
-              <p className="text-[11.5px] font-semibold uppercase tracking-[0.16em] text-accent">
-                {storeName}
-              </p>
-              <h1 className="font-display spread-balance text-4xl font-semibold leading-[1.06] tracking-[-0.03em] text-ink-primary sm:text-5xl lg:text-[56px]">
-                {settings.hero_title || "Everything you love. One place."}
-              </h1>
-              {settings.hero_description ? (
-                <p className="spread-pretty max-w-xl text-base leading-relaxed text-ink-secondary sm:text-[17px]">
-                  {settings.hero_description}
-                </p>
-              ) : null}
+    <div className="relative bg-bg-primary">
+      {/* Light-theme Festive Cracker Fireworks Overlay + Interactive Brand Seal */}
+      <CrackerFireworksOverlay storeName={storeName} />
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Link
-                  href={heroCtaHref}
-                  className={buttonVariants({ variant: "primary", size: "lg" })}
-                >
-                  {settings.hero_cta_label || "Shop Collection"}
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-                {settings.hero_secondary_label && heroSecondaryHref ? (
-                  <Link
-                    href={heroSecondaryHref}
-                    className={buttonVariants({ variant: "outline", size: "lg" })}
-                  >
-                    {settings.hero_secondary_label}
-                  </Link>
-                ) : null}
-              </div>
-            </div>
+      {/* 1. Framed Editorial White & Royal Blue Hero */}
+      <section className="bg-white py-5 sm:py-7 lg:py-9">
+        <div className="spread-container">
+          <div className="relative overflow-hidden rounded-2xl border border-[#C7DAFA] bg-gradient-to-br from-white via-[#F6F9FF] to-[#E8F1FF] shadow-editorial-lg">
+            {/* Architectural light blueprint grid + soft sapphire radial light */}
+            <div
+              aria-hidden="true"
+              className="ffh-blueprint-grid pointer-events-none absolute inset-0 opacity-85"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[#2563EB]/10 blur-3xl"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-[#38BDF8]/10 blur-3xl"
+            />
 
-            <div className="lg:col-span-6">
-              {settings.hero_image_url ? (
-                <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-border-subtle bg-bg-primary shadow-card lg:aspect-[5/4]">
-                  <StoreImage
-                    src={settings.hero_image_url}
-                    alt={settings.hero_title || `${storeName} editorial showcase`}
-                    fill
-                    priority
-                    sizes="(max-width: 1024px) 100vw, 50vw"
-                    className="object-top"
-                  />
+            <div className="relative grid grid-cols-1 items-center gap-10 p-6 sm:p-10 lg:grid-cols-12 lg:gap-12 lg:p-14">
+              {/* Left Editorial Typography Column */}
+              <div className="space-y-6 lg:col-span-6">
+                <div className="ffh-rise-1 inline-flex items-center gap-3">
+                  <span className="h-[2px] w-9 bg-accent" aria-hidden="true" />
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-accent">
+                    Season Edit · {storeName}
+                  </p>
                 </div>
-              ) : heroFallbackFeature ? (
-                <Link
-                  href={heroFallbackFeature.href}
-                  className="group relative block aspect-[4/4] w-full overflow-hidden rounded-xl border border-border-subtle bg-bg-primary shadow-card sm:aspect-[4/3] lg:aspect-[5/4]"
-                >
-                  <StoreImage
-                    src={heroFallbackFeature.imageUrl}
-                    alt={heroFallbackFeature.title}
-                    fill
-                    priority
-                    sizes="(max-width: 1024px) 100vw, 50vw"
-                    className="object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                  />
+
+                <h1 className="ffh-rise-2 spread-balance leading-[0.96]">
+                  <span className="block font-editorial text-5xl font-bold uppercase tracking-[0.015em] text-ink-primary sm:text-6xl lg:text-[68px]">
+                    {heroTitleParts.lead}
+                  </span>
+                  {heroTitleParts.accent ? (
+                    <span className="mt-1 block font-serif text-4xl font-semibold italic tracking-[-0.02em] text-accent sm:text-5xl lg:text-[56px]">
+                      {heroTitleParts.accent}
+                    </span>
+                  ) : null}
+                </h1>
+
+                {settings.hero_description ? (
+                  <p className="ffh-rise-3 spread-pretty max-w-xl text-base leading-relaxed text-ink-secondary sm:text-[17px]">
+                    {settings.hero_description}
+                  </p>
+                ) : null}
+
+                <div className="ffh-rise-3 flex flex-wrap items-center gap-3 pt-1">
+                  <Link
+                    href={heroCtaHref}
+                    className={buttonVariants({
+                      variant: "primary",
+                      size: "lg",
+                      className:
+                        "h-12 rounded-lg px-6 font-mono text-xs font-bold uppercase tracking-[0.12em] shadow-[4px_4px_0px_rgba(15,38,92,0.18)] hover:-translate-y-0.5 hover:shadow-[6px_6px_0px_rgba(15,38,92,0.22)]",
+                    })}
+                  >
+                    {settings.hero_cta_label || "Shop Collection"}
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                  {settings.hero_secondary_label && heroSecondaryHref ? (
+                    <Link
+                      href={heroSecondaryHref}
+                      className={buttonVariants({
+                        variant: "outline",
+                        size: "lg",
+                        className:
+                          "h-12 rounded-lg border-accent/30 bg-white/90 px-6 font-mono text-xs font-bold uppercase tracking-[0.12em] text-ink-primary hover:border-accent hover:bg-accent-soft hover:text-accent",
+                      })}
+                    >
+                      {settings.hero_secondary_label}
+                    </Link>
+                  ) : null}
+                </div>
+
+                {/* Editorial Barcode Strip & Live Store Privilege */}
+                <div className="ffh-rise-4 flex flex-wrap items-center gap-4 border-t border-border-subtle/80 pt-5">
                   <div
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/50 via-black/15 to-transparent"
                     aria-hidden="true"
-                  />
-                  <div className="absolute inset-x-3.5 bottom-3.5 sm:inset-x-5 sm:bottom-5">
-                    <div className="flex items-center justify-between gap-4 rounded-lg border border-border-subtle/80 bg-bg-primary/95 px-4 py-3 shadow-elevated backdrop-blur-md">
+                    className="flex h-5 items-stretch gap-[3px] opacity-60"
+                  >
+                    {BARCODE_WIDTHS.map((w, idx) => (
+                      <span
+                        key={idx}
+                        className="rounded-[1px] bg-accent"
+                        style={{ width: `${w * 1.4}px` }}
+                      />
+                    ))}
+                  </div>
+                  <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-ink-secondary">
+                    {settings.free_shipping_threshold > 0
+                      ? `Free shipping over ${formatCurrency(settings.free_shipping_threshold, currency)}`
+                      : "Curated everyday essentials"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Right Framed Editorial Showcase Column */}
+              <div className="ffh-rise-3 lg:col-span-6">
+                {settings.hero_image_url ? (
+                  <div className="relative rounded-xl border border-[#C7DAFA] bg-white p-2.5 shadow-editorial">
+                    <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-bg-secondary lg:aspect-[5/4]">
+                      <StoreImage
+                        src={settings.hero_image_url}
+                        alt={settings.hero_title || `${storeName} editorial showcase`}
+                        fill
+                        priority
+                        sizes="(max-width: 1024px) 100vw, 50vw"
+                        className="object-top"
+                      />
+                    </div>
+                  </div>
+                ) : heroFallbackFeature ? (
+                  <Link
+                    href={heroFallbackFeature.href}
+                    className="ffh-editorial-card group relative block rounded-xl border border-[#C7DAFA] bg-white p-2.5"
+                  >
+                    <div className="relative aspect-[4/4] w-full overflow-hidden rounded-lg bg-bg-secondary sm:aspect-[4/3] lg:aspect-[5/4]">
+                      <StoreImage
+                        src={heroFallbackFeature.imageUrl}
+                        alt={heroFallbackFeature.title}
+                        fill
+                        priority
+                        sizes="(max-width: 1024px) 100vw, 50vw"
+                        className="object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                      />
+                      <div
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0B1736]/45 via-[#0B1736]/10 to-transparent"
+                        aria-hidden="true"
+                      />
+                      <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-accent/20 bg-white/95 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-accent shadow-subtle backdrop-blur-sm">
+                        <Sparkles className="h-3 w-3" aria-hidden="true" />
+                        {heroFallbackFeature.eyebrow}
+                      </span>
+                    </div>
+
+                    <div className="mt-2.5 flex items-center justify-between gap-4 px-1.5 pb-0.5">
                       <div className="min-w-0">
-                        <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-secondary">
-                          {heroFallbackFeature.eyebrow}
-                        </p>
-                        <p className="mt-0.5 truncate font-display text-sm font-semibold text-ink-primary sm:text-[15px]">
+                        <p className="truncate font-display text-sm font-semibold text-ink-primary transition-colors group-hover:text-accent sm:text-[15px]">
                           {heroFallbackFeature.title}
                         </p>
-                        <p className="spread-tabular mt-0.5 text-xs font-medium text-ink-secondary">
+                        <p className="spread-tabular mt-0.5 text-xs font-bold text-accent">
                           {heroFallbackFeature.subtitle}
                         </p>
                       </div>
-                      <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-ink-primary transition-colors group-hover:text-accent sm:text-[13px]">
+                      <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-accent-soft px-3 py-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-accent transition-colors group-hover:bg-accent group-hover:text-white">
                         Explore
                         <ArrowRight
                           className="h-3.5 w-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
@@ -225,102 +411,96 @@ export default async function HomePage() {
                         />
                       </span>
                     </div>
+                  </Link>
+                ) : (
+                  <div className="relative flex aspect-[4/3] w-full flex-col justify-between overflow-hidden rounded-xl border border-[#C7DAFA] bg-white p-7 shadow-editorial sm:p-10 lg:aspect-[5/4]">
+                    <div
+                      className="ffh-blueprint-grid pointer-events-none absolute inset-0 opacity-75"
+                      aria-hidden="true"
+                    />
+                    <div className="relative flex items-center justify-between">
+                      <span className="font-mono text-[10.5px] font-bold uppercase tracking-[0.18em] text-accent">
+                        Atelier Edition
+                      </span>
+                      <span
+                        className="inline-flex h-2.5 w-2.5 rounded-full bg-accent"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <div className="relative my-auto py-4 text-center">
+                      <span className="inline-flex h-24 w-24 items-center justify-center rounded-2xl bg-accent font-editorial text-6xl font-bold text-white shadow-editorial sm:h-28 sm:w-28 sm:text-7xl">
+                        {monogramLetter}
+                      </span>
+                      <p className="mt-4 font-mono text-xs font-bold uppercase tracking-[0.24em] text-ink-primary">
+                        {storeName}
+                      </p>
+                    </div>
+                    <div className="relative flex items-center justify-between border-t border-border-subtle pt-4 font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-ink-secondary">
+                      <span>Curated Essentials</span>
+                      <Link
+                        href="/shop"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-accent transition-colors hover:text-accent-hover"
+                      >
+                        Explore Store
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                    </div>
                   </div>
-                </Link>
-              ) : (
-                <div className="relative flex aspect-[4/3] w-full flex-col justify-between overflow-hidden rounded-xl border border-[#232730] bg-[#111318] p-7 text-white shadow-card sm:p-10 lg:aspect-[5/4]">
-                  <div
-                    className="pointer-events-none absolute inset-0 opacity-[0.07]"
-                    style={{
-                      backgroundImage:
-                        "linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)",
-                      backgroundSize: "48px 48px",
-                    }}
-                    aria-hidden="true"
-                  />
-                  <div className="relative flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9CA3AF]">
-                      Atelier Edition
-                    </span>
-                    <span className="h-2 w-2 rounded-full bg-white/70" aria-hidden="true" />
-                  </div>
-                  <div className="relative my-auto py-4 text-center">
-                    <span className="font-display text-7xl font-semibold tracking-[-0.06em] text-white/95 sm:text-8xl">
-                      {monogramLetter}
-                    </span>
-                    <p className="mt-3 font-display text-sm font-medium uppercase tracking-[0.26em] text-white/80">
-                      {storeName}
-                    </p>
-                  </div>
-                  <div className="relative flex items-center justify-between border-t border-white/10 pt-4 text-xs text-[#D1D5DB]">
-                    <span>Curated Essentials</span>
-                    <Link
-                      href="/shop"
-                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-medium text-white transition-opacity hover:opacity-80"
-                    >
-                      Explore Store
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </div>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. Shop by Category (only shown when active categories exist) */}
-      {displayedCategories.length > 0 ? (
-        <section className="py-12 lg:py-16">
+      {/* 2. Signature Royal Blue Editorial Marquee Strip */}
+      <EditorialMarquee items={marqueeItems} />
+
+      {/* 3. Shop by Category — The Wardrobe (only shown when active categories exist) */}
+      {displayedCategories.length > 0 && categoriesIndex ? (
+        <section className="bg-white py-14 lg:py-16">
           <div className="spread-container">
-            <div className="mb-7 flex items-end justify-between gap-4">
-              <div className="min-w-0">
-                <h2 className="font-display spread-balance text-xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-2xl">
-                  Shop by Category
-                </h2>
-                <p className="mt-1 text-sm text-ink-secondary">
-                  Curated departments across the store.
-                </p>
-              </div>
-              <Link
-                href="/shop"
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-medium text-accent transition-colors hover:text-accent-hover"
-              >
-                View all
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </div>
+            <EditorialSectionHeader
+              index={categoriesIndex}
+              title="The Wardrobe"
+              subtitle="Curated collections across every department."
+              ctaLabel="View All"
+              ctaHref="/shop"
+            />
 
             <div className={getCategoryGridClass(displayedCategories.length)}>
               {displayedCategories.map((category) => (
                 <Link
                   key={category.id}
                   href={`/category/${category.slug}`}
-                  className="spread-hover-lift group flex flex-col overflow-hidden rounded-lg border border-border-subtle bg-bg-primary hover:border-border-strong hover:shadow-card"
+                  className="ffh-editorial-card group flex flex-col overflow-hidden rounded-xl border border-border-subtle bg-white p-2"
                 >
-                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-bg-secondary">
+                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-bg-secondary">
                     <StoreImage
                       src={category.image_url || category.banner_url}
                       alt={category.name}
                       fill
                       sizes="(max-width: 640px) 50vw, 25vw"
-                      className="object-top transition-transform duration-300 group-hover:scale-[1.03]"
+                      className="object-top transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0B1736]/30 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100"
                     />
                   </div>
-                  <div className="flex items-center justify-between gap-2 px-3.5 py-3 sm:px-4 sm:py-3.5">
+                  <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-3">
                     <div className="min-w-0">
-                      <h3 className="truncate font-display text-sm font-semibold text-ink-primary transition-colors group-hover:text-accent">
+                      <h3 className="truncate font-editorial text-xl font-bold uppercase tracking-[0.02em] text-ink-primary transition-colors group-hover:text-accent">
                         {category.name}
                       </h3>
-                      <p className="spread-tabular mt-0.5 text-xs text-ink-secondary">
+                      <p className="spread-tabular mt-0.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-muted">
                         {category.product_count}{" "}
                         {category.product_count === 1 ? "item" : "items"}
                       </p>
                     </div>
-                    <ArrowRight
-                      className="h-4 w-4 shrink-0 text-ink-secondary transition-transform group-hover:translate-x-0.5 group-hover:text-ink-primary"
-                      aria-hidden="true"
-                    />
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent transition-all duration-150 group-hover:translate-x-0.5 group-hover:bg-accent group-hover:text-white">
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </span>
                   </div>
                 </Link>
               ))}
@@ -329,31 +509,23 @@ export default async function HomePage() {
         </section>
       ) : null}
 
-      {/* 3. New Arrivals */}
+      {/* 4. New Arrivals — Fresh Drops */}
       <section
         className={cn(
-          "py-12 lg:py-16",
-          displayedCategories.length > 0 && "border-t border-border-subtle"
+          "py-14 lg:py-16",
+          displayedCategories.length > 0
+            ? "border-t border-border-subtle bg-bg-secondary/65"
+            : "bg-white"
         )}
       >
         <div className="spread-container">
-          <div className="mb-7 flex items-end justify-between gap-4">
-            <div className="min-w-0">
-              <h2 className="font-display spread-balance text-xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-2xl">
-                New Arrivals
-              </h2>
-              <p className="mt-1 text-sm text-ink-secondary">
-                Fresh additions to our latest catalogue.
-              </p>
-            </div>
-            <Link
-              href="/shop?sort=newest"
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-medium text-accent transition-colors hover:text-accent-hover"
-            >
-              Shop new
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </div>
+          <EditorialSectionHeader
+            index={newArrivalsIndex}
+            title="Fresh Arrivals"
+            subtitle="Latest seasonal additions straight to the catalogue."
+            ctaLabel="Shop New"
+            ctaHref="/shop?sort=newest"
+          />
 
           {displayedNewArrivals.length > 0 ? (
             <div className={getProductGridClass(displayedNewArrivals.length)}>
@@ -369,7 +541,7 @@ export default async function HomePage() {
           ) : (
             <EmptyState
               compact
-              icon={<ShoppingBag className="h-5 w-5" />}
+              icon={<ShoppingBag className="h-5 w-5 text-accent" />}
               title="New collections arriving soon"
               description={`We are curating the next drop for ${storeName}. Explore the shop or subscribe below to be notified first.`}
               action={
@@ -385,27 +557,17 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 4. Best-Selling Products (strictly hidden when empty) */}
-      {displayedBestsellers.length > 0 ? (
-        <section className="border-t border-border-subtle bg-bg-secondary py-12 lg:py-16">
+      {/* 5. Best-Selling Products (strictly hidden when empty) */}
+      {displayedBestsellers.length > 0 && bestsellersIndex ? (
+        <section className="border-t border-border-subtle bg-white py-14 lg:py-16">
           <div className="spread-container">
-            <div className="mb-7 flex items-end justify-between gap-4">
-              <div className="min-w-0">
-                <h2 className="font-display spread-balance text-xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-2xl">
-                  Best-Selling Products
-                </h2>
-                <p className="mt-1 text-sm text-ink-secondary">
-                  Most-loved essentials chosen by {storeName} shoppers.
-                </p>
-              </div>
-              <Link
-                href="/shop?bestseller=true"
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-medium text-accent transition-colors hover:text-accent-hover"
-              >
-                View all
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </div>
+            <EditorialSectionHeader
+              index={bestsellersIndex}
+              title="Best-Selling Edits"
+              subtitle={`Most-loved essentials chosen by ${storeName} shoppers.`}
+              ctaLabel="View All"
+              ctaHref="/shop?bestseller=true"
+            />
 
             <div className={getProductGridClass(displayedBestsellers.length)}>
               {displayedBestsellers.map((product) => (
@@ -416,27 +578,17 @@ export default async function HomePage() {
         </section>
       ) : null}
 
-      {/* 5. Featured Collection (strictly hidden when empty) */}
-      {displayedFeatured.length > 0 ? (
-        <section className="border-t border-border-subtle bg-bg-primary py-12 lg:py-16">
+      {/* 6. Featured Collection (strictly hidden when empty) */}
+      {displayedFeatured.length > 0 && featuredIndex ? (
+        <section className="border-t border-border-subtle bg-bg-secondary/65 py-14 lg:py-16">
           <div className="spread-container">
-            <div className="mb-7 flex items-end justify-between gap-4">
-              <div className="min-w-0">
-                <h2 className="font-display spread-balance text-xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-2xl">
-                  Featured Collection
-                </h2>
-                <p className="mt-1 text-sm text-ink-secondary">
-                  Handpicked signature pieces for every season.
-                </p>
-              </div>
-              <Link
-                href="/shop?featured=true"
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-medium text-accent transition-colors hover:text-accent-hover"
-              >
-                Explore all
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </div>
+            <EditorialSectionHeader
+              index={featuredIndex}
+              title="Featured Collection"
+              subtitle="Handpicked signature pieces tailored for every season."
+              ctaLabel="Explore All"
+              ctaHref="/shop?featured=true"
+            />
 
             <div className={getProductGridClass(displayedFeatured.length)}>
               {displayedFeatured.map((product) => (
@@ -447,32 +599,56 @@ export default async function HomePage() {
         </section>
       ) : null}
 
-      {/* 6. Promotional Campaign Section */}
-      <section className="border-t border-border-subtle py-12 lg:py-16">
+      {/* 7. Interactive Style Discovery / Promotional Feature Box (Light White & Blue) */}
+      <section className="border-t border-border-subtle bg-white py-14 lg:py-16">
         <div className="spread-container">
-          <div className="overflow-hidden rounded-xl border border-[#232730] bg-[#111318] text-white shadow-card">
-            <div className="grid grid-cols-1 items-stretch lg:grid-cols-12">
-              <div className="flex flex-col justify-center space-y-5 p-8 sm:p-10 lg:col-span-7 lg:p-14">
-                <p className="text-[11.5px] font-semibold uppercase tracking-[0.16em] text-[#93C5FD]">
-                  Seasonal Edit
-                </p>
-                <h2 className="font-display spread-balance text-2xl font-semibold leading-[1.15] tracking-[-0.03em] text-white sm:text-3xl lg:text-[34px]">
-                  {settings.promo_banner_title ||
-                    "Designed for daily versatility. Crafted to last."}
-                </h2>
-                <p className="spread-pretty max-w-lg text-sm leading-relaxed text-[#D1D5DB] sm:text-base">
+          <div className="relative overflow-hidden rounded-2xl border-2 border-accent/20 bg-gradient-to-br from-[#F4F8FF] via-white to-[#EAF2FF] shadow-editorial-lg">
+            <div
+              aria-hidden="true"
+              className="ffh-blueprint-grid pointer-events-none absolute inset-0 opacity-70"
+            />
+            <div className="relative grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+              <div className="flex flex-col justify-center space-y-5 p-7 sm:p-10 lg:col-span-7 lg:p-14">
+                <div className="inline-flex items-center gap-2.5">
+                  <span className="h-[2px] w-7 bg-accent" aria-hidden="true" />
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-accent">
+                    Curated Spotlight · Style Discovery
+                  </p>
+                </div>
+
+                {settings.promo_banner_title ? (
+                  <h2 className="font-editorial spread-balance text-3xl font-bold uppercase leading-[1.04] tracking-[0.02em] text-ink-primary sm:text-4xl lg:text-[46px]">
+                    {settings.promo_banner_title}
+                  </h2>
+                ) : (
+                  <h2 className="font-editorial spread-balance text-3xl font-bold uppercase leading-[1.06] tracking-[0.02em] text-ink-primary sm:text-4xl lg:text-[48px]">
+                    Spin Your{" "}
+                    <span className="inline-block rounded-md bg-accent px-2.5 py-0.5 text-white shadow-subtle">
+                      Signature
+                    </span>{" "}
+                    Look.
+                  </h2>
+                )}
+
+                <p className="spread-pretty max-w-lg font-serif text-base italic leading-relaxed text-ink-secondary sm:text-lg">
                   {settings.promo_banner_description ||
                     (settings.free_shipping_threshold > 0
-                      ? `Enjoy complimentary shipping on orders above ${formatCurrency(
+                      ? `Not sure where to start? Spin our live collection wheel or enjoy complimentary shipping on orders above ${formatCurrency(
                           settings.free_shipping_threshold,
                           currency
-                        )} across our entire collection.`
-                      : "Explore essentials across apparel, accessories, electronics, and home.")}
+                        )}.`
+                      : "Not sure what to wear next? Spin our live collection wheel to discover your next curated edit in seconds.")}
                 </p>
-                <div className="pt-1">
+
+                <div className="flex flex-wrap items-center gap-3 pt-1">
                   <Link
                     href={promoCtaHref}
-                    className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-white px-5 text-sm font-semibold text-[#111318] transition-colors hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#111318]"
+                    className={buttonVariants({
+                      variant: "primary",
+                      size: "lg",
+                      className:
+                        "h-11 rounded-lg px-6 font-mono text-xs font-bold uppercase tracking-[0.12em] shadow-[4px_4px_0px_rgba(15,38,92,0.18)] hover:-translate-y-0.5",
+                    })}
                   >
                     {settings.promo_banner_cta_label || "Explore the Collection"}
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -481,36 +657,20 @@ export default async function HomePage() {
               </div>
 
               {settings.promo_banner_image_url ? (
-                <div className="relative aspect-[16/10] w-full lg:col-span-5 lg:aspect-auto lg:min-h-[320px]">
-                  <StoreImage
-                    src={settings.promo_banner_image_url}
-                    alt={settings.promo_banner_title || `${storeName} campaign`}
-                    fill
-                    sizes="(max-width: 1024px) 100vw, 42vw"
-                    className="object-top"
-                  />
+                <div className="relative aspect-[16/10] w-full p-4 lg:col-span-5 lg:aspect-auto lg:min-h-[340px] lg:p-6">
+                  <div className="relative h-full min-h-[240px] w-full overflow-hidden rounded-xl border border-border-subtle bg-white shadow-editorial">
+                    <StoreImage
+                      src={settings.promo_banner_image_url}
+                      alt={settings.promo_banner_title || `${storeName} campaign`}
+                      fill
+                      sizes="(max-width: 1024px) 100vw, 42vw"
+                      className="object-top"
+                    />
+                  </div>
                 </div>
               ) : (
-                <div className="hidden border-l border-white/10 p-10 lg:col-span-5 lg:flex lg:flex-col lg:justify-center lg:gap-4">
-                  <div className="rounded-lg border border-white/15 bg-white/[0.04] p-6">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#93C5FD]">
-                      Shipping Privilege
-                    </p>
-                    <p className="mt-2 font-display text-xl font-semibold tracking-[-0.02em] text-white">
-                      {settings.free_shipping_threshold > 0
-                        ? `Free shipping over ${formatCurrency(settings.free_shipping_threshold, currency)}`
-                        : "Transparent flat-rate delivery"}
-                    </p>
-                    {settings.expected_delivery_text ? (
-                      <p className="mt-1.5 text-xs leading-relaxed text-[#D1D5DB]">
-                        Estimated delivery: {settings.expected_delivery_text}
-                      </p>
-                    ) : (
-                      <p className="mt-1.5 text-xs leading-relaxed text-[#D1D5DB]">
-                        Dispatched directly with live order tracking from checkout to doorstep.
-                      </p>
-                    )}
-                  </div>
+                <div className="flex flex-col items-center justify-center border-t border-border-subtle/80 bg-white/55 px-6 py-9 lg:col-span-5 lg:border-l lg:border-t-0 lg:p-10">
+                  <StyleDiscoveryWheel options={wheelOptions} />
                 </div>
               )}
             </div>
@@ -518,15 +678,69 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 7. Recently Viewed Products (Client-hydrated from live DB) */}
+      {/* 8. Recently Viewed Products (Client-hydrated from live DB) */}
       <RecentlyViewedSection />
 
-      {/* 8. Newsletter Subscription */}
-      <section className="border-t border-border-subtle bg-bg-secondary py-14 lg:py-16">
+      {/* 9. Brand Values Strip — Tactile White & Blue Editorial Trust Cards */}
+      <section className="border-t border-border-subtle bg-bg-secondary/75 py-14 lg:py-16">
         <div className="spread-container">
-          <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                icon: Truck,
+                title: "Reliable Delivery",
+                body:
+                  settings.free_shipping_threshold > 0
+                    ? `Free shipping on orders above ${formatCurrency(settings.free_shipping_threshold, currency)}.`
+                    : "Carefully packed and dispatched straight to your door.",
+              },
+              {
+                icon: ShieldCheck,
+                title: "Verified Checkout",
+                body: "Server-verified pricing, live inventory checks, and trusted payment options.",
+              },
+              {
+                icon: RefreshCw,
+                title: "Easy Cancellations",
+                body: "Transparent returns and self-service cancellation before fulfillment begins.",
+              },
+              {
+                icon: PackageCheck,
+                title: "Quality Assured",
+                body: "Every piece is inspected for finish, durability, and everyday comfort.",
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.title}
+                  className="ffh-editorial-card group flex flex-col items-start rounded-xl border border-border-subtle bg-white p-6"
+                >
+                  <div className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-accent/20 bg-accent-soft text-accent transition-transform duration-200 group-hover:rotate-6 group-hover:scale-110">
+                    <Icon className="h-5 w-5 stroke-[1.8]" aria-hidden="true" />
+                  </div>
+                  <h3 className="mt-4 font-editorial text-xl font-bold uppercase tracking-[0.03em] text-ink-primary">
+                    {item.title}
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary sm:text-[13px]">
+                    {item.body}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 10. Newsletter Subscription */}
+      <section className="border-t border-border-subtle bg-white py-14 lg:py-16">
+        <div className="spread-container">
+          <div className="flex flex-col items-start justify-between gap-8 rounded-2xl border border-border-subtle bg-bg-secondary/60 p-7 sm:p-10 lg:flex-row lg:items-center">
             <div className="max-w-lg">
-              <h2 className="font-display spread-balance text-xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-2xl">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-accent">
+                Private Dispatch
+              </p>
+              <h2 className="mt-1 font-editorial spread-balance text-3xl font-bold uppercase tracking-[0.02em] text-ink-primary sm:text-4xl">
                 Stay in the loop
               </h2>
               <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
@@ -535,71 +749,6 @@ export default async function HomePage() {
               </p>
             </div>
             <NewsletterForm />
-          </div>
-        </div>
-      </section>
-
-      {/* 9. Brand Values Strip (architectural hairline-divided layout) */}
-      <section className="border-t border-border-subtle bg-bg-primary py-10 lg:py-12">
-        <div className="spread-container">
-          <div className="grid grid-cols-1 divide-y divide-border-subtle sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
-            <div className="flex items-start gap-3.5 py-5 first:pt-2 sm:p-5 lg:py-2 lg:pl-0 lg:pr-6">
-              <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-bg-secondary text-ink-primary">
-                <Truck className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
-              </div>
-              <div>
-                <h3 className="font-display text-sm font-semibold text-ink-primary">
-                  Reliable Delivery
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                  {settings.free_shipping_threshold > 0
-                    ? `Free shipping on orders above ${formatCurrency(settings.free_shipping_threshold, currency)}.`
-                    : "Carefully packed and dispatched straight to your door."}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3.5 py-5 sm:p-5 lg:px-6 lg:py-2">
-              <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-bg-secondary text-ink-primary">
-                <ShieldCheck className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
-              </div>
-              <div>
-                <h3 className="font-display text-sm font-semibold text-ink-primary">
-                  Verified Checkout
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                  Server-verified pricing, live inventory checks, and trusted payment options.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3.5 py-5 sm:p-5 lg:px-6 lg:py-2">
-              <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-bg-secondary text-ink-primary">
-                <RefreshCw className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
-              </div>
-              <div>
-                <h3 className="font-display text-sm font-semibold text-ink-primary">
-                  Easy Cancellations
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                  Transparent returns and self-service cancellation before fulfillment begins.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3.5 py-5 last:pb-2 sm:p-5 lg:py-2 lg:pl-6 lg:pr-0">
-              <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-bg-secondary text-ink-primary">
-                <PackageCheck className="h-5 w-5 stroke-[1.75]" aria-hidden="true" />
-              </div>
-              <div>
-                <h3 className="font-display text-sm font-semibold text-ink-primary">
-                  Quality Assured
-                </h3>
-                <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                  Every product is inspected for finish, durability, and everyday comfort.
-                </p>
-              </div>
-            </div>
           </div>
         </div>
       </section>

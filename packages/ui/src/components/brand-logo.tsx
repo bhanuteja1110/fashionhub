@@ -7,6 +7,7 @@ export interface BrandLogoProps extends React.HTMLAttributes<HTMLSpanElement> {
   size?: BrandLogoSize;
   subtitle?: string;
   compact?: boolean;
+  inverted?: boolean;
 }
 
 const sizeMap: Record<
@@ -25,10 +26,10 @@ const sizeMap: Record<
     gap: "gap-2",
   },
   md: {
-    mark: "h-7 w-7",
-    wordmark: "text-[13px] sm:text-[15px] tracking-[0.07em]",
+    mark: "h-6 w-6 sm:h-7 sm:w-7",
+    wordmark: "text-[11px] sm:text-[14.5px] tracking-[0.04em] sm:tracking-[0.07em]",
     subtitle: "text-[10px] px-1.5 py-0.5 tracking-[0.11em]",
-    gap: "gap-2 sm:gap-2.5",
+    gap: "gap-1.5 sm:gap-2.5",
   },
   lg: {
     mark: "h-9 w-9",
@@ -42,6 +43,7 @@ export function BrandLogo({
   size = "md",
   subtitle,
   compact = false,
+  inverted = false,
   className,
   ...props
 }: BrandLogoProps) {
@@ -53,7 +55,8 @@ export function BrandLogo({
   return (
     <span
       className={cn(
-        "inline-flex select-none items-center text-ink-primary",
+        "inline-flex select-none items-center",
+        inverted ? "text-white" : "text-ink-primary",
         styles.gap,
         className
       )}
@@ -67,11 +70,18 @@ export function BrandLogo({
         className={cn("shrink-0", styles.mark)}
         aria-hidden="true"
       >
-        <rect x="1" y="1" width="26" height="26" rx="7" fill="#0F1115" />
+        <rect
+          x="1"
+          y="1"
+          width="26"
+          height="26"
+          rx="7"
+          fill={inverted ? "#FFFFFF" : "var(--brand-mark-bg, #0F1115)"}
+        />
         {/* Architectural F + H monogram mark for Famous Fashion Hub */}
         <path
           d="M7.5 7.25H17.5V10H10.5V12.8H16.25V15.45H10.5V20.75H7.5V7.25Z"
-          fill="#FFFFFF"
+          fill={inverted ? "var(--accent, #1D4ED8)" : "#FFFFFF"}
         />
         <rect
           x="18.5"
@@ -79,9 +89,14 @@ export function BrandLogo({
           width="2.6"
           height="7.95"
           rx="1.1"
-          fill="var(--accent, #1D4ED8)"
+          fill={inverted ? "#0F265C" : "var(--brand-mark-accent, var(--accent, #1D4ED8))"}
         />
-        <circle cx="19.8" cy="8.75" r="1.55" fill="var(--accent, #1D4ED8)" />
+        <circle
+          cx="19.8"
+          cy="8.75"
+          r="1.55"
+          fill={inverted ? "#3B82F6" : "var(--brand-mark-accent, var(--accent, #1D4ED8))"}
+        />
       </svg>
 
       {!compact && (
@@ -95,7 +110,8 @@ export function BrandLogo({
         >
           <span
             className={cn(
-              "whitespace-nowrap font-display font-semibold uppercase leading-none text-ink-primary",
+              "whitespace-nowrap font-display font-semibold uppercase leading-none",
+              inverted ? "text-white" : "text-ink-primary",
               styles.wordmark
             )}
           >
@@ -104,7 +120,10 @@ export function BrandLogo({
           {subtitle ? (
             <span
               className={cn(
-                "inline-flex shrink-0 items-center rounded-sm border border-border-subtle bg-bg-secondary font-semibold uppercase leading-none text-ink-secondary",
+                "inline-flex shrink-0 items-center rounded-sm border font-semibold uppercase leading-none",
+                inverted
+                  ? "border-white/25 bg-white/10 text-white/90"
+                  : "border-border-subtle bg-bg-secondary text-ink-secondary",
                 styles.subtitle
               )}
             >

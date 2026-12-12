@@ -50,6 +50,26 @@ const config: Config = {
           "-apple-system",
           "sans-serif",
         ],
+        editorial: [
+          "var(--font-editorial)",
+          "Barlow Condensed",
+          "var(--font-display)",
+          "system-ui",
+          "sans-serif",
+        ],
+        serif: [
+          "var(--font-serif)",
+          "Playfair Display",
+          "Georgia",
+          "serif",
+        ],
+        mono: [
+          "var(--font-mono)",
+          "Space Mono",
+          "ui-monospace",
+          "SFMono-Regular",
+          "monospace",
+        ],
       },
       borderRadius: {
         sm: "6px",
@@ -59,12 +79,18 @@ const config: Config = {
       },
       boxShadow: {
         subtle:
-          "0 1px 2px rgba(15, 17, 21, 0.05), 0 1px 1px rgba(15, 17, 21, 0.02)",
-        card: "0 1px 2px rgba(15, 17, 21, 0.04), 0 4px 12px rgba(15, 17, 21, 0.05)",
+          "0 1px 2px rgba(11, 23, 54, 0.05), 0 1px 1px rgba(11, 23, 54, 0.02)",
+        card: "0 1px 2px rgba(11, 23, 54, 0.04), 0 6px 18px rgba(29, 78, 216, 0.06)",
         elevated:
-          "0 2px 4px rgba(15, 17, 21, 0.04), 0 8px 24px rgba(15, 17, 21, 0.08)",
+          "0 2px 4px rgba(11, 23, 54, 0.04), 0 10px 28px rgba(29, 78, 216, 0.10)",
         modal:
-          "0 4px 12px rgba(15, 17, 21, 0.06), 0 20px 48px rgba(15, 17, 21, 0.14)",
+          "0 4px 12px rgba(11, 23, 54, 0.06), 0 22px 48px rgba(11, 23, 54, 0.16)",
+        editorial:
+          "4px 4px 0px rgba(29, 78, 216, 0.14), 0 8px 20px -6px rgba(11, 23, 54, 0.07)",
+        "editorial-hover":
+          "6px 6px 0px rgba(29, 78, 216, 0.25), 0 14px 28px -8px rgba(29, 78, 216, 0.16)",
+        "editorial-lg":
+          "6px 6px 0px rgba(29, 78, 216, 0.18), 0 18px 38px -10px rgba(11, 23, 54, 0.10)",
       },
     },
   },

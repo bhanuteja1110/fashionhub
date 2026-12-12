@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
-import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import {
+  Barlow_Condensed,
+  Inter,
+  Playfair_Display,
+  Plus_Jakarta_Sans,
+  Space_Mono,
+} from "next/font/google";
 import { getStoreUrl, isSupabaseConfigured } from "@spread/shared";
 import { StorefrontProviders } from "@/components/providers";
 import { SetupBanner } from "@/components/setup-banner";
@@ -26,6 +32,28 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   variable: "--font-display",
 });
 
+const barlowCondensed = Barlow_Condensed({
+  subsets: ["latin"],
+  weight: ["600", "700"],
+  display: "swap",
+  variable: "--font-editorial",
+});
+
+const playfairDisplay = Playfair_Display({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  style: ["normal", "italic"],
+  display: "swap",
+  variable: "--font-serif",
+});
+
+const spaceMono = Space_Mono({
+  subsets: ["latin"],
+  weight: ["400", "700"],
+  display: "swap",
+  variable: "--font-mono",
+});
+
 function buildAccentStyle(
   accentColor?: string | null
 ): React.CSSProperties | undefined {
@@ -37,9 +65,9 @@ function buildAccentStyle(
   const g = parseInt(accentColor.slice(3, 5), 16);
   const b = parseInt(accentColor.slice(5, 7), 16);
 
-  const hoverR = Math.round(r * 0.86);
-  const hoverG = Math.round(g * 0.86);
-  const hoverB = Math.round(b * 0.86);
+  const hoverR = Math.round(r * 0.84);
+  const hoverG = Math.round(g * 0.84);
+  const hoverB = Math.round(b * 0.84);
 
   const softR = Math.round(r * 0.08 + 255 * 0.92);
   const softG = Math.round(g * 0.08 + 255 * 0.92);
@@ -48,7 +76,7 @@ function buildAccentStyle(
   return {
     "--accent": accentColor,
     "--accent-rgb": `${r} ${g} ${b}`,
-    "--accent-hover": "color-mix(in srgb, var(--accent) 86%, black)",
+    "--accent-hover": "color-mix(in srgb, var(--accent) 84%, black)",
     "--accent-hover-rgb": `${hoverR} ${hoverG} ${hoverB}`,
     "--accent-soft": "color-mix(in srgb, var(--accent) 8%, white)",
     "--accent-soft-rgb": `${softR} ${softG} ${softB}`,
@@ -95,13 +123,13 @@ export default async function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${plusJakartaSans.variable}`}
+      className={`${inter.variable} ${plusJakartaSans.variable} ${barlowCondensed.variable} ${playfairDisplay.variable} ${spaceMono.variable}`}
       style={accentStyle}
     >
       <body className="min-h-screen bg-bg-primary font-sans text-ink-primary antialiased">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:inline-flex focus:items-center focus:rounded-md focus:bg-[#111318] focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-white focus:shadow-elevated focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:inline-flex focus:items-center focus:rounded-md focus:bg-accent focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-white focus:shadow-elevated focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
         >
           Skip to main content
         </a>
