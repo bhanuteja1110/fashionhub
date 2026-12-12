@@ -56,8 +56,8 @@ export function AccountNav({
         <p className="truncate text-sm font-semibold text-ink-primary">
           {fullName || "Famous Fashion Hub Customer"}
         </p>
-        {phone || email ? (
-          <p className="truncate text-xs text-ink-secondary">{phone || email}</p>
+        {email || phone ? (
+          <p className="truncate text-xs text-ink-secondary">{email || phone}</p>
         ) : null}
       </div>
 

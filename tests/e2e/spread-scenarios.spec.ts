@@ -8,10 +8,10 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
  *   OWNER_URL            (default: http://localhost:3001)
  *   E2E_OWNER_EMAIL      (provisioned owner email via `npm run provision:owner`)
  *   E2E_OWNER_PASSWORD   (provisioned owner password)
- *   E2E_CUSTOMER_PHONE   (customer A test mobile number configured in Supabase Auth test OTPs, e.g. +919876543210)
- *   E2E_CUSTOMER_OTP     (6-digit fixed test OTP configured in Supabase Auth, e.g. 123456)
- *   E2E_CUSTOMER2_PHONE  (optional second customer B test phone for Scenario 6 concurrency test)
- *   E2E_CUSTOMER2_OTP
+ *   E2E_CUSTOMER_EMAIL   (customer A email)
+ *   E2E_CUSTOMER_PASSWORD (customer A password)
+ *   E2E_CUSTOMER2_EMAIL  (optional second customer B email for Scenario 6 concurrency test)
+ *   E2E_CUSTOMER2_PASSWORD
  *   RUN_AUTH_E2E=true    (enables full authenticated Scenarios 1-7 against running apps + Supabase)
  */
 
@@ -20,14 +20,14 @@ const OWNER_URL = (process.env.OWNER_URL || "http://localhost:3001").replace(/\/
 
 const OWNER_EMAIL = process.env.E2E_OWNER_EMAIL || "";
 const OWNER_PASSWORD = process.env.E2E_OWNER_PASSWORD || "";
-const CUSTOMER_PHONE = process.env.E2E_CUSTOMER_PHONE || "";
-const CUSTOMER_OTP = process.env.E2E_CUSTOMER_OTP || "";
-const CUSTOMER2_PHONE = process.env.E2E_CUSTOMER2_PHONE || "";
-const CUSTOMER2_OTP = process.env.E2E_CUSTOMER2_OTP || "";
+const CUSTOMER_EMAIL = process.env.E2E_CUSTOMER_EMAIL || "";
+const CUSTOMER_PASSWORD = process.env.E2E_CUSTOMER_PASSWORD || "";
+const CUSTOMER2_EMAIL = process.env.E2E_CUSTOMER2_EMAIL || "";
+const CUSTOMER2_PASSWORD = process.env.E2E_CUSTOMER2_PASSWORD || "";
 
 const HAS_AUTH_E2E =
   process.env.RUN_AUTH_E2E === "true" &&
-  Boolean(OWNER_EMAIL && OWNER_PASSWORD && CUSTOMER_PHONE && CUSTOMER_OTP);
+  Boolean(OWNER_EMAIL && OWNER_PASSWORD && CUSTOMER_EMAIL && CUSTOMER_PASSWORD);
 
 const RUN_ID = Date.now().toString(36);
 
@@ -39,12 +39,11 @@ async function signInOwner(page: Page) {
   await page.waitForURL(`${OWNER_URL}/dashboard`, { timeout: 20_000 });
 }
 
-async function signInCustomer(page: Page, phone = CUSTOMER_PHONE, otp = CUSTOMER_OTP) {
+async function signInCustomer(page: Page, email = CUSTOMER_EMAIL, password = CUSTOMER_PASSWORD) {
   await page.goto(`${STOREFRONT_URL}/login`, { waitUntil: "networkidle" });
-  await page.getByLabel(/mobile number/i).fill(phone);
-  await page.getByRole("button", { name: /send otp/i }).click();
-  await page.getByLabel(/verification code/i).fill(otp);
-  await page.getByRole("button", { name: /verify & sign in/i }).click();
+  await page.getByLabel(/email/i).fill(email);
+  await page.getByLabel(/password/i).fill(password);
+  await page.getByRole("button", { name: /sign in/i }).click();
   await expect(page).not.toHaveURL(/\/login$/);
 }
 
@@ -370,8 +369,8 @@ test.describe.serial("Famous Fashion Hub Section 14 Full-Stack Scenarios (1 thro
     browser,
   }) => {
     test.skip(
-      !CUSTOMER2_PHONE || !CUSTOMER2_OTP || !createdVariantId,
-      "Set E2E_CUSTOMER2_PHONE/OTP and run Scenario 1-2 first to run live concurrent E2E checkout."
+      !CUSTOMER2_EMAIL || !CUSTOMER2_PASSWORD || !createdVariantId,
+      "Set E2E_CUSTOMER2_EMAIL/PASSWORD and run Scenario 1-2 first to run live concurrent E2E checkout."
     );
 
     const ownerCtx = await browser.newContext();
@@ -395,8 +394,8 @@ test.describe.serial("Famous Fashion Hub Section 14 Full-Stack Scenarios (1 thro
       const pageA = await ctxA.newPage();
       const pageB = await ctxB.newPage();
       await Promise.all([
-        signInCustomer(pageA, CUSTOMER_PHONE, CUSTOMER_OTP),
-        signInCustomer(pageB, CUSTOMER2_PHONE, CUSTOMER2_OTP),
+        signInCustomer(pageA, CUSTOMER_EMAIL, CUSTOMER_PASSWORD),
+        signInCustomer(pageB, CUSTOMER2_EMAIL, CUSTOMER2_PASSWORD),
       ]);
 
       const addressPayload = {

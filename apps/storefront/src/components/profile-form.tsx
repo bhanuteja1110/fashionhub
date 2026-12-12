@@ -15,7 +15,7 @@ export function ProfileForm({
   profile,
   phone,
   email,
-  isPhoneAuth = true,
+  isPhoneAuth = false,
 }: {
   profile: Profile | null;
   phone: string;
