@@ -53,24 +53,83 @@ function isValidHttpUrl(value: string): boolean {
   }
 }
 
+const PRODUCTION_STORE_URL = "https://famousfashionhub.in";
+const DEV_STORE_URL = "http://localhost:3000";
+const DEV_OWNER_URL = "http://localhost:3001";
+
 function stripTrailingSlash(url: string): string {
   return url.replace(/\/+$/, "");
 }
 
+function isLocalhostUrl(url: string): boolean {
+  try {
+    const hostname = new URL(url).hostname.toLowerCase();
+    return (
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "0.0.0.0" ||
+      hostname === "::1"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isProductionRuntime(): boolean {
+  return (
+    process.env.VERCEL_ENV === "production" ||
+    (process.env.NODE_ENV === "production" && process.env.VERCEL === "1") ||
+    process.env.NODE_ENV === "production"
+  );
+}
+
 export function getStoreUrl(): string {
   const configured = cleanEnvValue(process.env.NEXT_PUBLIC_STORE_URL);
+  const isVercelProduction = process.env.VERCEL_ENV === "production";
+
   if (configured && isValidHttpUrl(configured)) {
+    // Never leak localhost URLs into Vercel production even if misconfigured in env
+    if (isVercelProduction && isLocalhostUrl(configured)) {
+      return PRODUCTION_STORE_URL;
+    }
     return stripTrailingSlash(configured);
   }
-  return "http://localhost:3000";
+
+  // On Vercel preview deployments without explicit NEXT_PUBLIC_STORE_URL, use preview host
+  const vercelUrl = cleanEnvValue(process.env.VERCEL_URL);
+  if (process.env.VERCEL_ENV === "preview" && vercelUrl) {
+    return stripTrailingSlash(`https://${vercelUrl.replace(/^https?:\/\//i, "")}`);
+  }
+
+  // In production builds/deployments, default safely to canonical production domain
+  if (isProductionRuntime()) {
+    return PRODUCTION_STORE_URL;
+  }
+
+  return DEV_STORE_URL;
 }
 
 export function getOwnerUrl(): string {
   const configured = cleanEnvValue(process.env.NEXT_PUBLIC_OWNER_URL);
+  const isVercelProduction = process.env.VERCEL_ENV === "production";
+
   if (configured && isValidHttpUrl(configured)) {
-    return stripTrailingSlash(configured);
+    if (!isVercelProduction || !isLocalhostUrl(configured)) {
+      return stripTrailingSlash(configured);
+    }
   }
-  return "http://localhost:3001";
+
+  const vercelProdHost = cleanEnvValue(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+  if (isVercelProduction && vercelProdHost) {
+    return stripTrailingSlash(`https://${vercelProdHost.replace(/^https?:\/\//i, "")}`);
+  }
+
+  const vercelUrl = cleanEnvValue(process.env.VERCEL_URL);
+  if (process.env.VERCEL === "1" && vercelUrl) {
+    return stripTrailingSlash(`https://${vercelUrl.replace(/^https?:\/\//i, "")}`);
+  }
+
+  return DEV_OWNER_URL;
 }
 
 export function isGoogleOAuthEnabled(): boolean {

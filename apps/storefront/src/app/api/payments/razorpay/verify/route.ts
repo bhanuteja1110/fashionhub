@@ -12,6 +12,10 @@ import {
 import { verifyRazorpayPaymentSignature } from "@spread/shared/payments";
 import { getRequestSupabaseClient, getSafeErrorMessage } from "@/lib/supabase-helpers";
 import { getStoreSettings } from "@/lib/storefront-data";
+import {
+  GUEST_ORDER_COOKIE_NAME,
+  verifyGuestOrderFromCookieValue,
+} from "@/lib/guest-order-access";
 
 const verifySchema = z.object({
   order_id: z.string().uuid(),
@@ -36,9 +40,6 @@ export async function POST(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
-  }
 
   let body: unknown;
   try {
@@ -57,14 +58,30 @@ export async function POST(request: NextRequest) {
 
   const { order_id, razorpay_order_id, razorpay_payment_id, razorpay_signature } = parsed.data;
 
-  // Verify order belongs to the authenticated user
-  const { data: order } = await supabase
+  // Authorize either authenticated owner OR HMAC-signed guest order cookie
+  const guestAccess = !user
+    ? verifyGuestOrderFromCookieValue(
+        request.cookies.get(GUEST_ORDER_COOKIE_NAME)?.value,
+        order_id
+      )
+    : null;
+
+  const authorizedUserId = user?.id ?? guestAccess?.userId ?? null;
+  if (!authorizedUserId) {
+    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  }
+
+  const admin = createSupabaseAdminClient();
+  const orderLookupClient = user ? supabase : admin;
+
+  // Verify order belongs to the authorized customer
+  const { data: order } = await orderLookupClient
     .from("orders")
     .select(
       "id, order_number, total_amount, cod_advance_amount, cod_balance_amount, payment_method, order_status, payment_status, customer_name_snapshot, customer_email_snapshot"
     )
     .eq("id", order_id)
-    .eq("user_id", user.id)
+    .eq("user_id", authorizedUserId)
     .maybeSingle();
 
   if (!order) {
@@ -90,8 +107,6 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   }
-
-  const admin = createSupabaseAdminClient();
 
   // Bind razorpay_order_id strictly to the latest Razorpay payment row for this order (blocks cross-order replay)
   const { data: latestPayment, error: paymentLookupError } = await admin

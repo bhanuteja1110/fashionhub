@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight } from "lucide-react";
+import { getStoreUrl } from "@spread/shared";
 import { ProductCardSkeleton } from "@spread/ui";
 import { CatalogView } from "@/components/catalog-view";
 import { StoreImage } from "@/components/store-image";
@@ -44,10 +45,14 @@ export async function generateMetadata({
     description:
       category.description ||
       `Explore ${category.name} products available now at Famous Fashion Hub.`,
+    alternates: {
+      canonical: `/category/${category.slug}`,
+    },
     openGraph: {
       title: category.name,
       description:
         category.description || `Explore ${category.name} products at Famous Fashion Hub.`,
+      url: `${getStoreUrl()}/category/${category.slug}`,
       images: category.banner_url || category.image_url ? [category.banner_url || category.image_url || ""] : undefined,
     },
   };

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
-import { isSupabaseConfigured, sanitizeRedirectPath } from "@spread/shared";
+import { getStoreUrl, isSupabaseConfigured, sanitizeRedirectPath } from "@spread/shared";
 import { getRequestSupabaseClient } from "@/lib/supabase-helpers";
 
 const VALID_EMAIL_OTP_TYPES = new Set<EmailOtpType>([
@@ -12,8 +12,25 @@ const VALID_EMAIL_OTP_TYPES = new Set<EmailOtpType>([
   "email",
 ]);
 
+function resolveCallbackOrigin(request: NextRequest): string {
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
+  if (forwardedHost && !/^localhost(:\d+)?$|^127\.0\.0\.1(:\d+)?$/i.test(forwardedHost)) {
+    return `${forwardedProto}://${forwardedHost}`;
+  }
+  const reqOrigin = request.nextUrl.origin;
+  if (
+    process.env.VERCEL === "1" &&
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(reqOrigin)
+  ) {
+    return getStoreUrl();
+  }
+  return reqOrigin;
+}
+
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = request.nextUrl;
+  const { searchParams } = request.nextUrl;
+  const origin = resolveCallbackOrigin(request);
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
   const rawType = searchParams.get("type");

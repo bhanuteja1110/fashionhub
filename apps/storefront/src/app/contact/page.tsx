@@ -8,6 +8,7 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: "Contact Us",
   description: "Reach out to Famous Fashion Hub customer care for order or product inquiries.",
+  alternates: { canonical: "/contact" },
 };
 
 export default async function ContactPage() {

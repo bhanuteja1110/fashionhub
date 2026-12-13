@@ -8,6 +8,10 @@ import {
 } from "@spread/shared";
 import { getRequestSupabaseClient, getSafeErrorMessage } from "@/lib/supabase-helpers";
 import { syncLocalCatalogChange } from "@/lib/catalog-sync-server";
+import {
+  GUEST_ORDER_COOKIE_NAME,
+  verifyGuestOrderFromCookieValue,
+} from "@/lib/guest-order-access";
 
 const failSchema = z.object({
   order_id: z.string().uuid(),
@@ -31,9 +35,6 @@ export async function POST(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
-  }
 
   let body: unknown;
   try {
@@ -47,12 +48,27 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Valid order_id is required." }, { status: 400 });
   }
 
-  // Confirm order belongs to the authenticated customer and is eligible for online payment failure
-  const { data: order } = await supabase
+  const guestAccess = !user
+    ? verifyGuestOrderFromCookieValue(
+        request.cookies.get(GUEST_ORDER_COOKIE_NAME)?.value,
+        parsed.data.order_id
+      )
+    : null;
+
+  const authorizedUserId = user?.id ?? guestAccess?.userId ?? null;
+  if (!authorizedUserId) {
+    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+  }
+
+  const admin = createSupabaseAdminClient();
+  const orderLookupClient = user ? supabase : admin;
+
+  // Confirm order belongs to the authorized customer and is eligible for online payment failure
+  const { data: order } = await orderLookupClient
     .from("orders")
     .select("id, payment_method, cod_advance_amount, order_status, payment_status")
     .eq("id", parsed.data.order_id)
-    .eq("user_id", user.id)
+    .eq("user_id", authorizedUserId)
     .maybeSingle();
 
   if (!order) {
@@ -80,7 +96,6 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const admin = createSupabaseAdminClient();
   const { data, error } = await admin.rpc("mark_payment_failed_transactional", {
     p_order_id: parsed.data.order_id,
     p_gateway_payment_id: parsed.data.gateway_payment_id ?? null,

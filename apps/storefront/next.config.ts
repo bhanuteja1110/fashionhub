@@ -17,10 +17,21 @@ const nextConfig: NextConfig = {
     imageSizes: [48, 64, 96, 128, 256, 384],
     remotePatterns: [
       { protocol: "https", hostname: "**.supabase.co" },
+      { protocol: "https", hostname: "famousfashionhub.in" },
       { protocol: "https", hostname: "images.unsplash.com" },
       { protocol: "http", hostname: "127.0.0.1" },
       { protocol: "http", hostname: "localhost" },
     ],
+  },
+  async redirects() {
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "www.famousfashionhub.in" }],
+        destination: "https://famousfashionhub.in/:path*",
+        permanent: true,
+      },
+    ];
   },
   async headers() {
     return [

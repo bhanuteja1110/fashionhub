@@ -105,7 +105,7 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
     if (navigatingCheckout || hasUnavailableItems || items.length === 0) return;
     setNavigatingCheckout(true);
     triggerNavigationProgress();
-    router.push(isAuthenticated ? "/checkout" : "/login?next=/checkout");
+    router.push("/checkout");
   };
 
   if (isLoadingCart && items.length === 0) {
@@ -402,7 +402,7 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
 
             {!isAuthenticated ? (
               <p className="text-center text-xs text-ink-secondary">
-                You will be asked to sign in; your cart items will sync automatically.
+                No sign-in required — checkout directly as a guest or sign in anytime.
               </p>
             ) : null}
           </div>

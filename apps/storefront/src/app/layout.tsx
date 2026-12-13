@@ -95,6 +95,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     metadataBase: new URL(storeUrl),
+    alternates: {
+      canonical: "./",
+    },
     title: {
       default: `${storeName} — Everything you love. One place.`,
       template: `%s | ${storeName}`,

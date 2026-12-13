@@ -9,6 +9,7 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: "About Us",
   description: "Learn more about Famous Fashion Hub — Everything you love. One place.",
+  alternates: { canonical: "/about" },
 };
 
 export default async function AboutPage() {

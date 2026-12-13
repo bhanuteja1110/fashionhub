@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -24,6 +25,12 @@ import {
 import type { CategoryWithCount, StorefrontProduct } from "@/lib/types";
 
 export const revalidate = 60;
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+};
 
 function getPrimaryProductImage(product: StorefrontProduct): string | null {
   return (

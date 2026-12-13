@@ -516,6 +516,14 @@ export const applyCouponSchema = z.object({
 
 export const checkoutSchema = z.object({
   shipping_address: shippingAddressSnapshotSchema,
+  guest_email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email("Enter a valid email address.")
+    .max(254)
+    .optional()
+    .nullable(),
   payment_method: paymentMethodSchema,
   cod_advance_amount: nonNegativeMoneySchema.optional().nullable(),
   coupon_code: z

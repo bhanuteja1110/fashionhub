@@ -13,6 +13,12 @@ export const metadata: Metadata = {
   title: "Shop All",
   description:
     "Browse the full Famous Fashion Hub collection with live stock availability, filters, and search.",
+  alternates: {
+    canonical: "/shop",
+  },
+  openGraph: {
+    url: "/shop",
+  },
 };
 
 const VALID_SORTS = new Set<CatalogSortOption>([

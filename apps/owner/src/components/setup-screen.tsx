@@ -20,7 +20,7 @@ const REQUIRED_ENV_VARS = [
   },
   {
     key: "NEXT_PUBLIC_STORE_URL",
-    description: "Live Famous Fashion Hub Storefront URL (default: http://localhost:3000)",
+    description: "Live Famous Fashion Hub Storefront URL (production: https://famousfashionhub.in)",
   },
 ];
 

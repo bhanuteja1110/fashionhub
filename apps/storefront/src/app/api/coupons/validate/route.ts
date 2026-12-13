@@ -12,7 +12,7 @@ import {
   validateCoupon,
   type Coupon,
 } from "@spread/shared";
-import { getRequestSupabaseClient } from "@/lib/supabase-helpers";
+import { getPublicSupabaseClient, getRequestSupabaseClient } from "@/lib/supabase-helpers";
 import {
   getStoreSettings,
   getUserCart,
@@ -25,6 +25,7 @@ const couponValidateRateLimiter = createRateLimiter({
 });
 
 const couponRequestSchema = applyCouponSchema.extend({
+  guest_email: z.string().trim().toLowerCase().email().max(254).optional().nullable(),
   items: z
     .array(
       z.object({
@@ -34,6 +35,10 @@ const couponRequestSchema = applyCouponSchema.extend({
     )
     .optional(),
 });
+
+const PRIVATE_NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store, max-age=0",
+};
 
 export async function POST(request: NextRequest) {
   if (!isSupabaseConfigured()) {
@@ -51,17 +56,17 @@ export async function POST(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: "Please sign in to apply a coupon." }, { status: 401 });
-  }
 
   const rateLimit = couponValidateRateLimiter.check(
-    `coupon:${user.id}:${getClientIp(request)}`
+    `coupon:${user ? user.id : "guest"}:${getClientIp(request)}`
   );
   if (!rateLimit.allowed) {
     return NextResponse.json(
       { valid: false, error: "Too many coupon attempts. Please wait a minute and try again." },
-      { status: 429, headers: buildRateLimitHeaders(rateLimit) }
+      {
+        status: 429,
+        headers: { ...PRIVATE_NO_STORE_HEADERS, ...buildRateLimitHeaders(rateLimit) },
+      }
     );
   }
 
@@ -69,27 +74,34 @@ export async function POST(request: NextRequest) {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request payload." },
+      { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   const parsed = couponRequestSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "Enter a valid coupon code." },
-      { status: 400 }
+      { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
+
+  const publicClient = getPublicSupabaseClient() ?? supabase;
 
   // Compute subtotal strictly from live server DB prices
   const lineItems =
     parsed.data.items && parsed.data.items.length > 0
-      ? await hydrateVariantsForCart(supabase, parsed.data.items)
-      : await getUserCart(user.id);
+      ? await hydrateVariantsForCart(publicClient, parsed.data.items)
+      : user
+        ? await getUserCart(user.id)
+        : [];
 
   if (lineItems.length === 0) {
     return NextResponse.json(
       { valid: false, error: "Add items to your cart before applying a coupon." },
-      { status: 400 }
+      { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
 
@@ -106,7 +118,8 @@ export async function POST(request: NextRequest) {
   });
 
   // Query coupon (use admin client if available to surface exact expiry/inactive reason)
-  const lookupClient = isSupabaseAdminConfigured() ? createSupabaseAdminClient() : supabase;
+  const adminClient = isSupabaseAdminConfigured() ? createSupabaseAdminClient() : null;
+  const lookupClient = adminClient ?? publicClient;
   const { data: couponData } = await lookupClient
     .from("coupons")
     .select("*")
@@ -117,12 +130,26 @@ export async function POST(request: NextRequest) {
 
   let customerRedemptions = 0;
   if (coupon) {
-    const { count } = await supabase
-      .from("coupon_redemptions")
-      .select("id", { count: "exact", head: true })
-      .eq("coupon_id", coupon.id)
-      .eq("user_id", user.id);
-    customerRedemptions = count ?? 0;
+    let targetUserId: string | null = user?.id ?? null;
+    if (!targetUserId && parsed.data.guest_email && adminClient) {
+      const { data: existingProfile } = await adminClient
+        .from("profiles")
+        .select("id")
+        .ilike("email", parsed.data.guest_email)
+        .limit(1)
+        .maybeSingle();
+      targetUserId = existingProfile?.id ?? null;
+    }
+
+    if (targetUserId) {
+      const redemptionClient = user ? supabase : (adminClient ?? supabase);
+      const { count } = await redemptionClient
+        .from("coupon_redemptions")
+        .select("id", { count: "exact", head: true })
+        .eq("coupon_id", coupon.id)
+        .eq("user_id", targetUserId);
+      customerRedemptions = count ?? 0;
+    }
   }
 
   const result = validateCoupon({

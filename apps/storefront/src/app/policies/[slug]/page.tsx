@@ -85,6 +85,7 @@ export async function generateMetadata({
   return {
     title: POLICY_META[slug].title,
     description: POLICY_META[slug].subtitle,
+    alternates: { canonical: `/policies/${slug}` },
   };
 }
 

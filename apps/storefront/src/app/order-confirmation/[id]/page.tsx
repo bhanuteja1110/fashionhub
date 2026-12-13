@@ -3,14 +3,20 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { CheckCircle2, Package, Truck } from "lucide-react";
 import {
+  createSupabaseAdminClient,
   formatCurrency,
   isPartialCodOrder,
+  isSupabaseAdminConfigured,
   isSupabaseConfigured,
   PAYMENT_METHOD_LABELS,
 } from "@spread/shared";
 import { Alert, buttonVariants } from "@spread/ui";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/status-badges";
 import { StoreImage } from "@/components/store-image";
+import {
+  getGuestOrderById,
+  getVerifiedGuestOrderAccess,
+} from "@/lib/guest-order-access";
 import { getStoreSettings, getUserOrderById } from "@/lib/storefront-data";
 import { getCurrentUser } from "@/lib/supabase-helpers";
 
@@ -40,18 +46,26 @@ export default async function OrderConfirmationPage({
 
   const { id } = await params;
   const user = await getCurrentUser();
-  if (!user) {
+  const guestAccess = !user ? await getVerifiedGuestOrderAccess(id) : null;
+
+  if (!user && !guestAccess) {
     redirect(`/login?next=${encodeURIComponent(`/order-confirmation/${id}`)}`);
   }
 
   const [order, settings] = await Promise.all([
-    getUserOrderById(user.id, id),
+    user
+      ? getUserOrderById(user.id, id)
+      : guestAccess && isSupabaseAdminConfigured()
+        ? getGuestOrderById(createSupabaseAdminClient(), id, guestAccess.userId)
+        : Promise.resolve(null),
     getStoreSettings(),
   ]);
 
   if (!order) {
     notFound();
   }
+
+  const isGuestView = !user;
 
   const currency = settings.currency || "INR";
   const addr = order.shipping_address_snapshot;
@@ -240,19 +254,38 @@ export default async function OrderConfirmationPage({
         </dl>
 
         <div className="mt-8 flex flex-wrap items-center gap-3">
-          <Link
-            href={`/account/orders/${order.id}`}
-            className={buttonVariants({ variant: "primary", size: "md" })}
-          >
-            <Package className="h-4 w-4" aria-hidden="true" />
-            View Order Details
-          </Link>
-          <Link
-            href="/shop"
-            className={buttonVariants({ variant: "outline", size: "md" })}
-          >
-            Continue Shopping
-          </Link>
+          {!isGuestView ? (
+            <Link
+              href={`/account/orders/${order.id}`}
+              className={buttonVariants({ variant: "primary", size: "md" })}
+            >
+              <Package className="h-4 w-4" aria-hidden="true" />
+              View Order Details
+            </Link>
+          ) : (
+            <Link
+              href="/shop"
+              className={buttonVariants({ variant: "primary", size: "md" })}
+            >
+              Continue Shopping
+            </Link>
+          )}
+          {!isGuestView ? (
+            <Link
+              href="/shop"
+              className={buttonVariants({ variant: "outline", size: "md" })}
+            >
+              Continue Shopping
+            </Link>
+          ) : (
+            <Link
+              href="/login?next=/account/orders"
+              className={buttonVariants({ variant: "outline", size: "md" })}
+            >
+              <Package className="h-4 w-4" aria-hidden="true" />
+              Sign In to Track Future Orders
+            </Link>
+          )}
         </div>
       </div>
     </div>

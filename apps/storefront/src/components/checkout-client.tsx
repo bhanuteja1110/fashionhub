@@ -12,6 +12,7 @@ import {
   IndianRupee,
   Lock,
   MapPin,
+  Minus,
   Plus,
   ShieldCheck,
   ShoppingBag,
@@ -44,10 +45,63 @@ import {
   Textarea,
   useToast,
 } from "@spread/ui";
-import { readGuestCart } from "@/lib/guest-cart";
+import { readGuestCart, writeGuestCart } from "@/lib/guest-cart";
 import type { HydratedCartItem } from "@/lib/types";
 import { useCartWishlist } from "./cart-wishlist-provider";
 import { StoreImage } from "./store-image";
+
+const GUEST_CHECKOUT_STORAGE_KEY = "ffh_guest_checkout_profile_v1";
+const GUEST_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+interface SavedGuestCheckoutProfile {
+  email: string;
+  full_name: string;
+  phone: string;
+  address_line_1: string;
+  address_line_2: string;
+  locality: string;
+  city: string;
+  state: string;
+  postal_code: string;
+  country: string;
+}
+
+function readSavedGuestProfile(): SavedGuestCheckoutProfile | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(GUEST_CHECKOUT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedGuestCheckoutProfile> | null;
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      email: typeof parsed.email === "string" ? parsed.email : "",
+      full_name: typeof parsed.full_name === "string" ? parsed.full_name : "",
+      phone: typeof parsed.phone === "string" ? parsed.phone : "",
+      address_line_1: typeof parsed.address_line_1 === "string" ? parsed.address_line_1 : "",
+      address_line_2: typeof parsed.address_line_2 === "string" ? parsed.address_line_2 : "",
+      locality: typeof parsed.locality === "string" ? parsed.locality : "",
+      city: typeof parsed.city === "string" ? parsed.city : "",
+      state: typeof parsed.state === "string" ? parsed.state : "",
+      postal_code: typeof parsed.postal_code === "string" ? parsed.postal_code : "",
+      country: typeof parsed.country === "string" && parsed.country.trim() ? parsed.country : "India",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveGuestProfileToDevice(profile: SavedGuestCheckoutProfile | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!profile) {
+      window.localStorage.removeItem(GUEST_CHECKOUT_STORAGE_KEY);
+      return;
+    }
+    window.localStorage.setItem(GUEST_CHECKOUT_STORAGE_KEY, JSON.stringify(profile));
+  } catch {
+    // Ignore storage quota or private browsing restrictions
+  }
+}
 
 function getItemAvailabilityIssue(item: HydratedCartItem): string | null {
   if (!item.is_available) {
@@ -135,6 +189,7 @@ function generateIdempotencyKey(): string {
 export interface CheckoutClientProps {
   items: HydratedCartItem[];
   isBuyNow: boolean;
+  isGuest?: boolean;
   buyNowUnavailable?: boolean;
   initialAddresses: Address[];
   userEmail: string;
@@ -146,8 +201,9 @@ export interface CheckoutClientProps {
 }
 
 export function CheckoutClient({
-  items,
+  items: initialItems,
   isBuyNow,
+  isGuest = false,
   buyNowUnavailable = false,
   initialAddresses,
   userEmail,
@@ -162,15 +218,56 @@ export function CheckoutClient({
   const { refreshCart, mergeGuestCart } = useCartWishlist();
   const currency = settings.currency || "INR";
 
-  const [mobileSummaryOpen, setMobileSummaryOpen] = React.useState(false);
-  const [syncingGuestCart, setSyncingGuestCart] = React.useState(false);
-
-  // Safeguard for OAuth / email-link sign-ins landing directly on /checkout with unmerged guest cart items
+  const [items, setItems] = React.useState<HydratedCartItem[]>(initialItems);
   React.useEffect(() => {
-    if (isBuyNow || items.length > 0) return;
-    if (readGuestCart().length === 0) return;
+    setItems(initialItems);
+  }, [initialItems]);
+
+  const [mobileSummaryOpen, setMobileSummaryOpen] = React.useState(false);
+  const [syncingGuestCart, setSyncingGuestCart] = React.useState(
+    () => isGuest && !isBuyNow && initialItems.length === 0
+  );
+  const [guestEmail, setGuestEmail] = React.useState(userEmail);
+  const [guestEmailError, setGuestEmailError] = React.useState<string | null>(null);
+  const [rememberGuestAddress, setRememberGuestAddress] = React.useState(true);
+
+  // Hydrate guest cart items on /checkout (for guests) OR merge guest cart (for newly signed-in users)
+  React.useEffect(() => {
+    if (isBuyNow || initialItems.length > 0) {
+      setSyncingGuestCart(false);
+      return;
+    }
+    const guestEntries = readGuestCart();
+    if (guestEntries.length === 0) {
+      setSyncingGuestCart(false);
+      return;
+    }
+
     let active = true;
     setSyncingGuestCart(true);
+
+    if (isGuest) {
+      const query = guestEntries.map((e) => `${e.variant_id}:${e.quantity}`).join(",");
+      void fetch(`/api/cart?variants=${encodeURIComponent(query)}`, { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : { items: [] }))
+        .then((data: { items?: HydratedCartItem[] }) => {
+          if (active) {
+            setItems(data.items ?? []);
+          }
+        })
+        .catch(() => {
+          // Retain current empty state gracefully
+        })
+        .finally(() => {
+          if (active) {
+            setSyncingGuestCart(false);
+          }
+        });
+      return () => {
+        active = false;
+      };
+    }
+
     void mergeGuestCart()
       .then(() => {
         if (active) {
@@ -185,7 +282,7 @@ export function CheckoutClient({
     return () => {
       active = false;
     };
-  }, [isBuyNow, items.length, mergeGuestCart, router]);
+  }, [isBuyNow, isGuest, initialItems.length, mergeGuestCart, router]);
 
   const [addresses, setAddresses] = React.useState<Address[]>(initialAddresses);
   const [selectedAddressId, setSelectedAddressId] = React.useState<string>(
@@ -234,6 +331,28 @@ export function CheckoutClient({
       is_default: addresses.length === 0,
     },
   });
+
+  // Pre-fill remembered guest contact & delivery address from this device
+  React.useEffect(() => {
+    if (!isGuest) return;
+    const saved = readSavedGuestProfile();
+    if (!saved) return;
+    if (saved.email) setGuestEmail(saved.email);
+    addressForm.reset({
+      full_name: saved.full_name,
+      phone: saved.phone,
+      address_line_1: saved.address_line_1,
+      address_line_2: saved.address_line_2,
+      locality: saved.locality,
+      city: saved.city,
+      state: saved.state,
+      postal_code: saved.postal_code,
+      country: saved.country || "India",
+      is_default: false,
+    });
+    // Intentionally run once on mount for guest prefill
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isGuest]);
 
   const totals = React.useMemo(
     () =>
@@ -440,14 +559,19 @@ export function CheckoutClient({
     setCouponError(null);
     setValidatingCoupon(true);
     try {
+      const normalizedGuestEmail = guestEmail.trim().toLowerCase();
       const res = await fetch("/api/coupons/validate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           code,
-          items: isBuyNow
-            ? items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity }))
-            : undefined,
+          ...(isGuest && GUEST_EMAIL_REGEX.test(normalizedGuestEmail)
+            ? { guest_email: normalizedGuestEmail }
+            : {}),
+          items:
+            isBuyNow || isGuest
+              ? items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity }))
+              : undefined,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -480,9 +604,31 @@ export function CheckoutClient({
     }
   };
 
+  const handleCheckoutItemQtyChange = (variantId: string, delta: number) => {
+    setItems((prev) => {
+      const next = prev.map((item) => {
+        if (item.variant_id !== variantId) return item;
+        const stockCap =
+          item.track_inventory && !item.continue_selling_out_of_stock
+            ? Math.max(1, item.stock_quantity)
+            : 50;
+        const maxQty = Math.min(50, stockCap);
+        const nextQty = Math.max(1, Math.min(maxQty, item.quantity + delta));
+        return { ...item, quantity: nextQty };
+      });
+      if (isGuest && !isBuyNow) {
+        writeGuestCart(next.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity })));
+      }
+      return next;
+    });
+    setAppliedCoupon(null);
+    setIdempotencyKey(generateIdempotencyKey());
+  };
+
   const handlePlaceOrder = async () => {
     if (submitting) return;
     setCheckoutError(null);
+    setGuestEmailError(null);
 
     if (hasUnavailableItems) {
       setCheckoutError(
@@ -491,9 +637,77 @@ export function CheckoutClient({
       return;
     }
 
-    if (!selectedAddress) {
-      setCheckoutError("Please select or add a delivery address.");
-      return;
+    let resolvedAddress: {
+      full_name: string;
+      phone: string;
+      address_line_1: string;
+      address_line_2?: string | null;
+      locality?: string | null;
+      city: string;
+      state: string;
+      postal_code: string;
+      country: string;
+    } | null = null;
+    let resolvedGuestEmail: string | null = null;
+
+    if (isGuest) {
+      const normalizedEmail = guestEmail.trim().toLowerCase();
+      if (!normalizedEmail || !GUEST_EMAIL_REGEX.test(normalizedEmail)) {
+        setGuestEmailError("Enter a valid email address for order confirmation.");
+        setCheckoutError("Please enter a valid email address in Contact Details.");
+        return;
+      }
+      const isAddressValid = await addressForm.trigger();
+      if (!isAddressValid) {
+        setCheckoutError("Please complete all required delivery address fields.");
+        return;
+      }
+      const formVals = addressForm.getValues();
+      resolvedGuestEmail = normalizedEmail;
+      resolvedAddress = {
+        full_name: formVals.full_name.trim(),
+        phone: formVals.phone.trim(),
+        address_line_1: formVals.address_line_1.trim(),
+        address_line_2: formVals.address_line_2?.trim() || null,
+        locality: formVals.locality?.trim() || null,
+        city: formVals.city.trim(),
+        state: formVals.state.trim(),
+        postal_code: formVals.postal_code.trim(),
+        country: formVals.country?.trim() || "India",
+      };
+
+      if (rememberGuestAddress) {
+        saveGuestProfileToDevice({
+          email: normalizedEmail,
+          full_name: resolvedAddress.full_name,
+          phone: resolvedAddress.phone,
+          address_line_1: resolvedAddress.address_line_1,
+          address_line_2: resolvedAddress.address_line_2 ?? "",
+          locality: resolvedAddress.locality ?? "",
+          city: resolvedAddress.city,
+          state: resolvedAddress.state,
+          postal_code: resolvedAddress.postal_code,
+          country: resolvedAddress.country,
+        });
+      } else {
+        saveGuestProfileToDevice(null);
+      }
+    } else {
+      if (!selectedAddress) {
+        setCheckoutError("Please select or add a delivery address.");
+        return;
+      }
+      resolvedAddress = {
+        full_name: selectedAddress.full_name,
+        phone: selectedAddress.phone,
+        address_line_1: selectedAddress.address_line_1,
+        address_line_2: selectedAddress.address_line_2,
+        locality: selectedAddress.locality,
+        city: selectedAddress.city,
+        state: selectedAddress.state,
+        postal_code: selectedAddress.postal_code,
+        country: selectedAddress.country,
+      };
     }
 
     if (noPaymentMethodsAvailable) {
@@ -517,23 +731,21 @@ export function CheckoutClient({
       }
     }
 
+    const finalizePostOrderCart = async () => {
+      if (isGuest && !isBuyNow) {
+        writeGuestCart([]);
+      }
+      await refreshCart();
+    };
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          shipping_address: {
-            full_name: selectedAddress.full_name,
-            phone: selectedAddress.phone,
-            address_line_1: selectedAddress.address_line_1,
-            address_line_2: selectedAddress.address_line_2,
-            locality: selectedAddress.locality,
-            city: selectedAddress.city,
-            state: selectedAddress.state,
-            postal_code: selectedAddress.postal_code,
-            country: selectedAddress.country,
-          },
+          shipping_address: resolvedAddress,
+          ...(resolvedGuestEmail ? { guest_email: resolvedGuestEmail } : {}),
           payment_method: paymentMethod,
           cod_advance_amount:
             paymentMethod === "cod" && codSplit.requiresOnlineAdvance
@@ -542,9 +754,10 @@ export function CheckoutClient({
           coupon_code: appliedCoupon?.code ?? null,
           notes: notes.trim() || null,
           idempotency_key: idempotencyKey,
-          items: isBuyNow
-            ? items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity }))
-            : undefined,
+          items:
+            isBuyNow || isGuest
+              ? items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity }))
+              : undefined,
         }),
       });
 
@@ -573,7 +786,7 @@ export function CheckoutClient({
 
       // Pure zero-advance COD completes directly without online gateway capture
       if (paymentMethod === "cod" && !data.razorpay) {
-        await refreshCart();
+        await finalizePostOrderCart();
         router.push(`/order-confirmation/${order.order_id}`);
         return;
       }
@@ -641,6 +854,7 @@ export function CheckoutClient({
         }
       };
 
+      const prefillEmail = resolvedGuestEmail || userEmail;
       const rzp = new window.Razorpay({
         key: data.razorpay.key_id,
         amount: data.razorpay.amount,
@@ -651,9 +865,9 @@ export function CheckoutClient({
           : `Order ${order.order_number}`,
         order_id: data.razorpay.gateway_order_id,
         prefill: {
-          name: selectedAddress.full_name,
-          ...(userEmail ? { email: userEmail } : {}),
-          contact: selectedAddress.phone,
+          name: resolvedAddress.full_name,
+          ...(prefillEmail ? { email: prefillEmail } : {}),
+          contact: resolvedAddress.phone,
         },
         theme: {
           color: settings.accent_color || "#1D4ED8",
@@ -693,7 +907,7 @@ export function CheckoutClient({
               return;
             }
 
-            await refreshCart();
+            await finalizePostOrderCart();
             router.push(`/order-confirmation/${order.order_id}`);
           } catch {
             setCheckoutError("Network error while verifying payment.");
@@ -737,8 +951,40 @@ export function CheckoutClient({
                   {item.product_name}
                 </p>
                 <p className="truncate text-xs text-ink-secondary">
-                  {item.variant_title} &times; {item.quantity}
+                  {item.variant_title}
+                  {!(isBuyNow || isGuest) ? ` × ${item.quantity}` : ""}
                 </p>
+                {isBuyNow || isGuest ? (
+                  <div className="mt-1.5 inline-flex items-center rounded-md border border-border-subtle bg-bg-primary">
+                    <button
+                      type="button"
+                      aria-label={`Decrease quantity of ${item.product_name}`}
+                      disabled={item.quantity <= 1 || submitting}
+                      onClick={() => handleCheckoutItemQtyChange(item.variant_id, -1)}
+                      className="inline-flex h-6 w-6 items-center justify-center text-ink-primary transition-colors hover:bg-bg-secondary disabled:opacity-40"
+                    >
+                      <Minus className="h-3 w-3" />
+                    </button>
+                    <span className="spread-tabular w-7 text-center text-xs font-semibold text-ink-primary">
+                      {item.quantity}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Increase quantity of ${item.product_name}`}
+                      disabled={
+                        submitting ||
+                        (item.track_inventory &&
+                          !item.continue_selling_out_of_stock &&
+                          item.quantity >= Math.min(50, item.stock_quantity)) ||
+                        item.quantity >= 50
+                      }
+                      onClick={() => handleCheckoutItemQtyChange(item.variant_id, 1)}
+                      className="inline-flex h-6 w-6 items-center justify-center text-ink-primary transition-colors hover:bg-bg-secondary disabled:opacity-40"
+                    >
+                      <Plus className="h-3 w-3" />
+                    </button>
+                  </div>
+                ) : null}
                 {itemIssue ? (
                   <p className="mt-0.5 text-xs font-medium text-status-error">
                     {itemIssue}
@@ -959,28 +1205,85 @@ export function CheckoutClient({
           />
         ) : null}
 
-        {/* Customer Info */}
+        {/* Customer Info / Contact Details */}
         <section className="ffh-surface-elevated rounded-xl border border-border-subtle bg-bg-primary p-6">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft font-mono text-[11px] font-bold text-accent ring-1 ring-accent/20">
-              01
-            </span>
-            <h2 className="font-display text-base font-semibold text-ink-primary">
-              Customer Information
-            </h2>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-secondary">
-            <div>
-              <p className="font-medium text-ink-primary">{userName || "Famous Fashion Hub Customer"}</p>
-              <p>{userEmail}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft font-mono text-[11px] font-bold text-accent ring-1 ring-accent/20">
+                01
+              </span>
+              <h2 className="font-display text-base font-semibold text-ink-primary">
+                {isGuest ? "Contact Details" : "Customer Information"}
+              </h2>
             </div>
-            <Link
-              href="/account/profile"
-              className="text-xs font-medium text-accent hover:text-accent-hover"
-            >
-              Edit profile
-            </Link>
+            {isGuest ? (
+              <Link
+                href={`/login?next=${encodeURIComponent(
+                  isBuyNow && items[0]
+                    ? `/checkout?buyNow=${items[0].variant_id}:${items[0].quantity}`
+                    : "/checkout"
+                )}`}
+                className="text-xs font-medium text-accent hover:text-accent-hover"
+              >
+                Have an account? Sign in
+              </Link>
+            ) : (
+              <Link
+                href="/account/profile"
+                className="text-xs font-medium text-accent hover:text-accent-hover"
+              >
+                Edit profile
+              </Link>
+            )}
           </div>
+
+          {isGuest ? (
+            <div className="mt-4 space-y-4">
+              <p className="text-xs text-ink-secondary">
+                Order confirmation and delivery updates will be sent here. No sign-up required.
+              </p>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <FormField
+                  label="Email"
+                  required
+                  error={guestEmailError ?? undefined}
+                >
+                  <Input
+                    type="email"
+                    autoComplete="email"
+                    placeholder="Enter your email"
+                    value={guestEmail}
+                    error={Boolean(guestEmailError)}
+                    onChange={(e) => {
+                      setGuestEmail(e.target.value);
+                      if (guestEmailError) setGuestEmailError(null);
+                    }}
+                  />
+                </FormField>
+                <FormField
+                  label="Mobile Number"
+                  required
+                  error={addressForm.formState.errors.phone?.message}
+                >
+                  <Input
+                    type="tel"
+                    autoComplete="tel"
+                    placeholder="10-digit mobile number"
+                    {...addressForm.register("phone")}
+                  />
+                </FormField>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-secondary">
+              <div>
+                <p className="font-medium text-ink-primary">
+                  {userName || "Famous Fashion Hub Customer"}
+                </p>
+                <p>{userEmail}</p>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Shipping Address */}
@@ -995,7 +1298,7 @@ export function CheckoutClient({
                 Delivery Address
               </h2>
             </div>
-            {addresses.length > 0 ? (
+            {!isGuest && addresses.length > 0 ? (
               <Button
                 variant="outline"
                 size="sm"
@@ -1007,7 +1310,7 @@ export function CheckoutClient({
             ) : null}
           </div>
 
-          {addresses.length > 0 ? (
+          {!isGuest && addresses.length > 0 ? (
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {addresses.map((addr) => {
                 const selected = addr.id === selectedAddressId;
@@ -1052,7 +1355,97 @@ export function CheckoutClient({
             </div>
           ) : null}
 
-          {showAddAddress ? (
+          {isGuest ? (
+            <div className="mt-4 space-y-4">
+              <FormField
+                label="Full Name"
+                required
+                error={addressForm.formState.errors.full_name?.message}
+              >
+                <Input
+                  autoComplete="name"
+                  placeholder="Who receives the parcel"
+                  {...addressForm.register("full_name")}
+                />
+              </FormField>
+
+              <FormField
+                label="House / Flat, Street, Area"
+                required
+                error={addressForm.formState.errors.address_line_1?.message}
+              >
+                <Input
+                  autoComplete="street-address"
+                  placeholder="Flat 12, Green Residency, MG Road"
+                  {...addressForm.register("address_line_1")}
+                />
+              </FormField>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <FormField
+                  label="Landmark (Optional)"
+                  error={addressForm.formState.errors.address_line_2?.message}
+                >
+                  <Input
+                    placeholder="Near City Mall"
+                    {...addressForm.register("address_line_2")}
+                  />
+                </FormField>
+                <FormField
+                  label="Locality / Area (Optional)"
+                  error={addressForm.formState.errors.locality?.message}
+                >
+                  <Input
+                    placeholder="Optional"
+                    {...addressForm.register("locality")}
+                  />
+                </FormField>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <FormField
+                  label="City"
+                  required
+                  error={addressForm.formState.errors.city?.message}
+                >
+                  <Input
+                    autoComplete="address-level2"
+                    placeholder="Bengaluru"
+                    {...addressForm.register("city")}
+                  />
+                </FormField>
+                <FormField
+                  label="State"
+                  required
+                  error={addressForm.formState.errors.state?.message}
+                >
+                  <Input
+                    autoComplete="address-level1"
+                    placeholder="Karnataka"
+                    {...addressForm.register("state")}
+                  />
+                </FormField>
+                <FormField
+                  label="PIN Code"
+                  required
+                  error={addressForm.formState.errors.postal_code?.message}
+                >
+                  <Input
+                    autoComplete="postal-code"
+                    inputMode="numeric"
+                    placeholder="560001"
+                    {...addressForm.register("postal_code")}
+                  />
+                </FormField>
+              </div>
+
+              <Checkbox
+                label="Remember this address on this device for next time"
+                checked={rememberGuestAddress}
+                onCheckedChange={(checked) => setRememberGuestAddress(checked)}
+              />
+            </div>
+          ) : showAddAddress ? (
             <form
               onSubmit={addressForm.handleSubmit(handleSaveNewAddress)}
               className="mt-5 space-y-4 border-t border-border-subtle pt-5"
@@ -1434,7 +1827,7 @@ export function CheckoutClient({
             fullWidth
             loading={submitting}
             disabled={
-              !selectedAddress ||
+              (!isGuest && !selectedAddress) ||
               noPaymentMethodsAvailable ||
               hasUnavailableItems ||
               (paymentMethod === "cod" &&

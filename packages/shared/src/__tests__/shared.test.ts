@@ -8,12 +8,14 @@ import {
   calculateRealizedRevenue,
   canCustomerCancelOrder,
   canTransitionOrderStatus,
+  checkoutSchema,
   createAttributesFingerprint,
   findDuplicateVariants,
   formatCurrency,
   generateUniqueSlugCandidate,
   generateVariantSku,
   getEffectiveVariantPrice,
+  getStoreUrl,
   getVariantStockStatus,
   isOrderRevenueEligible,
   isValidSlug,
@@ -298,5 +300,90 @@ describe("@spread/shared Razorpay HMAC & notifications", () => {
     expect(result.sent).toBe(false);
     expect(result.provider).toBe("none");
     expect(result.reason).toBeTruthy();
+  });
+});
+
+describe("@spread/shared production URL resolution & guest checkout schema", () => {
+  it("resolves https://famousfashionhub.in in production and never leaks localhost on Vercel prod", () => {
+    const prevStoreUrl = process.env.NEXT_PUBLIC_STORE_URL;
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevVercel = process.env.VERCEL;
+    const prevVercelEnv = process.env.VERCEL_ENV;
+    const prevVercelUrl = process.env.VERCEL_URL;
+
+    try {
+      // Production without explicit env var -> https://famousfashionhub.in
+      delete process.env.NEXT_PUBLIC_STORE_URL;
+      (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+      delete process.env.VERCEL;
+      delete process.env.VERCEL_ENV;
+      delete process.env.VERCEL_URL;
+      expect(getStoreUrl()).toBe("https://famousfashionhub.in");
+
+      // Vercel production with accidental localhost env -> blocked, uses https://famousfashionhub.in
+      process.env.NEXT_PUBLIC_STORE_URL = "http://localhost:3000";
+      process.env.VERCEL = "1";
+      process.env.VERCEL_ENV = "production";
+      expect(getStoreUrl()).toBe("https://famousfashionhub.in");
+
+      // Explicit production domain -> normalized without trailing slash
+      process.env.NEXT_PUBLIC_STORE_URL = "https://famousfashionhub.in/";
+      expect(getStoreUrl()).toBe("https://famousfashionhub.in");
+
+      // Local development without env -> http://localhost:3000
+      delete process.env.NEXT_PUBLIC_STORE_URL;
+      (process.env as Record<string, string | undefined>).NODE_ENV = "development";
+      delete process.env.VERCEL;
+      delete process.env.VERCEL_ENV;
+      expect(getStoreUrl()).toBe("http://localhost:3000");
+    } finally {
+      if (prevStoreUrl === undefined) delete process.env.NEXT_PUBLIC_STORE_URL;
+      else process.env.NEXT_PUBLIC_STORE_URL = prevStoreUrl;
+      (process.env as Record<string, string | undefined>).NODE_ENV = prevNodeEnv;
+      if (prevVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = prevVercel;
+      if (prevVercelEnv === undefined) delete process.env.VERCEL_ENV;
+      else process.env.VERCEL_ENV = prevVercelEnv;
+      if (prevVercelUrl === undefined) delete process.env.VERCEL_URL;
+      else process.env.VERCEL_URL = prevVercelUrl;
+    }
+  });
+
+  it("validates guest_email cleanly on checkoutSchema", () => {
+    const validGuest = checkoutSchema.safeParse({
+      guest_email: "Shopper@Example.com",
+      payment_method: "cod",
+      idempotency_key: "chk_1234567890",
+      shipping_address: {
+        full_name: "Asha Rao",
+        phone: "9876543210",
+        address_line_1: "12 MG Road",
+        city: "Bengaluru",
+        state: "Karnataka",
+        postal_code: "560001",
+        country: "India",
+      },
+      items: [{ variant_id: "11111111-1111-4111-8111-111111111111", quantity: 1 }],
+    });
+    expect(validGuest.success).toBe(true);
+    if (validGuest.success) {
+      expect(validGuest.data.guest_email).toBe("shopper@example.com");
+    }
+
+    const invalidGuest = checkoutSchema.safeParse({
+      guest_email: "not-an-email",
+      payment_method: "razorpay",
+      idempotency_key: "chk_1234567890",
+      shipping_address: {
+        full_name: "Asha Rao",
+        phone: "9876543210",
+        address_line_1: "12 MG Road",
+        city: "Bengaluru",
+        state: "Karnataka",
+        postal_code: "560001",
+        country: "India",
+      },
+    });
+    expect(invalidGuest.success).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseMiddlewareClient, isSupabaseConfigured } from "@spread/shared";
 
-const PROTECTED_PREFIXES = ["/account", "/checkout", "/order-confirmation"];
+const PROTECTED_PREFIXES = ["/account"];
 const AUTH_ROUTES = new Set([
   "/login",
   "/register",
@@ -54,8 +54,6 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     "/account/:path*",
-    "/checkout/:path*",
-    "/order-confirmation/:path*",
     "/login",
     "/register",
     "/forgot-password",

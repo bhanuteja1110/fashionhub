@@ -16,58 +16,63 @@ import { createRazorpayOrder, getPublicRazorpayKeyId } from "@spread/shared/paym
 import { getRequestSupabaseClient, getSafeErrorMessage } from "@/lib/supabase-helpers";
 import { getStoreSettings, getUserProfile } from "@/lib/storefront-data";
 import { syncLocalCatalogChange } from "@/lib/catalog-sync-server";
+import {
+  buildGuestOrderCookieValue,
+  getGuestOrderCookieOptions,
+  GUEST_ORDER_COOKIE_NAME,
+  resolveOrCreateGuestCustomer,
+} from "@/lib/guest-order-access";
 
 const checkoutRateLimiter = createRateLimiter({
   windowMs: 60_000,
   maxRequests: 10,
 });
 
+const PRIVATE_NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store, max-age=0",
+};
+
 export async function POST(request: NextRequest) {
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
       { error: "Store backend is not configured yet." },
-      { status: 503 }
+      { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
 
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return NextResponse.json({ error: "Store backend unavailable." }, { status: 503 });
+    return NextResponse.json(
+      { error: "Store backend unavailable." },
+      { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: "Please sign in to complete checkout." }, { status: 401 });
-  }
-
-  const rateLimit = checkoutRateLimiter.check(`checkout:${user.id}:${getClientIp(request)}`);
-  if (!rateLimit.allowed) {
-    return NextResponse.json(
-      { error: "Too many checkout attempts. Please wait a moment and try again." },
-      { status: 429, headers: buildRateLimitHeaders(rateLimit) }
-    );
-  }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Invalid checkout request payload." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid checkout request payload." },
+      { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   const parsed = checkoutSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "Please review your checkout details." },
-      { status: 400 }
+      { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
 
-  const settings = await getStoreSettings();
   const {
     shipping_address,
+    guest_email,
     payment_method,
     cod_advance_amount,
     coupon_code,
@@ -76,6 +81,50 @@ export async function POST(request: NextRequest) {
     items,
   } = parsed.data;
 
+  const isGuestCheckout = !user;
+
+  if (isGuestCheckout) {
+    if (!guest_email) {
+      return NextResponse.json(
+        { error: "Please enter a valid email address to continue checkout." },
+        { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
+      );
+    }
+
+    if (!items || items.length === 0) {
+      return NextResponse.json(
+        { error: "Your checkout items are missing. Please return to the product or cart." },
+        { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
+      );
+    }
+
+    if (!isSupabaseAdminConfigured()) {
+      return NextResponse.json(
+        {
+          error:
+            "Guest checkout requires SUPABASE_SERVICE_ROLE_KEY to be configured on the server. Please sign in or contact store support.",
+        },
+        { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
+      );
+    }
+  }
+
+  const rateKey = user
+    ? `checkout:${user.id}:${getClientIp(request)}`
+    : `checkout:guest:${getClientIp(request)}:${guest_email ?? "anon"}`;
+
+  const rateLimit = checkoutRateLimiter.check(rateKey);
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many checkout attempts. Please wait a moment and try again." },
+      {
+        status: 429,
+        headers: { ...PRIVATE_NO_STORE_HEADERS, ...buildRateLimitHeaders(rateLimit) },
+      }
+    );
+  }
+
+  const settings = await getStoreSettings();
   const codMinAdvance = Math.max(
     0,
     Number(settings.payment_settings.cod_min_advance_amount ?? 0)
@@ -85,7 +134,7 @@ export async function POST(request: NextRequest) {
     if (!settings.payment_settings.cod_enabled) {
       return NextResponse.json(
         { error: "Cash on Delivery is currently unavailable." },
-        { status: 400 }
+        { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
       );
     }
 
@@ -95,14 +144,14 @@ export async function POST(request: NextRequest) {
           {
             error: `Cash on Delivery requires a minimum ${formatCurrency(codMinAdvance, settings.currency)} upfront online advance, which needs Razorpay API credentials configured on the server.`,
           },
-          { status: 503 }
+          { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
         );
       }
 
       if (!isSupabaseAdminConfigured()) {
         return NextResponse.json(
           { error: "Server payment verification credentials are not configured." },
-          { status: 503 }
+          { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
         );
       }
     }
@@ -117,23 +166,49 @@ export async function POST(request: NextRequest) {
     if (!onlineAvailable) {
       return NextResponse.json(
         { error: "Online payment is currently unavailable. Please choose another payment method." },
-        { status: 400 }
+        { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
       );
     }
 
     if (!isSupabaseAdminConfigured()) {
       return NextResponse.json(
         { error: "Server payment verification credentials are not configured." },
-        { status: 503 }
+        { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
+      );
+    }
+  }
+
+  let effectiveUserId: string;
+  let effectiveEmail: string;
+  let rpcClient = supabase;
+
+  if (user) {
+    effectiveUserId = user.id;
+    effectiveEmail = (user.email || "").trim();
+  } else {
+    try {
+      const admin = createSupabaseAdminClient();
+      const guestCustomer = await resolveOrCreateGuestCustomer(admin, {
+        email: guest_email!,
+        fullName: shipping_address.full_name,
+        phone: shipping_address.phone,
+      });
+      effectiveUserId = guestCustomer.userId;
+      effectiveEmail = guestCustomer.email;
+      rpcClient = admin;
+    } catch (err) {
+      return NextResponse.json(
+        { error: getSafeErrorMessage(err, "Unable to start guest checkout right now.") },
+        { status: 500, headers: PRIVATE_NO_STORE_HEADERS }
       );
     }
   }
 
   // Atomically validate stock, compute prices/coupon/shipping/tax, enforce COD advance, decrement inventory, create order
-  const { data: rpcData, error: rpcError } = await supabase.rpc(
+  const { data: rpcData, error: rpcError } = await rpcClient.rpc(
     "place_order_transactional",
     {
-      p_user_id: user.id,
+      p_user_id: effectiveUserId,
       p_shipping_address: shipping_address,
       p_payment_method: payment_method,
       p_idempotency_key: idempotency_key,
@@ -147,7 +222,7 @@ export async function POST(request: NextRequest) {
   if (rpcError || !rpcData) {
     return NextResponse.json(
       { error: getSafeErrorMessage(rpcError, "Unable to place order.") },
-      { status: 400 }
+      { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
 
@@ -160,6 +235,23 @@ export async function POST(request: NextRequest) {
       : isPartialCod
         ? Number(orderResult.cod_advance_amount)
         : 0;
+
+  const attachGuestCookieIfNeeded = (response: NextResponse) => {
+    if (isGuestCheckout) {
+      const existingCookie = request.cookies.get(GUEST_ORDER_COOKIE_NAME)?.value;
+      const nextCookieValue = buildGuestOrderCookieValue(
+        existingCookie,
+        orderResult.order_id,
+        effectiveUserId
+      );
+      response.cookies.set(
+        GUEST_ORDER_COOKIE_NAME,
+        nextCookieValue,
+        getGuestOrderCookieOptions()
+      );
+    }
+    return response;
+  };
 
   if (onlineChargeAmount > 0) {
     const admin = createSupabaseAdminClient();
@@ -192,7 +284,7 @@ export async function POST(request: NextRequest) {
           notes: {
             order_id: orderResult.order_id,
             order_number: orderResult.order_number,
-            user_id: user.id,
+            user_id: effectiveUserId,
             payment_mode: isPartialCod ? "cod_advance" : "full_online",
             cod_advance_amount: String(orderResult.cod_advance_amount ?? 0),
             cod_balance_amount: String(orderResult.cod_balance_amount ?? 0),
@@ -228,7 +320,7 @@ export async function POST(request: NextRequest) {
               "Unable to initialize online payment. Your items remain available."
             ),
           },
-          { status: 502 }
+          { status: 502, headers: PRIVATE_NO_STORE_HEADERS }
         );
       }
     }
@@ -237,23 +329,28 @@ export async function POST(request: NextRequest) {
       await syncLocalCatalogChange("inventory_updated");
     }
 
-    return NextResponse.json({
-      order: orderResult,
-      razorpay: {
-        gateway_order_id: gatewayOrderId,
-        amount: razorpayAmountMinor,
-        currency: razorpayCurrency,
-        key_id: keyId,
-        is_cod_advance: isPartialCod,
-      },
-    });
+    return attachGuestCookieIfNeeded(
+      NextResponse.json(
+        {
+          order: orderResult,
+          razorpay: {
+            gateway_order_id: gatewayOrderId,
+            amount: razorpayAmountMinor,
+            currency: razorpayCurrency,
+            key_id: keyId,
+            is_cod_advance: isPartialCod,
+          },
+        },
+        { headers: PRIVATE_NO_STORE_HEADERS }
+      )
+    );
   }
 
   // Cash on Delivery: honestly attempt confirmation notification on first creation
   let notification: { sent: boolean; provider: string; reason?: string } | undefined;
   if (!orderResult.idempotent_replay) {
-    const profile = user.email ? null : await getUserProfile(user.id);
-    const recipientEmail = (user.email || profile?.email || "").trim();
+    const profile = effectiveEmail ? null : user ? await getUserProfile(user.id) : null;
+    const recipientEmail = (effectiveEmail || profile?.email || "").trim();
     if (recipientEmail) {
       notification = await sendOrderConfirmationNotification({
         orderNumber: orderResult.order_number,
@@ -271,8 +368,13 @@ export async function POST(request: NextRequest) {
     await syncLocalCatalogChange("inventory_updated");
   }
 
-  return NextResponse.json({
-    order: orderResult,
-    notification,
-  });
+  return attachGuestCookieIfNeeded(
+    NextResponse.json(
+      {
+        order: orderResult,
+        notification,
+      },
+      { headers: PRIVATE_NO_STORE_HEADERS }
+    )
+  );
 }

@@ -10,6 +10,7 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: "FAQ",
   description: "Answers to common questions about ordering, shipping, and payments at Famous Fashion Hub.",
+  alternates: { canonical: "/faq" },
 };
 
 export default async function FaqPage() {

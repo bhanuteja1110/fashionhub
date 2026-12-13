@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import {
   formatPhoneForDisplay,
   isRazorpayConfigured,
@@ -15,13 +14,18 @@ import {
   getUserProfile,
   hydrateVariantsForCart,
 } from "@/lib/storefront-data";
-import { getCurrentUser, getRequestSupabaseClient } from "@/lib/supabase-helpers";
+import {
+  getCurrentUser,
+  getPublicSupabaseClient,
+  getRequestSupabaseClient,
+} from "@/lib/supabase-helpers";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Checkout",
-  description: "Complete your Famous Fashion Hub order with verified live pricing and secure payment.",
+  description:
+    "Complete your Famous Fashion Hub order with verified live pricing and secure payment.",
   robots: { index: false, follow: false },
 };
 
@@ -39,7 +43,7 @@ export default async function CheckoutPage({
         <Alert
           variant="info"
           title="Checkout requires Supabase configuration"
-          description="Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to enable authenticated server-backed checkout."
+          description="Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to enable server-backed checkout."
           action={
             <Link href="/" className={buttonVariants({ variant: "outline", size: "sm" })}>
               Back to Home
@@ -53,14 +57,6 @@ export default async function CheckoutPage({
   const sp = await searchParams;
   const rawBuyNow = Array.isArray(sp.buyNow) ? sp.buyNow[0] : sp.buyNow;
 
-  const user = await getCurrentUser();
-  if (!user) {
-    const nextPath = rawBuyNow
-      ? `/checkout?buyNow=${encodeURIComponent(rawBuyNow)}`
-      : "/checkout";
-    redirect(`/login?next=${encodeURIComponent(nextPath)}`);
-  }
-
   // Parse optional ?buyNow=<variantId>:<qty> upfront so we skip fetching the
   // full user cart when checking out a single Buy Now item.
   let buyNowTarget: { variantId: string; quantity: number } | null = null;
@@ -72,12 +68,15 @@ export default async function CheckoutPage({
     }
   }
 
+  const user = await getCurrentUser();
+  const isGuest = !user;
+
   const [settings, profile, addresses, supabase, cartItems] = await Promise.all([
     getStoreSettings(),
-    getUserProfile(user.id),
-    getUserAddresses(user.id),
-    getRequestSupabaseClient(),
-    buyNowTarget ? Promise.resolve([]) : getUserCart(user.id),
+    user ? getUserProfile(user.id) : Promise.resolve(null),
+    user ? getUserAddresses(user.id) : Promise.resolve([]),
+    user ? getRequestSupabaseClient() : Promise.resolve(getPublicSupabaseClient()),
+    user && !buyNowTarget ? getUserCart(user.id) : Promise.resolve([]),
   ]);
 
   let isBuyNow = false;
@@ -112,19 +111,20 @@ export default async function CheckoutPage({
         </h1>
         <p className="mt-1 text-sm text-ink-secondary">
           {isBuyNow
-            ? "Express Buy Now checkout with live stock verification."
-            : "Verify delivery details, apply coupons, and complete your order."}
+            ? "Express Buy Now checkout with live stock verification — no account required."
+            : "Verify delivery details, apply coupons, and complete your order securely."}
         </p>
       </div>
 
       <CheckoutClient
         items={items}
         isBuyNow={isBuyNow}
+        isGuest={isGuest}
         buyNowUnavailable={buyNowUnavailable}
         initialAddresses={addresses}
-        userEmail={profile?.email || user.email || ""}
+        userEmail={profile?.email || user?.email || ""}
         userName={profile?.full_name || ""}
-        userPhone={formatPhoneForDisplay(profile?.phone || user.phone || "")}
+        userPhone={formatPhoneForDisplay(profile?.phone || user?.phone || "")}
         settings={settings}
         onlinePaymentAvailable={onlinePaymentAvailable}
         razorpayConfigured={razorpayConfigured}
