@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import {
   Barlow_Condensed,
   Inter,
@@ -143,6 +144,7 @@ export default async function RootLayout({
             <SiteFooter settings={settings} categories={categories} />
           </div>
         </StorefrontProviders>
+        <Analytics />
       </body>
     </html>
   );
