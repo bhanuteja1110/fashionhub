@@ -563,6 +563,7 @@ export function CatalogView({
                     product={product}
                     currency={currency}
                     priority={index < 2}
+                    selectedColor={activeFilters.color}
                   />
                 ))}
               </div>

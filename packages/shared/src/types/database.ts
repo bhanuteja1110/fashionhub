@@ -209,6 +209,7 @@ export interface ProductImage {
   product_id: string;
   image_url: string;
   alt_text: string | null;
+  color: string | null;
   display_order: number;
   is_primary: boolean;
   created_at: string;
@@ -599,9 +600,10 @@ export type Database = {
       >;
       product_images: TableDef<
         ProductImage,
-        Omit<ProductImage, "id" | "created_at" | "alt_text" | "display_order" | "is_primary"> & {
+        Omit<ProductImage, "id" | "created_at" | "alt_text" | "color" | "display_order" | "is_primary"> & {
           id?: string;
           alt_text?: string | null;
+          color?: string | null;
           display_order?: number;
           is_primary?: boolean;
           created_at?: string;

@@ -3,7 +3,14 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, Eye, Heart } from "lucide-react";
-import { formatCurrency, getProductStockStatus } from "@spread/shared";
+import {
+  extractDistinctColors,
+  formatCurrency,
+  getProductStockStatus,
+  normalizeColorKey,
+  resolveColorSwatchHex,
+  resolveImageForColor,
+} from "@spread/shared";
 import { Badge, cn } from "@spread/ui";
 import { getProductDisplayPrice } from "@/lib/product-pricing";
 import type { StorefrontProduct } from "@/lib/types";
@@ -17,6 +24,8 @@ export interface ProductCardProps {
   priority?: boolean;
   /** Optional server-computed override; defaults to server-hydrated `product.is_new` */
   isNew?: boolean;
+  /** Optional active colour filter from catalog to preview matching colour photo */
+  selectedColor?: string;
 }
 
 function ProductCardInner({
@@ -24,9 +33,15 @@ function ProductCardInner({
   currency,
   priority = false,
   isNew: isNewProp,
+  selectedColor,
 }: ProductCardProps) {
   const { currency: contextCurrency, isWishlisted, toggleWishlist } = useCartWishlist();
   const [quickViewOpen, setQuickViewOpen] = React.useState(false);
+  const [previewColor, setPreviewColor] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setPreviewColor(null);
+  }, [selectedColor, product.id]);
 
   const effectiveCurrency = currency ?? contextCurrency;
   const saved = isWishlisted(product.id);
@@ -43,13 +58,21 @@ function ProductCardInner({
 
   const isNew = isNewProp ?? Boolean(product.is_new);
 
+  const productColors = React.useMemo(
+    () => extractDistinctColors(product.variants),
+    [product.variants]
+  );
+
+  const hasColorLinkedImages = React.useMemo(
+    () => product.images.some((img) => Boolean(normalizeColorKey(img.color))),
+    [product.images]
+  );
+
+  const activeColor = previewColor ?? selectedColor ?? null;
+
   const primaryImage = React.useMemo(
-    () =>
-      product.main_image_url ||
-      product.images.find((i) => i.is_primary)?.image_url ||
-      product.images[0]?.image_url ||
-      null,
-    [product.images, product.main_image_url]
+    () => resolveImageForColor(product.images, activeColor, product.main_image_url),
+    [activeColor, product.images, product.main_image_url]
   );
 
   const handleToggleWishlist = React.useCallback(() => {
@@ -64,7 +87,9 @@ function ProductCardInner({
     setQuickViewOpen(false);
   }, []);
 
-  const productHref = `/product/${product.slug}`;
+  const productHref = activeColor
+    ? `/product/${product.slug}?color=${encodeURIComponent(activeColor)}`
+    : `/product/${product.slug}`;
   const hasPrimaryBadge =
     stockStatus !== "out_of_stock" && (product.is_bestseller || isNew);
 
@@ -188,6 +213,48 @@ function ProductCardInner({
             >
               {product.name}
             </Link>
+
+            {productColors.length > 1 && hasColorLinkedImages ? (
+              <div
+                className="mt-2 flex flex-wrap items-center gap-1.5"
+                aria-label={`Available colours for ${product.name}`}
+              >
+                {productColors.slice(0, 6).map((color) => {
+                  const hex = resolveColorSwatchHex(color);
+                  const isActive =
+                    normalizeColorKey(activeColor) === normalizeColorKey(color);
+                  return (
+                    <button
+                      key={color}
+                      type="button"
+                      title={`Preview ${color}`}
+                      aria-label={`Preview ${product.name} in ${color}`}
+                      aria-pressed={isActive}
+                      onClick={() => setPreviewColor(color)}
+                      className={cn(
+                        "inline-flex h-4 w-4 items-center justify-center rounded-full border transition-transform hover:scale-110",
+                        isActive
+                          ? "border-accent ring-2 ring-accent/30"
+                          : "border-black/20"
+                      )}
+                      style={
+                        hex
+                          ? { backgroundColor: hex }
+                          : {
+                              backgroundImage:
+                                "conic-gradient(from 45deg, #2563EB, #60A5FA, #111318, #E2E8F0)",
+                            }
+                      }
+                    />
+                  );
+                })}
+                {productColors.length > 6 ? (
+                  <span className="text-[10px] font-medium text-ink-muted">
+                    +{productColors.length - 6}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
           <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border-subtle/75 pt-2">
@@ -218,6 +285,7 @@ function ProductCardInner({
           product={product}
           open={quickViewOpen}
           onClose={handleCloseQuickView}
+          initialColor={activeColor}
         />
       ) : null}
     </>

@@ -373,6 +373,7 @@ export const productImageInputSchema = z.object({
   id: uuidSchema.optional(),
   image_url: safeImageUrlSchema,
   alt_text: optionalTrimmedString(200),
+  color: optionalTrimmedString(80),
   display_order: z.coerce.number().int().min(0).default(0),
   is_primary: z.boolean().default(false),
 });

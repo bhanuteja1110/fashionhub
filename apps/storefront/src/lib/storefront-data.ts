@@ -3,7 +3,9 @@ import { unstable_cache } from "next/cache";
 import {
   getEffectiveVariantPrice,
   getProductStockStatus,
+  getVariantColorValue,
   isSupabaseConfigured,
+  resolveImageForColor,
   type Address,
   type Category,
   type Order,
@@ -985,15 +987,28 @@ export async function hydrateVariantsForCart(
   if (variants.length === 0) return [];
 
   const productIds = Array.from(new Set(variants.map((v) => v.product_id)));
-  const { data: productsData } = await supabase
-    .from("public_products")
-    .select(PUBLIC_PRODUCT_COLUMNS)
-    .in("id", productIds)
-    .eq("product_status", "published");
+  const [productsRes, imagesRes] = await Promise.all([
+    supabase
+      .from("public_products")
+      .select(PUBLIC_PRODUCT_COLUMNS)
+      .in("id", productIds)
+      .eq("product_status", "published"),
+    supabase
+      .from("product_images")
+      .select("*")
+      .in("product_id", productIds)
+      .order("display_order", { ascending: true }),
+  ]);
 
-  const products = ((productsData ?? []) as PublicProductRow[]).map(normalizePublicProduct);
+  const products = ((productsRes.data ?? []) as PublicProductRow[]).map(normalizePublicProduct);
   const productById = new Map(products.map((p) => [p.id, p]));
   const variantById = new Map(variants.map((v) => [v.id, v]));
+  const imagesByProductId = new Map<string, ProductImage[]>();
+  for (const img of (imagesRes.data ?? []) as ProductImage[]) {
+    const list = imagesByProductId.get(img.product_id) ?? [];
+    list.push(img);
+    imagesByProductId.set(img.product_id, list);
+  }
 
   const hydrated: HydratedCartItem[] = [];
   for (const entry of entries) {
@@ -1003,6 +1018,13 @@ export async function hydrateVariantsForCart(
     if (!product) continue;
 
     const { sellingPrice, originalPrice } = getEffectiveVariantPrice(product, variant);
+    const productImages = imagesByProductId.get(product.id) ?? [];
+    const variantColor = getVariantColorValue(variant.attributes);
+    const variantImage = resolveImageForColor(
+      productImages,
+      variantColor,
+      product.main_image_url
+    );
 
     hydrated.push({
       id: entry.id ?? `guest-${variant.id}`,
@@ -1012,7 +1034,7 @@ export async function hydrateVariantsForCart(
       product_name: product.name,
       product_slug: product.slug,
       brand: product.brand,
-      image_url: product.main_image_url,
+      image_url: variantImage,
       variant_title: variant.title,
       variant_sku: variant.sku,
       attributes: variant.attributes ?? {},

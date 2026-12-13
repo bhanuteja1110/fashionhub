@@ -20,8 +20,13 @@ import {
 import {
   formatCurrency,
   getEffectiveVariantPrice,
+  getGalleryImagesForColor,
+  getVariantColorValue,
   getVariantStockStatus,
+  isColorAttributeKey,
   isVariantPurchasable,
+  normalizeColorKey,
+  resolveColorSwatchHex,
   type StoreSettings,
 } from "@spread/shared";
 import {
@@ -61,31 +66,6 @@ export function ProductDetailClient({
   const { addToCart, toggleWishlist, isWishlisted } = useCartWishlist();
   const currency = settings.currency || "INR";
 
-  // Build ordered deduplicated gallery images
-  const gallery = React.useMemo(() => {
-    const urls: { url: string; alt: string }[] = [];
-    const seen = new Set<string>();
-
-    const sorted = [...product.images].sort((a, b) => {
-      if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
-      return a.display_order - b.display_order;
-    });
-
-    if (product.main_image_url) {
-      seen.add(product.main_image_url);
-      urls.push({ url: product.main_image_url, alt: product.name });
-    }
-
-    for (const img of sorted) {
-      if (img.image_url && !seen.has(img.image_url)) {
-        seen.add(img.image_url);
-        urls.push({ url: img.image_url, alt: img.alt_text || product.name });
-      }
-    }
-
-    return urls;
-  }, [product.images, product.main_image_url, product.name]);
-
   const [activeImageIdx, setActiveImageIdx] = React.useState(0);
   const [lightboxOpen, setLightboxOpen] = React.useState(false);
   const [sizeGuideOpen, setSizeGuideOpen] = React.useState(false);
@@ -112,6 +92,82 @@ export function ProductDetailClient({
   );
   const [quantity, setQuantity] = React.useState(1);
   const [addingToCart, setAddingToCart] = React.useState(false);
+
+  // Honor optional ?color=... deep link from catalog/product-card swatches while keeping ISR static
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+    const requestedColor = new URLSearchParams(window.location.search).get("color")?.trim();
+    if (!requestedColor) return;
+    const targetKey = normalizeColorKey(requestedColor);
+    if (!targetKey) return;
+
+    const matchingVariant =
+      variants.find(
+        (v) =>
+          normalizeColorKey(getVariantColorValue(v.attributes)) === targetKey &&
+          isVariantPurchasable({
+            stockQuantity: v.stock_quantity,
+            trackInventory: product.track_inventory,
+            continueSellingOutOfStock: product.continue_selling_out_of_stock,
+            isAvailable: v.is_available,
+            productStatus: product.product_status,
+          }).purchasable
+      ) ??
+      variants.find(
+        (v) => normalizeColorKey(getVariantColorValue(v.attributes)) === targetKey
+      );
+
+    if (matchingVariant?.attributes) {
+      setSelectedAttrs(matchingVariant.attributes);
+      setActiveImageIdx(0);
+    }
+  }, [product, variants]);
+
+  const selectedColor = React.useMemo(
+    () => getVariantColorValue(selectedAttrs),
+    [selectedAttrs]
+  );
+
+  // Build ordered deduplicated gallery filtered/prioritized for the selected colour
+  const gallery = React.useMemo(
+    () =>
+      getGalleryImagesForColor(
+        product.images,
+        selectedColor,
+        product.main_image_url,
+        product.name
+      ),
+    [product.images, product.main_image_url, product.name, selectedColor]
+  );
+
+  // Map normalized colour -> linked preview thumbnail for colour selector swatches
+  const colorThumbnailMap = React.useMemo(() => {
+    const map = new Map<string, string>();
+    const sorted = [...product.images].sort((a, b) => {
+      if (a.is_primary !== b.is_primary) return a.is_primary ? -1 : 1;
+      return a.display_order - b.display_order;
+    });
+    for (const img of sorted) {
+      const key = normalizeColorKey(img.color);
+      if (key && img.image_url && !map.has(key)) {
+        map.set(key, img.image_url);
+      }
+    }
+    return map;
+  }, [product.images]);
+
+  // Reset gallery index cleanly whenever selected colour changes or gallery shrinks
+  const prevColorRef = React.useRef<string | null>(selectedColor);
+  React.useEffect(() => {
+    if (normalizeColorKey(prevColorRef.current) !== normalizeColorKey(selectedColor)) {
+      prevColorRef.current = selectedColor;
+      setActiveImageIdx(0);
+      return;
+    }
+    if (activeImageIdx >= gallery.length && gallery.length > 0) {
+      setActiveImageIdx(0);
+    }
+  }, [selectedColor, gallery.length, activeImageIdx]);
 
   const activeVariant = React.useMemo(() => {
     if (variants.length === 0) return null;
@@ -198,7 +254,8 @@ export function ProductDetailClient({
   };
 
   const saved = isWishlisted(product.id);
-  const currentImage = gallery[activeImageIdx] ?? null;
+  const safeImageIdx = activeImageIdx < gallery.length ? activeImageIdx : 0;
+  const currentImage = gallery[safeImageIdx] ?? null;
   const specEntries = Object.entries(product.specifications ?? {}).filter(
     ([k, v]) => k.trim() && String(v).trim()
   );
@@ -225,7 +282,7 @@ export function ProductDetailClient({
             />
             {gallery.length > 1 ? (
               <span className="spread-tabular pointer-events-none absolute bottom-3.5 left-3.5 rounded-full border border-border-subtle bg-bg-primary/90 px-2.5 py-1 text-[11px] font-medium text-ink-primary shadow-subtle backdrop-blur-sm">
-                {activeImageIdx + 1} / {gallery.length}
+                {activeImageIdx < gallery.length ? activeImageIdx + 1 : 1} / {gallery.length}
               </span>
             ) : null}
             {currentImage ? (
@@ -382,13 +439,20 @@ export function ProductDetailClient({
                         {values.map((val) => {
                           const isSelected = selectedAttrs[key] === val;
                           const available = isComboPurchasable(key, val);
+                          const isColorAttr = isColorAttributeKey(key);
+                          const linkedThumb = isColorAttr
+                            ? colorThumbnailMap.get(normalizeColorKey(val) ?? "") ?? null
+                            : null;
+                          const swatchHex = isColorAttr ? resolveColorSwatchHex(val) : null;
+
                           return (
                             <button
                               key={val}
                               type="button"
                               onClick={() => handleSelectAttribute(key, val)}
                               className={cn(
-                                "inline-flex min-w-[46px] items-center justify-center gap-1.5 rounded-md border px-3.5 py-2 text-sm font-medium transition-colors",
+                                "inline-flex min-w-[46px] items-center justify-center gap-2 rounded-md border text-sm font-medium transition-colors",
+                                linkedThumb ? "py-1.5 pl-1.5 pr-3" : "px-3.5 py-2",
                                 isSelected
                                   ? "border-accent bg-accent text-white shadow-subtle"
                                   : available
@@ -396,8 +460,32 @@ export function ProductDetailClient({
                                     : "border-border-subtle bg-bg-secondary text-ink-secondary/60 line-through"
                               )}
                             >
-                              {isSelected ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : null}
-                              {val}
+                              {linkedThumb ? (
+                                <span className="relative h-7 w-6 shrink-0 overflow-hidden rounded-[4px] border border-black/15 bg-bg-secondary">
+                                  <StoreImage
+                                    src={linkedThumb}
+                                    alt={`${val} colour preview`}
+                                    fill
+                                    objectPosition="top"
+                                    sizes="32px"
+                                  />
+                                </span>
+                              ) : swatchHex ? (
+                                <span
+                                  aria-hidden="true"
+                                  className={cn(
+                                    "h-3.5 w-3.5 shrink-0 rounded-full border",
+                                    isSelected ? "border-white/70" : "border-black/20"
+                                  )}
+                                  style={{ backgroundColor: swatchHex }}
+                                />
+                              ) : isSelected ? (
+                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              ) : null}
+                              <span>{val}</span>
+                              {isSelected && (linkedThumb || swatchHex) ? (
+                                <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              ) : null}
                             </button>
                           );
                         })}
@@ -668,7 +756,7 @@ export function ProductDetailClient({
                 Previous
               </Button>
               <span className="spread-tabular text-xs text-ink-secondary">
-                {activeImageIdx + 1} / {gallery.length}
+                {activeImageIdx < gallery.length ? activeImageIdx + 1 : 1} / {gallery.length}
               </span>
               <Button
                 variant="outline"

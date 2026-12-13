@@ -12,6 +12,7 @@ import {
   Link2,
   Loader2,
   Lock,
+  Palette,
   Plus,
   Sparkles,
   Star,
@@ -23,10 +24,14 @@ import {
 import {
   calculateDiscountPercent,
   createAttributesFingerprint,
+  extractDistinctColors,
   findDuplicateVariants,
   formatCurrency,
   formatVariantTitle,
   generateVariantSku,
+  getVariantColorValue,
+  normalizeColorKey,
+  resolveColorSwatchHex,
   slugify,
   type Category,
   type Product,
@@ -60,6 +65,7 @@ interface EditableImage {
   id?: string;
   image_url: string;
   alt_text: string;
+  color: string;
   is_primary: boolean;
 }
 
@@ -259,9 +265,11 @@ export function ProductForm({
       id: img.id,
       image_url: img.image_url,
       alt_text: img.alt_text ?? "",
+      color: img.color ?? "",
       is_primary: img.is_primary,
     }))
   );
+  const [activeImageColorFilter, setActiveImageColorFilter] = React.useState<string>("__all__");
   const [uploadingImages, setUploadingImages] = React.useState(false);
   const [uploadProgress, setUploadProgress] = React.useState(0);
   const [imageError, setImageError] = React.useState<string | null>(null);
@@ -437,6 +445,69 @@ export function ProductForm({
     [variants]
   );
 
+  // Available product colours (derived live from Section D option groups + variants)
+  const availableColors = React.useMemo(
+    () =>
+      extractDistinctColors(
+        variants.map((v) => ({ attributes: v.attributes })),
+        optionGroups.map((g) => ({ name: g.name, values: g.values }))
+      ),
+    [variants, optionGroups]
+  );
+
+  // Map normalized colour key -> count of linked images, plus preview URL for variants table
+  const { colorImageCountMap, colorPreviewUrlMap, generalImageCount } = React.useMemo(() => {
+    const counts = new Map<string, number>();
+    const previews = new Map<string, string>();
+    let general = 0;
+
+    // Sort primary first so preview matches storefront primary resolution
+    const ordered = [...images].sort((a, b) => Number(b.is_primary) - Number(a.is_primary));
+    for (const img of ordered) {
+      const key = normalizeColorKey(img.color);
+      if (!key) {
+        general += 1;
+        continue;
+      }
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      if (!previews.has(key)) {
+        previews.set(key, img.image_url);
+      }
+    }
+
+    return {
+      colorImageCountMap: counts,
+      colorPreviewUrlMap: previews,
+      generalImageCount: general,
+    };
+  }, [images]);
+
+  // Reset image colour filter if the selected colour was removed from option groups & variants
+  React.useEffect(() => {
+    if (activeImageColorFilter === "__all__" || activeImageColorFilter === "__general__") {
+      return;
+    }
+    const targetKey = normalizeColorKey(activeImageColorFilter);
+    const stillExists = availableColors.some((c) => normalizeColorKey(c) === targetKey);
+    if (!stillExists) {
+      setActiveImageColorFilter("__all__");
+    }
+  }, [activeImageColorFilter, availableColors]);
+
+  const activeUploadColor =
+    activeImageColorFilter !== "__all__" && activeImageColorFilter !== "__general__"
+      ? activeImageColorFilter
+      : "";
+
+  const visibleImages = React.useMemo(() => {
+    if (activeImageColorFilter === "__all__") return images;
+    if (activeImageColorFilter === "__general__") {
+      return images.filter((img) => !normalizeColorKey(img.color));
+    }
+    const targetKey = normalizeColorKey(activeImageColorFilter);
+    return images.filter((img) => normalizeColorKey(img.color) === targetKey);
+  }, [activeImageColorFilter, images]);
+
   // Tag helpers
   function addTagFromInput() {
     const pieces = tagInput
@@ -490,7 +561,11 @@ export function ProductForm({
         uploaded.push({
           clientKey: nextKey("img"),
           image_url: data.url,
-          alt_text: name.trim() || file.name.replace(/\.[^.]+$/, ""),
+          alt_text:
+            activeUploadColor && name.trim()
+              ? `${name.trim()} — ${activeUploadColor}`
+              : name.trim() || file.name.replace(/\.[^.]+$/, ""),
+          color: activeUploadColor,
           is_primary: false,
         });
         setUploadProgress(Math.round(((i + 1) / list.length) * 100));
@@ -525,7 +600,11 @@ export function ProductForm({
         {
           clientKey: nextKey("img"),
           image_url: trimmed,
-          alt_text: name.trim(),
+          alt_text:
+            activeUploadColor && name.trim()
+              ? `${name.trim()} — ${activeUploadColor}`
+              : name.trim(),
+          color: activeUploadColor,
           is_primary: prev.length === 0,
         },
       ];
@@ -857,6 +936,7 @@ export function ProductForm({
         id: img.id,
         image_url: img.image_url,
         alt_text: img.alt_text.trim() || null,
+        color: img.color.trim() || null,
         display_order: idx,
         is_primary: img.is_primary,
       })),
@@ -1388,8 +1468,8 @@ export function ProductForm({
         <CardHeader className="border-b border-border-subtle">
           <CardTitle>B. Product Images</CardTitle>
           <CardDescription>
-            Upload high-resolution photos directly to Supabase Storage (product-images bucket). Mark
-            one image as primary and reorder left or right.
+            Upload high-resolution photos directly to Supabase Storage (product-images bucket), link
+            each photo to a colour variant, mark one image as primary, and reorder left or right.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 pt-6">
@@ -1407,6 +1487,90 @@ export function ProductForm({
             }}
           />
 
+          {/* Colour-linking filter & coverage bar */}
+          {availableColors.length > 0 ? (
+            <div className="space-y-2.5 rounded-lg border border-border-subtle bg-bg-secondary/50 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-ink-primary">
+                  <Palette className="h-3.5 w-3.5 text-accent" />
+                  <span>Link Photos by Colour</span>
+                </div>
+                <p className="text-[11.5px] text-ink-secondary">
+                  Pick a colour below to filter or auto-tag new uploads, or assign a colour on any photo card.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveImageColorFilter("__all__")}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                    activeImageColorFilter === "__all__"
+                      ? "border-accent bg-accent text-white shadow-subtle"
+                      : "border-border-subtle bg-bg-primary text-ink-primary hover:border-accent/50"
+                  }`}
+                >
+                  <span>All Photos</span>
+                  <span className="tabular-nums opacity-80">({images.length})</span>
+                </button>
+
+                {availableColors.map((color) => {
+                  const key = normalizeColorKey(color) ?? "";
+                  const count = colorImageCountMap.get(key) ?? 0;
+                  const hex = resolveColorSwatchHex(color);
+                  const isActive = normalizeColorKey(activeImageColorFilter) === key;
+                  return (
+                    <button
+                      key={color}
+                      type="button"
+                      onClick={() => setActiveImageColorFilter(color)}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                        isActive
+                          ? "border-accent bg-accent text-white shadow-subtle"
+                          : count === 0
+                            ? "border-[#FCD34D] bg-[#FFFBEB] text-[#92400E] hover:border-[#F59E0B]"
+                            : "border-border-subtle bg-bg-primary text-ink-primary hover:border-accent/50"
+                      }`}
+                    >
+                      {hex ? (
+                        <span
+                          aria-hidden="true"
+                          className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/20"
+                          style={{ backgroundColor: hex }}
+                        />
+                      ) : null}
+                      <span>{color}</span>
+                      <span className="tabular-nums opacity-85">({count})</span>
+                    </button>
+                  );
+                })}
+
+                {generalImageCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveImageColorFilter("__general__")}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      activeImageColorFilter === "__general__"
+                        ? "border-accent bg-accent text-white shadow-subtle"
+                        : "border-border-subtle bg-bg-primary text-ink-secondary hover:border-accent/50 hover:text-ink-primary"
+                    }`}
+                  >
+                    <span>General</span>
+                    <span className="tabular-nums opacity-80">({generalImageCount})</span>
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : images.length > 0 ? (
+            <div className="flex items-center gap-2 rounded-md border border-border-subtle bg-bg-secondary/40 px-3 py-2 text-xs text-ink-secondary">
+              <Palette className="h-3.5 w-3.5 shrink-0 text-accent" />
+              <span>
+                Tip: Add a <strong>Color</strong> option in <strong>Section D (Variants)</strong>{" "}
+                below to pick from a colour dropdown on every photo, or type a colour name directly
+                on any photo card.
+              </span>
+            </div>
+          ) : null}
+
           {canMutate ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-[#CFD4DF] bg-bg-secondary/60 p-4">
               <div className="flex items-center gap-3">
@@ -1421,7 +1585,9 @@ export function ProductForm({
                   <p className="text-sm font-medium text-ink-primary">
                     {uploadingImages
                       ? `Uploading product images (${uploadProgress}%)...`
-                      : "Upload one or more product images"}
+                      : activeUploadColor
+                        ? `Upload photos for "${activeUploadColor}" (auto-linked)`
+                        : "Upload one or more product images"}
                   </p>
                   <p className="text-xs text-ink-secondary">
                     JPG, PNG, WebP, or AVIF · Max 5 MB per file · Recommended 4:5 portrait ratio
@@ -1482,98 +1648,190 @@ export function ProductForm({
             <p className="text-xs text-ink-secondary">
               No product images added yet. Upload at least one clean photo for the storefront card.
             </p>
+          ) : visibleImages.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-subtle bg-bg-secondary/40 p-4 text-xs text-ink-secondary">
+              <span>
+                No photos are linked to{" "}
+                <strong className="text-ink-primary">
+                  {activeImageColorFilter === "__general__"
+                    ? "General (All colours)"
+                    : activeImageColorFilter}
+                </strong>{" "}
+                yet. Upload new files above or view all photos to link an existing photo.
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setActiveImageColorFilter("__all__")}
+              >
+                Show All Photos ({images.length})
+              </Button>
+            </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {images.map((img, idx) => (
-                <div
-                  key={img.clientKey}
-                  className="flex flex-col overflow-hidden rounded-lg border border-border-subtle bg-bg-primary"
-                >
-                  <div className="relative aspect-[4/5] w-full bg-bg-secondary">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={img.image_url}
-                      alt={img.alt_text || `Product image ${idx + 1}`}
-                      className="h-full w-full object-cover"
-                    />
-                    {img.is_primary ? (
-                      <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-[#111318] px-2 py-0.5 text-[10.5px] font-semibold text-white">
-                        <Star className="h-3 w-3 fill-current" />
-                        Primary
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="space-y-2 p-2.5">
-                    <Input
-                      inputSize="sm"
-                      placeholder="Alt text"
-                      value={img.alt_text}
-                      disabled={!canMutate}
-                      onChange={(e) =>
-                        setImages((prev) =>
-                          prev.map((item) =>
-                            item.clientKey === img.clientKey
-                              ? { ...item, alt_text: e.target.value }
-                              : item
-                          )
-                        )
-                      }
-                    />
-                    {canMutate ? (
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="flex items-center gap-1">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            className="h-7 w-7"
-                            disabled={idx === 0}
-                            onClick={() => moveImage(idx, -1)}
-                            aria-label="Move image left"
-                          >
-                            <ChevronLeft className="h-3.5 w-3.5" />
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            className="h-7 w-7"
-                            disabled={idx === images.length - 1}
-                            onClick={() => moveImage(idx, 1)}
-                            aria-label="Move image right"
-                          >
-                            <ChevronRight className="h-3.5 w-3.5" />
-                          </Button>
-                        </div>
+              {visibleImages.map((img) => {
+                const realIdx = images.findIndex((item) => item.clientKey === img.clientKey);
+                const imgColorTrimmed = img.color.trim();
+                const imgColorKey = normalizeColorKey(imgColorTrimmed);
+                const matchedAvailableColor = imgColorKey
+                  ? availableColors.find((c) => normalizeColorKey(c) === imgColorKey) ?? null
+                  : null;
+                const selectValue = matchedAvailableColor ?? imgColorTrimmed;
+                const swatchHex = resolveColorSwatchHex(imgColorTrimmed);
 
-                        <div className="flex items-center gap-1">
-                          {!img.is_primary ? (
+                const colorSelectOptions = [
+                  ...availableColors.map((c) => ({ value: c, label: c })),
+                  ...(imgColorTrimmed && !matchedAvailableColor
+                    ? [{ value: imgColorTrimmed, label: `${imgColorTrimmed} (custom)` }]
+                    : []),
+                ];
+
+                return (
+                  <div
+                    key={img.clientKey}
+                    className="flex flex-col overflow-hidden rounded-lg border border-border-subtle bg-bg-primary"
+                  >
+                    <div className="relative aspect-[4/5] w-full bg-bg-secondary">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={img.image_url}
+                        alt={img.alt_text || `Product image ${realIdx + 1}`}
+                        className="h-full w-full object-cover"
+                      />
+                      {img.is_primary ? (
+                        <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-[#111318] px-2 py-0.5 text-[10.5px] font-semibold text-white">
+                          <Star className="h-3 w-3 fill-current" />
+                          Primary
+                        </span>
+                      ) : null}
+                      {imgColorTrimmed ? (
+                        <span className="absolute right-2 top-2 inline-flex max-w-[60%] items-center gap-1.5 rounded-full border border-border-subtle bg-white/95 px-2 py-0.5 text-[10.5px] font-semibold text-ink-primary shadow-subtle backdrop-blur-sm">
+                          {swatchHex ? (
+                            <span
+                              aria-hidden="true"
+                              className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/20"
+                              style={{ backgroundColor: swatchHex }}
+                            />
+                          ) : null}
+                          <span className="truncate">{imgColorTrimmed}</span>
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="space-y-2 p-2.5">
+                      <div className="space-y-1">
+                        <label className="block text-[10.5px] font-semibold uppercase tracking-[0.04em] text-ink-secondary">
+                          Linked Colour
+                        </label>
+                        {availableColors.length > 0 ? (
+                          <Select
+                            selectSize="sm"
+                            aria-label={`Linked colour for image ${realIdx + 1}`}
+                            value={selectValue}
+                            disabled={!canMutate}
+                            placeholder="All colours (General)"
+                            options={colorSelectOptions}
+                            onChange={(e) =>
+                              setImages((prev) =>
+                                prev.map((item) =>
+                                  item.clientKey === img.clientKey
+                                    ? { ...item, color: e.target.value }
+                                    : item
+                                )
+                              )
+                            }
+                          />
+                        ) : (
+                          <Input
+                            inputSize="sm"
+                            aria-label={`Linked colour for image ${realIdx + 1}`}
+                            placeholder="All colours (or e.g. Black)"
+                            value={img.color}
+                            disabled={!canMutate}
+                            onChange={(e) =>
+                              setImages((prev) =>
+                                prev.map((item) =>
+                                  item.clientKey === img.clientKey
+                                    ? { ...item, color: e.target.value }
+                                    : item
+                                )
+                              )
+                            }
+                          />
+                        )}
+                      </div>
+
+                      <Input
+                        inputSize="sm"
+                        placeholder="Alt text"
+                        value={img.alt_text}
+                        disabled={!canMutate}
+                        onChange={(e) =>
+                          setImages((prev) =>
+                            prev.map((item) =>
+                              item.clientKey === img.clientKey
+                                ? { ...item, alt_text: e.target.value }
+                                : item
+                            )
+                          )
+                        }
+                      />
+                      {canMutate ? (
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="flex items-center gap-1">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              className="h-7 w-7"
+                              disabled={realIdx <= 0}
+                              onClick={() => moveImage(realIdx, -1)}
+                              aria-label="Move image left"
+                            >
+                              <ChevronLeft className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              className="h-7 w-7"
+                              disabled={realIdx === -1 || realIdx >= images.length - 1}
+                              onClick={() => moveImage(realIdx, 1)}
+                              aria-label="Move image right"
+                            >
+                              <ChevronRight className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            {!img.is_primary ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                onClick={() => setPrimaryImage(img.clientKey)}
+                              >
+                                Set Primary
+                              </Button>
+                            ) : null}
                             <Button
                               type="button"
                               variant="ghost"
-                              size="sm"
-                              className="h-7 px-2 text-xs"
-                              onClick={() => setPrimaryImage(img.clientKey)}
+                              size="icon"
+                              className="h-7 w-7 text-[#DC2626] hover:bg-[#FEF2F2]"
+                              onClick={() => removeImage(img.clientKey)}
+                              aria-label="Remove image"
                             >
-                              Set Primary
+                              <Trash2 className="h-3.5 w-3.5" />
                             </Button>
-                          ) : null}
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 text-[#DC2626] hover:bg-[#FEF2F2]"
-                            onClick={() => removeImage(img.clientKey)}
-                            aria-label="Remove image"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                          </div>
                         </div>
-                      </div>
-                    ) : null}
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>
@@ -1870,55 +2128,85 @@ export function ProductForm({
                 <tbody className="divide-y divide-border-subtle bg-bg-primary">
                   {variants.map((variant) => {
                     const attrEntries = Object.entries(variant.attributes);
+                    const variantColor = getVariantColorValue(variant.attributes);
+                    const variantColorKey = normalizeColorKey(variantColor);
+                    const linkedPhotoUrl = variantColorKey
+                      ? colorPreviewUrlMap.get(variantColorKey) ?? null
+                      : null;
+
                     return (
                       <tr key={variant.clientKey} className="align-top">
                         <td className="min-w-[220px] px-3 py-3">
-                          <Input
-                            inputSize="sm"
-                            value={variant.title}
-                            disabled={!canMutate}
-                            placeholder="e.g. Black / M"
-                            onChange={(e) =>
-                              setVariants((prev) =>
-                                prev.map((v) =>
-                                  v.clientKey === variant.clientKey
-                                    ? { ...v, title: e.target.value }
-                                    : v
-                                )
-                              )
-                            }
-                          />
-                          <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                            {attrEntries.map(([k, val]) => (
-                              <Badge key={k} variant="outline" size="sm" className="pr-1">
-                                <span className="text-ink-secondary">{k}:</span>&nbsp;{val}
+                          <div className="flex items-start gap-2.5">
+                            {variantColor && linkedPhotoUrl ? (
+                              <div
+                                title={`Linked photo for ${variantColor}`}
+                                className="h-10 w-8 shrink-0 overflow-hidden rounded border border-border-subtle bg-bg-secondary"
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={linkedPhotoUrl}
+                                  alt={`${variantColor} variant photo`}
+                                  className="h-full w-full object-cover"
+                                />
+                              </div>
+                            ) : null}
+                            <div className="min-w-0 flex-1">
+                              <Input
+                                inputSize="sm"
+                                value={variant.title}
+                                disabled={!canMutate}
+                                placeholder="e.g. Black / M"
+                                onChange={(e) =>
+                                  setVariants((prev) =>
+                                    prev.map((v) =>
+                                      v.clientKey === variant.clientKey
+                                        ? { ...v, title: e.target.value }
+                                        : v
+                                    )
+                                  )
+                                }
+                              />
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                                {attrEntries.map(([k, val]) => (
+                                  <Badge key={k} variant="outline" size="sm" className="pr-1">
+                                    <span className="text-ink-secondary">{k}:</span>&nbsp;{val}
+                                    {canMutate ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          removeAttributeFromVariant(variant.clientKey, k)
+                                        }
+                                        className="ml-1 hover:text-[#DC2626]"
+                                        aria-label={`Remove attribute ${k}`}
+                                      >
+                                        <X className="h-2.5 w-2.5" />
+                                      </button>
+                                    ) : null}
+                                  </Badge>
+                                ))}
+                                {variantColor && !linkedPhotoUrl && images.length > 0 ? (
+                                  <span className="rounded bg-[#FFFBEB] px-1.5 py-0.5 text-[10.5px] font-medium text-[#B45309]">
+                                    No colour photo
+                                  </span>
+                                ) : null}
                                 {canMutate ? (
                                   <button
                                     type="button"
-                                    onClick={() => removeAttributeFromVariant(variant.clientKey, k)}
-                                    className="ml-1 hover:text-[#DC2626]"
-                                    aria-label={`Remove attribute ${k}`}
+                                    onClick={() =>
+                                      setEditingAttrRowKey(
+                                        editingAttrRowKey === variant.clientKey
+                                          ? null
+                                          : variant.clientKey
+                                      )
+                                    }
+                                    className="text-[11px] font-medium text-accent hover:underline"
                                   >
-                                    <X className="h-2.5 w-2.5" />
+                                    + Option
                                   </button>
                                 ) : null}
-                              </Badge>
-                            ))}
-                            {canMutate ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setEditingAttrRowKey(
-                                    editingAttrRowKey === variant.clientKey
-                                      ? null
-                                      : variant.clientKey
-                                  )
-                                }
-                                className="text-[11px] font-medium text-accent hover:underline"
-                              >
-                                + Option
-                              </button>
-                            ) : null}
+                              </div>
+                            </div>
                           </div>
 
                           {editingAttrRowKey === variant.clientKey ? (

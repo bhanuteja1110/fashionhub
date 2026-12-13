@@ -97,6 +97,7 @@ export async function POST(request: Request) {
   const normalizedImages = input.images.map((img, index) => ({
     image_url: img.image_url,
     alt_text: img.alt_text ?? null,
+    color: img.color ?? null,
     display_order: index,
     is_primary: img.is_primary,
   }));
@@ -160,6 +161,7 @@ export async function POST(request: Request) {
         product_id: createdProduct.id,
         image_url: img.image_url,
         alt_text: img.alt_text,
+        color: img.color,
         display_order: img.display_order,
         is_primary: img.is_primary,
       }))
@@ -167,9 +169,16 @@ export async function POST(request: Request) {
 
     if (imagesError) {
       await auth.supabase.from("products").delete().eq("id", createdProduct.id);
+      const isMissingColorCol =
+        (imagesError.code === "42703" || imagesError.code === "PGRST204") &&
+        /color/i.test(imagesError.message ?? "");
       return NextResponse.json(
-        { error: imagesError.message || "Failed to save product images." },
-        { status: 400 }
+        {
+          error: isMissingColorCol
+            ? "Database migration for product_images.color has not been applied yet. Please run the latest Supabase migration."
+            : imagesError.message || "Failed to save product images.",
+        },
+        { status: isMissingColorCol ? 500 : 400 }
       );
     }
   }

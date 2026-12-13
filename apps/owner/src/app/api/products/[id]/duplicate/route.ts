@@ -120,6 +120,7 @@ export async function POST(
         product_id: duplicatedProduct.id,
         image_url: img.image_url,
         alt_text: img.alt_text,
+        color: img.color ?? null,
         display_order: img.display_order,
         is_primary: img.is_primary,
       }))

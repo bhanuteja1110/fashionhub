@@ -6,8 +6,13 @@ import { ArrowRight, Check, Minus, Plus, ShoppingBag } from "lucide-react";
 import {
   formatCurrency,
   getEffectiveVariantPrice,
+  getVariantColorValue,
   getVariantStockStatus,
+  isColorAttributeKey,
   isVariantPurchasable,
+  normalizeColorKey,
+  resolveColorSwatchHex,
+  resolveImageForColor,
   type ProductVariant,
 } from "@spread/shared";
 import { Badge, Button, cn, Dialog } from "@spread/ui";
@@ -19,6 +24,7 @@ export interface QuickViewModalProps {
   product: StorefrontProduct | null;
   open: boolean;
   onClose: () => void;
+  initialColor?: string | null;
 }
 
 export function extractAttributeKeys(variants: ProductVariant[]): string[] {
@@ -43,7 +49,12 @@ export function getValuesForAttribute(
   return Array.from(values);
 }
 
-export function QuickViewModal({ product, open, onClose }: QuickViewModalProps) {
+export function QuickViewModal({
+  product,
+  open,
+  onClose,
+  initialColor = null,
+}: QuickViewModalProps) {
   const { addToCart, currency } = useCartWishlist();
   const [selectedAttrs, setSelectedAttrs] = React.useState<Record<string, string>>({});
   const [quantity, setQuantity] = React.useState(1);
@@ -54,7 +65,26 @@ export function QuickViewModal({ product, open, onClose }: QuickViewModalProps) 
 
   React.useEffect(() => {
     if (!product || !open) return;
+    const requestedKey = normalizeColorKey(initialColor);
+    const matchingColorVariant = requestedKey
+      ? variants.find(
+          (v) =>
+            normalizeColorKey(getVariantColorValue(v.attributes)) === requestedKey &&
+            isVariantPurchasable({
+              stockQuantity: v.stock_quantity,
+              trackInventory: product.track_inventory,
+              continueSellingOutOfStock: product.continue_selling_out_of_stock,
+              isAvailable: v.is_available,
+              productStatus: product.product_status,
+            }).purchasable
+        ) ??
+        variants.find(
+          (v) => normalizeColorKey(getVariantColorValue(v.attributes)) === requestedKey
+        )
+      : undefined;
+
     const defaultVariant =
+      matchingColorVariant ??
       variants.find((v) =>
         isVariantPurchasable({
           stockQuantity: v.stock_quantity,
@@ -67,7 +97,7 @@ export function QuickViewModal({ product, open, onClose }: QuickViewModalProps) 
 
     setSelectedAttrs(defaultVariant?.attributes ?? {});
     setQuantity(1);
-  }, [open, product, variants]);
+  }, [initialColor, open, product, variants]);
 
   const activeVariant = React.useMemo(() => {
     if (variants.length === 0) return null;
@@ -151,11 +181,12 @@ export function QuickViewModal({ product, open, onClose }: QuickViewModalProps) 
     }
   };
 
-  const primaryImage =
-    product.main_image_url ||
-    product.images.find((i) => i.is_primary)?.image_url ||
-    product.images[0]?.image_url ||
-    null;
+  const selectedColor = getVariantColorValue(selectedAttrs);
+  const primaryImage = resolveImageForColor(
+    product.images,
+    selectedColor,
+    product.main_image_url
+  );
 
   return (
     <Dialog open={open} onClose={onClose} size="lg" title="Quick View">
@@ -219,6 +250,9 @@ export function QuickViewModal({ product, open, onClose }: QuickViewModalProps) 
                         {values.map((val) => {
                           const isSelected = selectedAttrs[key] === val;
                           const available = isOptionAvailable(key, val);
+                          const swatchHex = isColorAttributeKey(key)
+                            ? resolveColorSwatchHex(val)
+                            : null;
                           return (
                             <button
                               key={val}
@@ -233,8 +267,22 @@ export function QuickViewModal({ product, open, onClose }: QuickViewModalProps) 
                                     : "border-border-subtle bg-bg-secondary text-ink-secondary/60 line-through"
                               )}
                             >
-                              {isSelected ? <Check className="h-3 w-3" aria-hidden="true" /> : null}
+                              {swatchHex ? (
+                                <span
+                                  aria-hidden="true"
+                                  className={cn(
+                                    "h-2.5 w-2.5 shrink-0 rounded-full border",
+                                    isSelected ? "border-white/70" : "border-black/20"
+                                  )}
+                                  style={{ backgroundColor: swatchHex }}
+                                />
+                              ) : isSelected ? (
+                                <Check className="h-3 w-3" aria-hidden="true" />
+                              ) : null}
                               {val}
+                              {isSelected && swatchHex ? (
+                                <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              ) : null}
                             </button>
                           );
                         })}
@@ -305,7 +353,11 @@ export function QuickViewModal({ product, open, onClose }: QuickViewModalProps) 
             </Button>
 
             <Link
-              href={`/product/${product.slug}`}
+              href={
+                selectedColor
+                  ? `/product/${product.slug}?color=${encodeURIComponent(selectedColor)}`
+                  : `/product/${product.slug}`
+              }
               onClick={onClose}
               className="inline-flex w-full items-center justify-center gap-1.5 py-2 text-sm font-medium text-ink-secondary transition-colors hover:text-ink-primary"
             >

@@ -36,6 +36,7 @@ function readMigrations(): {
   hardeningSql: string;
   mobileAuthSql: string;
   partialCodSql: string;
+  productImageColorSql: string;
   combinedSql: string;
 } {
   const files = fs
@@ -54,6 +55,7 @@ function readMigrations(): {
   const hardeningSql = byName.get("20261211000005_production_hardening.sql") ?? "";
   const mobileAuthSql = byName.get("20261211184103_mobile_phone_auth.sql") ?? "";
   const partialCodSql = byName.get("20261212182244_partial_cod_advance.sql") ?? "";
+  const productImageColorSql = byName.get("20261213084425_product_image_color.sql") ?? "";
   const combinedSql = files.map((f) => byName.get(f) ?? "").join("\n\n");
 
   return {
@@ -64,6 +66,7 @@ function readMigrations(): {
     hardeningSql,
     mobileAuthSql,
     partialCodSql,
+    productImageColorSql,
     combinedSql,
   };
 }
@@ -120,6 +123,7 @@ describe("Famous Fashion Hub Supabase SQL Schema & RLS Security Audit", () => {
     hardeningSql,
     mobileAuthSql,
     partialCodSql,
+    productImageColorSql,
     combinedSql,
   } = readMigrations();
 
@@ -403,6 +407,23 @@ describe("Famous Fashion Hub Supabase SQL Schema & RLS Security Audit", () => {
     expect(failFn).toMatch(/v_order\.payment_method\s*<>\s*'razorpay'\s+AND\s+NOT\s+v_is_partial_cod/i);
 
     expect(partialCodSql).toMatch(
+      /REVOKE\s+ALL\s+ON\s+FUNCTION\s+public\.place_order_transactional\(uuid,\s*jsonb,\s*text,\s*text,\s*text,\s*text,\s*jsonb,\s*numeric\)\s+FROM\s+PUBLIC/i
+    );
+  });
+
+  it("verifies 20261213084425_product_image_color.sql adds color column, partial index, and snapshots colour-linked image safely", () => {
+    expect(files).toContain("20261213084425_product_image_color.sql");
+
+    expect(productImageColorSql).toMatch(
+      /ALTER\s+TABLE\s+public\.product_images[\s\S]*?ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+color\s+text/i
+    );
+    expect(productImageColorSql).toMatch(
+      /CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+idx_product_images_product_color[\s\S]*?ON\s+public\.product_images[\s\S]*?WHERE\s+color\s+IS\s+NOT\s+NULL/i
+    );
+
+    const placeFn = extractFunctionSql(productImageColorSql, "place_order_transactional");
+    expect(placeFn).toMatch(/COALESCE\(v_variant_image,\s*v_variant\.main_image_url\)/i);
+    expect(productImageColorSql).toMatch(
       /REVOKE\s+ALL\s+ON\s+FUNCTION\s+public\.place_order_transactional\(uuid,\s*jsonb,\s*text,\s*text,\s*text,\s*text,\s*jsonb,\s*numeric\)\s+FROM\s+PUBLIC/i
     );
   });

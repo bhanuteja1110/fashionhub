@@ -303,10 +303,30 @@ describe("Address & Category Zod schemas", () => {
 });
 
 describe("Product & Variant Zod schemas", () => {
-  it("accepts valid products, uppercases SKUs, and rounds currency values", () => {
-    const parsed = productSchema.parse(validProduct());
+  it("accepts valid products, uppercases SKUs, normalizes image colours, and rounds currency values", () => {
+    const parsed = productSchema.parse({
+      ...validProduct(),
+      images: [
+        {
+          image_url: "https://cdn.example.com/black.jpg",
+          alt_text: "Black Tee",
+          color: "  Obsidian Black  ",
+          display_order: 0,
+          is_primary: true,
+        },
+        {
+          image_url: "https://cdn.example.com/general.jpg",
+          alt_text: "Fabric Detail",
+          color: "   ",
+          display_order: 1,
+          is_primary: false,
+        },
+      ],
+    });
     expect(parsed.sku).toBe("FFH-CLO-TEE-001");
     expect(parsed.variants[0]?.sku).toBe("FFH-CLO-TEE-BLK-M");
+    expect(parsed.images[0]?.color).toBe("Obsidian Black");
+    expect(parsed.images[1]?.color).toBeNull();
   });
 
   it("rejects negative prices, negative stock quantities, and invalid MRP relationships", () => {
