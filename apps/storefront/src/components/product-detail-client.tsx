@@ -27,8 +27,8 @@ import {
   isVariantPurchasable,
   normalizeColorKey,
   resolveColorSwatchHex,
-  type StoreSettings,
-} from "@spread/shared";
+} from "@spread/shared/domain";
+import type { StoreSettings } from "@spread/shared/types";
 import {
   Badge,
   Button,
@@ -642,7 +642,7 @@ export function ProductDetailClient({
               ) : null}
               <div className="flex items-center gap-2.5 text-ink-primary">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                <span>Genuine Famous Fashion Hub quality with transparent return support</span>
+                <span>Genuine Famous Fashion Hub quality with dedicated order support</span>
               </div>
             </div>
           </div>
@@ -660,7 +660,7 @@ export function ProductDetailClient({
             {product.materials ? (
               <TabsTrigger value="materials">Materials</TabsTrigger>
             ) : null}
-            <TabsTrigger value="shipping">Shipping &amp; Returns</TabsTrigger>
+            <TabsTrigger value="shipping">Shipping &amp; Cancellations</TabsTrigger>
           </TabsList>
 
           <TabsContent value="description" className="pt-2">
@@ -721,12 +721,11 @@ export function ProductDetailClient({
               </div>
               <div className="rounded-lg border border-border-subtle p-5">
                 <h3 className="text-sm font-semibold text-ink-primary">
-                  Returns &amp; Cancellations
+                  Cancellation Policy
                 </h3>
                 <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink-secondary">
-                  {settings.return_policy ||
-                    settings.cancellation_policy ||
-                    "Orders may be cancelled directly from your account while pending or confirmed. Please contact support for return assistance."}
+                  {settings.cancellation_policy ||
+                    "Orders may be cancelled directly from your account while pending or confirmed before fulfillment begins."}
                 </p>
               </div>
             </div>

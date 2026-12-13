@@ -21,7 +21,7 @@ import {
   getStoreSettings,
 } from "@/lib/storefront-data";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 async function RelatedProductsSection({
   productId,

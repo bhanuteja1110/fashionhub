@@ -6,10 +6,10 @@ import {
   CATALOG_SYNC_CHANNEL,
   CATALOG_SYNC_DOM_EVENT,
   CATALOG_SYNC_EVENT,
-  createSupabaseBrowserClient,
-  isSupabaseConfigured,
   type CatalogChangePayload,
-} from "@spread/shared";
+} from "@spread/shared/domain";
+import { isSupabaseConfigured } from "@spread/shared/env";
+import { createSupabaseBrowserClient } from "@spread/shared/supabase";
 import { useCartWishlist } from "./cart-wishlist-provider";
 
 const DEBOUNCE_MS = 220;
@@ -41,9 +41,13 @@ export function CatalogRealtimeSync() {
   React.useEffect(() => {
     if (!isSupabaseConfigured()) return;
 
-    const supabase = createSupabaseBrowserClient();
+    let disposed = false;
+    let channel: ReturnType<ReturnType<typeof createSupabaseBrowserClient>["channel"]> | null =
+      null;
     const seenIds = new Set<string>();
     let debounceTimer: number | null = null;
+    let connectTimer: number | null = null;
+    let idleCallbackId: number | null = null;
     let pendingPayload: CatalogChangePayload | null = null;
     let hasSubscribedOnce = false;
     let hiddenAt: number | null = null;
@@ -93,95 +97,110 @@ export function CatalogRealtimeSync() {
       debounceTimer = window.setTimeout(flushSync, DEBOUNCE_MS);
     };
 
-    const channel = supabase
-      .channel(CATALOG_SYNC_CHANNEL, {
-        config: { broadcast: { self: false } },
-      })
-      .on("broadcast", { event: CATALOG_SYNC_EVENT }, ({ payload }) => {
-        const data = (payload ?? {}) as Partial<CatalogChangePayload>;
-        scheduleSync({
-          id: typeof data.id === "string" ? data.id : `bc-${Date.now()}`,
-          type: data.type ?? "product_updated",
-          productId: data.productId,
-          productSlug: data.productSlug,
-          previousProductSlug: data.previousProductSlug,
-          categorySlug: data.categorySlug,
-          status: data.status,
-          ts: typeof data.ts === "number" ? data.ts : Date.now(),
-        });
-      })
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "products" },
-        (change) => {
-          const record = (change.new || change.old || {}) as Record<string, unknown>;
-          const type =
-            change.eventType === "DELETE"
-              ? "product_deleted"
-              : change.eventType === "INSERT"
-                ? "product_created"
-                : "product_updated";
+    const connectRealtime = () => {
+      if (disposed) return;
+      const supabase = createSupabaseBrowserClient();
+      channel = supabase
+        .channel(CATALOG_SYNC_CHANNEL, {
+          config: { broadcast: { self: false } },
+        })
+        .on("broadcast", { event: CATALOG_SYNC_EVENT }, ({ payload }) => {
+          const data = (payload ?? {}) as Partial<CatalogChangePayload>;
           scheduleSync({
-            id: `pg-prod-${change.commit_timestamp ?? Date.now()}-${String(record.id ?? "")}`,
-            type,
-            productId: typeof record.id === "string" ? record.id : undefined,
-            productSlug: typeof record.slug === "string" ? record.slug : undefined,
-            ts: Date.now(),
+            id: typeof data.id === "string" ? data.id : `bc-${Date.now()}`,
+            type: data.type ?? "product_updated",
+            productId: data.productId,
+            productSlug: data.productSlug,
+            previousProductSlug: data.previousProductSlug,
+            categorySlug: data.categorySlug,
+            status: data.status,
+            ts: typeof data.ts === "number" ? data.ts : Date.now(),
           });
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "product_variants" },
-        (change) => {
-          const record = (change.new || change.old || {}) as Record<string, unknown>;
-          scheduleSync({
-            id: `pg-var-${change.commit_timestamp ?? Date.now()}-${String(record.id ?? "")}`,
-            type: "inventory_updated",
-            productId: typeof record.product_id === "string" ? record.product_id : undefined,
-            ts: Date.now(),
-          });
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "product_images" },
-        (change) => {
-          const record = (change.new || change.old || {}) as Record<string, unknown>;
-          scheduleSync({
-            id: `pg-img-${change.commit_timestamp ?? Date.now()}-${String(record.id ?? "")}`,
-            type: "product_updated",
-            productId: typeof record.product_id === "string" ? record.product_id : undefined,
-            ts: Date.now(),
-          });
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "categories" },
-        (change) => {
-          const record = (change.new || change.old || {}) as Record<string, unknown>;
-          scheduleSync({
-            id: `pg-cat-${change.commit_timestamp ?? Date.now()}-${String(record.id ?? "")}`,
-            type: "category_changed",
-            categorySlug: typeof record.slug === "string" ? record.slug : undefined,
-            ts: Date.now(),
-          });
-        }
-      )
-      .subscribe((status) => {
-        if (status === "SUBSCRIBED") {
-          if (hasSubscribedOnce) {
-            // Reconnected after a network interruption — catch up on missed updates
+        })
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "products" },
+          (change) => {
+            const record = (change.new || change.old || {}) as Record<string, unknown>;
+            const type =
+              change.eventType === "DELETE"
+                ? "product_deleted"
+                : change.eventType === "INSERT"
+                  ? "product_created"
+                  : "product_updated";
             scheduleSync({
-              id: `reconnect-${Date.now()}`,
-              type: "product_updated",
+              id: `pg-prod-${change.commit_timestamp ?? Date.now()}-${String(record.id ?? "")}`,
+              type,
+              productId: typeof record.id === "string" ? record.id : undefined,
+              productSlug: typeof record.slug === "string" ? record.slug : undefined,
               ts: Date.now(),
             });
           }
-          hasSubscribedOnce = true;
-        }
-      });
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "product_variants" },
+          (change) => {
+            const record = (change.new || change.old || {}) as Record<string, unknown>;
+            scheduleSync({
+              id: `pg-var-${change.commit_timestamp ?? Date.now()}-${String(record.id ?? "")}`,
+              type: "inventory_updated",
+              productId: typeof record.product_id === "string" ? record.product_id : undefined,
+              ts: Date.now(),
+            });
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "product_images" },
+          (change) => {
+            const record = (change.new || change.old || {}) as Record<string, unknown>;
+            scheduleSync({
+              id: `pg-img-${change.commit_timestamp ?? Date.now()}-${String(record.id ?? "")}`,
+              type: "product_updated",
+              productId: typeof record.product_id === "string" ? record.product_id : undefined,
+              ts: Date.now(),
+            });
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "categories" },
+          (change) => {
+            const record = (change.new || change.old || {}) as Record<string, unknown>;
+            scheduleSync({
+              id: `pg-cat-${change.commit_timestamp ?? Date.now()}-${String(record.id ?? "")}`,
+              type: "category_changed",
+              categorySlug: typeof record.slug === "string" ? record.slug : undefined,
+              ts: Date.now(),
+            });
+          }
+        )
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") {
+            if (hasSubscribedOnce) {
+              // Reconnected after a network interruption — catch up on missed updates
+              scheduleSync({
+                id: `reconnect-${Date.now()}`,
+                type: "product_updated",
+                ts: Date.now(),
+              });
+            }
+            hasSubscribedOnce = true;
+          }
+        });
+    };
+
+    // Defer WebSocket setup until main thread is idle so initial LCP & hydration stay fast
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof win.requestIdleCallback === "function") {
+      idleCallbackId = win.requestIdleCallback(connectRealtime, { timeout: 1500 });
+    } else {
+      connectTimer = window.setTimeout(connectRealtime, 900);
+    }
 
     const handleOnline = () => {
       scheduleSync({
@@ -212,12 +231,22 @@ export function CatalogRealtimeSync() {
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
+      disposed = true;
+      if (idleCallbackId !== null && typeof win.cancelIdleCallback === "function") {
+        win.cancelIdleCallback(idleCallbackId);
+      }
+      if (connectTimer !== null) {
+        window.clearTimeout(connectTimer);
+      }
       if (debounceTimer !== null) {
         window.clearTimeout(debounceTimer);
       }
       window.removeEventListener("online", handleOnline);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      void supabase.removeChannel(channel);
+      if (channel) {
+        const supabase = createSupabaseBrowserClient();
+        void supabase.removeChannel(channel);
+      }
     };
   }, []);
 

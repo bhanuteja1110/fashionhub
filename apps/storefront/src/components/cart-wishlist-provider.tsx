@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { createSupabaseBrowserClient, isSupabaseConfigured } from "@spread/shared";
+import { isSupabaseConfigured } from "@spread/shared/env";
+import { createSupabaseBrowserClient } from "@spread/shared/supabase";
 import { useToast } from "@spread/ui";
 import {
   readGuestCart,
@@ -28,7 +29,15 @@ export interface CartWishlistContextValue {
   isWishlisted: (productId: string) => boolean;
 }
 
+export interface ProductCardActionsContextValue {
+  currency: string;
+  wishlistSet: ReadonlySet<string>;
+  addToCart: (variantId: string, quantity?: number) => Promise<boolean>;
+  toggleWishlist: (productId: string, productName?: string) => Promise<boolean>;
+}
+
 const CartWishlistContext = React.createContext<CartWishlistContextValue | null>(null);
+const ProductCardActionsContext = React.createContext<ProductCardActionsContextValue | null>(null);
 
 const EMPTY_CART_ITEMS: HydratedCartItem[] = [];
 const EMPTY_WISHLIST_IDS: string[] = [];
@@ -103,6 +112,11 @@ export function CartWishlistProvider({
   React.useEffect(() => {
     wishlistIdsRef.current = wishlistIds;
   }, [wishlistIds]);
+
+  const isAuthenticatedRef = React.useRef<boolean>(isAuthenticated);
+  React.useEffect(() => {
+    isAuthenticatedRef.current = isAuthenticated;
+  }, [isAuthenticated]);
 
   const mergeInFlightRef = React.useRef<Promise<void> | null>(null);
   const inFlightCartRef = React.useRef<Set<string>>(new Set());
@@ -404,7 +418,7 @@ export function CartWishlistProvider({
       const safeQty = Math.max(1, Math.min(50, Math.floor(quantity)));
 
       try {
-        if (isAuthenticated) {
+        if (isAuthenticatedRef.current) {
           try {
             const res = await fetch("/api/cart", {
               method: "POST",
@@ -536,7 +550,7 @@ export function CartWishlistProvider({
         inFlightCartRef.current.delete(variantId);
       }
     },
-    [isAuthenticated, router, toast]
+    [router, toast]
   );
 
   const updateCartQuantity = React.useCallback(
@@ -549,7 +563,7 @@ export function CartWishlistProvider({
       const previousItems = itemsRef.current;
 
       try {
-        if (isAuthenticated) {
+        if (isAuthenticatedRef.current) {
           // Instant optimistic UI update
           const optimisticItems =
             safeQty <= 0
@@ -753,7 +767,7 @@ export function CartWishlistProvider({
         inFlightCartRef.current.delete(variantId);
       }
     },
-    [isAuthenticated, toast]
+    [toast]
   );
 
   const removeFromCart = React.useCallback(
@@ -774,7 +788,7 @@ export function CartWishlistProvider({
         return false;
       }
 
-      if (!isAuthenticated) {
+      if (!isAuthenticatedRef.current) {
         const nextUrl =
           typeof window !== "undefined"
             ? `${window.location.pathname}${window.location.search}`
@@ -866,17 +880,29 @@ export function CartWishlistProvider({
         inFlightWishlistRef.current.delete(productId);
       }
     },
-    [isAuthenticated, router, toast]
+    [router, toast]
   );
 
+  const wishlistSet = React.useMemo(() => new Set(wishlistIds), [wishlistIds]);
+
   const isWishlisted = React.useCallback(
-    (productId: string) => wishlistIds.includes(productId),
-    [wishlistIds]
+    (productId: string) => wishlistSet.has(productId),
+    [wishlistSet]
   );
 
   const cartCount = React.useMemo(
     () => items.reduce((sum, item) => sum + item.quantity, 0),
     [items]
+  );
+
+  const productCardActionsValue = React.useMemo<ProductCardActionsContextValue>(
+    () => ({
+      currency,
+      wishlistSet,
+      addToCart,
+      toggleWishlist,
+    }),
+    [currency, wishlistSet, addToCart, toggleWishlist]
   );
 
   const value = React.useMemo<CartWishlistContextValue>(
@@ -915,7 +941,9 @@ export function CartWishlistProvider({
   );
 
   return (
-    <CartWishlistContext.Provider value={value}>{children}</CartWishlistContext.Provider>
+    <ProductCardActionsContext.Provider value={productCardActionsValue}>
+      <CartWishlistContext.Provider value={value}>{children}</CartWishlistContext.Provider>
+    </ProductCardActionsContext.Provider>
   );
 }
 
@@ -923,6 +951,14 @@ export function useCartWishlist(): CartWishlistContextValue {
   const ctx = React.useContext(CartWishlistContext);
   if (!ctx) {
     throw new Error("useCartWishlist must be used within <CartWishlistProvider>.");
+  }
+  return ctx;
+}
+
+export function useProductCardActions(): ProductCardActionsContextValue {
+  const ctx = React.useContext(ProductCardActionsContext);
+  if (!ctx) {
+    throw new Error("useProductCardActions must be used within <CartWishlistProvider>.");
   }
   return ctx;
 }

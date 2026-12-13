@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -13,11 +14,15 @@ import {
   User,
   X,
 } from "lucide-react";
-import type { StoreSettings } from "@spread/shared";
+import type { StoreSettings } from "@spread/shared/types";
 import { BrandLogo, cn, Drawer } from "@spread/ui";
 import type { CategoryWithCount } from "@/lib/types";
 import { useCartWishlist } from "./cart-wishlist-provider";
-import { SearchModal } from "./search-modal";
+
+const SearchModal = dynamic(
+  () => import("./search-modal").then((mod) => mod.SearchModal),
+  { ssr: false }
+);
 
 export interface SiteHeaderProps {
   settings: StoreSettings;
@@ -30,6 +35,11 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
   const pathname = usePathname();
   const { cartCount, wishlistIds, isAuthenticated } = useCartWishlist();
   const [searchOpen, setSearchOpen] = React.useState(false);
+  const [searchMounted, setSearchMounted] = React.useState(false);
+  const openSearch = React.useCallback(() => {
+    setSearchMounted(true);
+    setSearchOpen(true);
+  }, []);
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [categoriesOpen, setCategoriesOpen] = React.useState(false);
   const [announcementDismissed, setAnnouncementDismissed] = React.useState(false);
@@ -72,6 +82,7 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
         event.preventDefault();
         setCategoriesOpen(false);
         setMobileMenuOpen(false);
+        setSearchMounted(true);
         setSearchOpen((prev) => !prev);
         return;
       }
@@ -94,14 +105,14 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
           event.preventDefault();
           setCategoriesOpen(false);
           setMobileMenuOpen(false);
-          setSearchOpen(true);
+          openSearch();
         }
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [searchOpen]);
+  }, [openSearch, searchOpen]);
 
   React.useEffect(() => {
     if (!categoriesOpen) return;
@@ -292,7 +303,7 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
           <div className="flex shrink-0 items-center gap-0 sm:gap-1.5">
             <button
               type="button"
-              onClick={() => setSearchOpen(true)}
+              onClick={openSearch}
               aria-label="Search products"
               aria-keyshortcuts="Meta+K Control+K /"
               className="inline-flex h-10 w-9 items-center justify-center gap-2 rounded-lg border border-transparent px-1.5 text-sm text-ink-secondary transition-all duration-150 hover:-translate-y-[1px] hover:border-accent/40 hover:bg-white hover:text-accent hover:shadow-card sm:h-11 sm:w-auto sm:min-w-[44px] sm:px-2 md:border-border-subtle md:bg-bg-secondary/90 md:px-3 md:shadow-subtle lg:h-9 lg:min-w-0"
@@ -361,7 +372,9 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
         </div>
       </header>
 
-      <SearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+      {searchMounted ? (
+        <SearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+      ) : null}
 
       {/* Mobile slide-over Drawer menu */}
       <Drawer
@@ -384,7 +397,7 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
             type="button"
             onClick={() => {
               setMobileMenuOpen(false);
-              setSearchOpen(true);
+              openSearch();
             }}
             className="flex h-11 w-full items-center gap-2.5 rounded-lg border border-border-subtle bg-bg-secondary px-3.5 text-sm text-ink-secondary transition-colors hover:border-accent/50"
           >

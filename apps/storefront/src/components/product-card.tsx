@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Eye, Heart, Loader2, ShoppingBag } from "lucide-react";
 import {
@@ -11,13 +12,17 @@ import {
   normalizeColorKey,
   resolveColorSwatchHex,
   resolveImageForColor,
-} from "@spread/shared";
+} from "@spread/shared/domain";
 import { Badge, cn } from "@spread/ui";
 import { getProductDisplayPrice } from "@/lib/product-pricing";
 import type { StorefrontProduct } from "@/lib/types";
-import { useCartWishlist } from "./cart-wishlist-provider";
-import { QuickViewModal } from "./quick-view-modal";
+import { useProductCardActions } from "./cart-wishlist-provider";
 import { StoreImage } from "./store-image";
+
+const QuickViewModal = dynamic(
+  () => import("./quick-view-modal").then((mod) => mod.QuickViewModal),
+  { ssr: false }
+);
 
 export interface ProductCardProps {
   product: StorefrontProduct;
@@ -38,10 +43,10 @@ function ProductCardInner({
 }: ProductCardProps) {
   const {
     currency: contextCurrency,
-    isWishlisted,
+    wishlistSet,
     toggleWishlist,
     addToCart,
-  } = useCartWishlist();
+  } = useProductCardActions();
   const [quickViewOpen, setQuickViewOpen] = React.useState(false);
   const [previewColor, setPreviewColor] = React.useState<string | null>(null);
   const [addingDirect, setAddingDirect] = React.useState(false);
@@ -52,7 +57,7 @@ function ProductCardInner({
   }, [selectedColor, product.id]);
 
   const effectiveCurrency = currency ?? contextCurrency;
-  const saved = isWishlisted(product.id);
+  const saved = wishlistSet.has(product.id);
 
   const { sellingPrice, originalPrice, discountPercent } = React.useMemo(
     () => getProductDisplayPrice(product),
@@ -183,7 +188,7 @@ function ProductCardInner({
                   <Badge
                     variant="accent"
                     size="sm"
-                    className="border-accent/25 bg-white/95 px-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.05em] text-accent leading-4 shadow-subtle backdrop-blur-sm sm:text-[9.5px]"
+                    className="border-accent/25 bg-white/95 px-1.5 font-mono text-[9px] font-bold uppercase tracking-[0.05em] text-accent leading-4 shadow-subtle sm:text-[9.5px]"
                   >
                     New
                   </Badge>
@@ -213,7 +218,7 @@ function ProductCardInner({
             }
             aria-pressed={saved}
             className={cn(
-              "absolute right-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full border bg-white/95 shadow-card backdrop-blur-md transition-all duration-150 hover:scale-[1.06] active:scale-95 sm:right-2 sm:top-2 sm:h-8 sm:w-8",
+              "absolute right-1.5 top-1.5 inline-flex h-7 w-7 items-center justify-center rounded-full border bg-white/95 shadow-card transition-transform duration-150 hover:scale-[1.06] active:scale-95 sm:right-2 sm:top-2 sm:h-8 sm:w-8",
               saved
                 ? "border-[#FECACA] text-[#DC2626]"
                 : "border-border-subtle text-ink-secondary hover:border-accent hover:text-accent"

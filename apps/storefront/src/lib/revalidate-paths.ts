@@ -18,5 +18,5 @@ export const STATIC_STOREFRONT_PATHS = [
   "/policies/privacy",
   "/policies/terms",
   "/policies/shipping",
-  "/policies/returns",
+  "/policies/cancellations",
 ] as const;

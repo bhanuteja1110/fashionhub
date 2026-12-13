@@ -148,7 +148,6 @@ export function SettingsClient({
   const [taxLabel, setTaxLabel] = React.useState(
     initialSettings?.tax_configuration?.label ?? "GST"
   );
-  const [returnPolicy, setReturnPolicy] = React.useState(initialSettings?.return_policy ?? "");
   const [cancellationPolicy, setCancellationPolicy] = React.useState(
     initialSettings?.cancellation_policy ?? ""
   );
@@ -260,7 +259,7 @@ export function SettingsClient({
         cod_max_order_amount: codMaxAmount.trim() ? Number(codMaxAmount) : null,
         cod_min_advance_amount: codMinAdvanceAmount.trim() ? Number(codMinAdvanceAmount) : 0,
       },
-      return_policy: returnPolicy.trim(),
+      return_policy: (initialSettings?.return_policy ?? "").trim(),
       cancellation_policy: cancellationPolicy.trim(),
       shipping_policy: shippingPolicy.trim(),
       privacy_policy: privacyPolicy.trim(),
@@ -731,14 +730,6 @@ export function SettingsClient({
                 />
               </FormField>
               <div className="grid gap-4 md:grid-cols-2">
-                <FormField label="Return Policy">
-                  <Textarea
-                    rows={4}
-                    value={returnPolicy}
-                    disabled={!canMutate}
-                    onChange={(e) => setReturnPolicy(e.target.value)}
-                  />
-                </FormField>
                 <FormField label="Cancellation Policy">
                   <Textarea
                     rows={4}
@@ -763,15 +754,15 @@ export function SettingsClient({
                     onChange={(e) => setPrivacyPolicy(e.target.value)}
                   />
                 </FormField>
+                <FormField label="Terms & Conditions">
+                  <Textarea
+                    rows={4}
+                    value={termsAndConditions}
+                    disabled={!canMutate}
+                    onChange={(e) => setTermsAndConditions(e.target.value)}
+                  />
+                </FormField>
               </div>
-              <FormField label="Terms & Conditions">
-                <Textarea
-                  rows={4}
-                  value={termsAndConditions}
-                  disabled={!canMutate}
-                  onChange={(e) => setTermsAndConditions(e.target.value)}
-                />
-              </FormField>
             </CardContent>
           </Card>
 

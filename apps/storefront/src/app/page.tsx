@@ -19,12 +19,11 @@ import { StoreImage } from "@/components/store-image";
 import { getProductDisplayPrice } from "@/lib/product-pricing";
 import {
   getHomepageData,
-  getPublishedProducts,
   sanitizeHref,
 } from "@/lib/storefront-data";
 import type { CategoryWithCount, StorefrontProduct } from "@/lib/types";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 function getPrimaryProductImage(product: StorefrontProduct): string | null {
   return (
@@ -166,11 +165,15 @@ function SectionHeader({
 const BARCODE_WIDTHS = [2, 1, 3, 1, 1, 2, 1, 3, 2, 1, 2, 1, 1, 3, 1, 2, 1, 2];
 
 export default async function HomePage() {
-  const [{ settings, categories, newArrivals, bestsellers, featured }, catalog] =
-    await Promise.all([
-      getHomepageData(),
-      getPublishedProducts({ page: 1, pageSize: 20, sort: "newest" }),
-    ]);
+  const {
+    settings,
+    categories,
+    listedProducts,
+    totalProducts,
+    newArrivals,
+    bestsellers,
+    featured,
+  } = await getHomepageData();
 
   const storeName = settings.store_name || "Famous Fashion Hub";
   const currency = settings.currency || "INR";
@@ -195,7 +198,6 @@ export default async function HomePage() {
       })
     : null;
 
-  const listedProducts = catalog.products;
   const displayedBestsellers = bestsellers.slice(0, 5);
   const displayedFeatured = featured.slice(0, 5);
   const hasCustomPromoBanner = Boolean(
@@ -230,18 +232,18 @@ export default async function HomePage() {
       <section className="bg-gradient-to-b from-[#F4F8FF]/70 via-white to-white py-6 sm:py-8 lg:py-10">
         <div className="spread-container">
           <div className="ffh-hero-frame relative overflow-hidden rounded-2xl border border-[#C7DAFA] bg-gradient-to-br from-white via-[#F6F9FF] to-[#E5EFFF]">
-            {/* Architectural light blueprint grid + soft sapphire radial light */}
+            {/* Architectural light blueprint grid + zero-blur sapphire radial sheen */}
             <div
               aria-hidden="true"
               className="ffh-blueprint-grid pointer-events-none absolute inset-0 opacity-85"
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[#2563EB]/10 blur-3xl"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-[#38BDF8]/10 blur-3xl"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                backgroundImage:
+                  "radial-gradient(circle 320px at 92% 6%, rgba(37, 99, 235, 0.11), transparent 70%), radial-gradient(circle 260px at 38% 96%, rgba(56, 189, 248, 0.10), transparent 70%)",
+              }}
             />
 
             <div className="relative grid grid-cols-1 items-center gap-10 p-6 sm:p-10 lg:grid-cols-12 lg:gap-12 lg:p-14">
@@ -363,7 +365,7 @@ export default async function HomePage() {
                         className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0B1736]/45 via-[#0B1736]/10 to-transparent"
                         aria-hidden="true"
                       />
-                      <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-accent/20 bg-white/95 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-accent shadow-subtle backdrop-blur-sm">
+                      <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-accent/20 bg-white/95 px-3 py-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-accent shadow-subtle">
                         <Sparkles className="h-3 w-3" aria-hidden="true" />
                         {heroFallbackFeature.eyebrow}
                       </span>
@@ -437,8 +439,8 @@ export default async function HomePage() {
           <SectionHeader
             title="Shop Products"
             subtitle={
-              catalog.total > 0
-                ? `Explore ${catalog.total} ${catalog.total === 1 ? "style" : "styles"} currently available at ${storeName}.`
+              totalProducts > 0
+                ? `Explore ${totalProducts} ${totalProducts === 1 ? "style" : "styles"} currently available at ${storeName}.`
                 : `Latest additions to the ${storeName} catalogue.`
             }
             ctaLabel="View All"
@@ -457,7 +459,7 @@ export default async function HomePage() {
                 ))}
               </div>
 
-              {catalog.total > listedProducts.length ? (
+              {totalProducts > listedProducts.length ? (
                 <div className="mt-10 flex justify-center">
                   <Link
                     href="/shop"
@@ -468,7 +470,7 @@ export default async function HomePage() {
                         "h-11 rounded-lg border-accent/35 px-7 font-mono text-xs font-bold uppercase tracking-[0.12em] text-ink-primary hover:border-accent hover:bg-accent-soft hover:text-accent",
                     })}
                   >
-                    Browse All {catalog.total} Products
+                    Browse All {totalProducts} Products
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 </div>
@@ -495,7 +497,7 @@ export default async function HomePage() {
 
       {/* 4. Best-Selling Products (strictly hidden when empty) */}
       {displayedBestsellers.length > 0 ? (
-        <section className="border-t border-border-subtle bg-bg-secondary/65 py-12 lg:py-16">
+        <section className="ffh-below-fold border-t border-border-subtle bg-bg-secondary/65 py-12 lg:py-16">
           <div className="spread-container">
             <SectionHeader
               title="Best-Selling Edits"
@@ -515,7 +517,7 @@ export default async function HomePage() {
 
       {/* 5. Featured Collection (strictly hidden when empty) */}
       {displayedFeatured.length > 0 ? (
-        <section className="border-t border-border-subtle bg-white py-12 lg:py-16">
+        <section className="ffh-below-fold border-t border-border-subtle bg-white py-12 lg:py-16">
           <div className="spread-container">
             <SectionHeader
               title="Featured Collection"
@@ -535,7 +537,7 @@ export default async function HomePage() {
 
       {/* 6. Promotional Banner (only rendered when owner configures custom promo banner + image) */}
       {hasCustomPromoBanner ? (
-        <section className="border-t border-border-subtle bg-white py-12 lg:py-16">
+        <section className="ffh-below-fold border-t border-border-subtle bg-white py-12 lg:py-16">
           <div className="spread-container">
             <div className="ffh-hero-frame relative overflow-hidden rounded-2xl border border-[#C7DAFA] bg-gradient-to-br from-[#F4F8FF] via-white to-[#E6F0FF]">
               <div
@@ -591,7 +593,7 @@ export default async function HomePage() {
       <RecentlyViewedSection />
 
       {/* 9. Brand Values Strip — Tactile White & Blue Editorial Trust Cards */}
-      <section className="border-t border-border-subtle bg-bg-secondary/75 py-14 lg:py-16">
+      <section className="ffh-below-fold border-t border-border-subtle bg-bg-secondary/75 py-14 lg:py-16">
         <div className="spread-container">
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {[
@@ -614,7 +616,7 @@ export default async function HomePage() {
               {
                 icon: RefreshCw,
                 title: "Easy Cancellations",
-                body: "Transparent returns and self-service cancellation before fulfillment begins.",
+                body: "Self-service order cancellation before fulfillment begins.",
               },
               {
                 icon: PackageCheck,
@@ -645,7 +647,7 @@ export default async function HomePage() {
       </section>
 
       {/* 10. Newsletter Subscription */}
-      <section className="border-t border-border-subtle bg-white py-14 lg:py-16">
+      <section className="ffh-below-fold border-t border-border-subtle bg-white py-14 lg:py-16">
         <div className="spread-container">
           <div className="ffh-surface-elevated flex flex-col items-start justify-between gap-8 rounded-2xl border border-[#C7DAFA] bg-gradient-to-br from-[#F5F8FF] via-white to-[#EEF4FF] p-7 sm:p-10 lg:flex-row lg:items-center">
             <div className="max-w-lg">

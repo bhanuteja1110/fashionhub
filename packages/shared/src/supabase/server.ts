@@ -42,16 +42,22 @@ export function createSupabaseServerClient(cookieStore: ServerCookieStore) {
   });
 }
 
+let publicServerClient: ReturnType<typeof createClient<Database>> | undefined;
+
 /**
  * Stateless public Supabase client using the anon key without request cookies.
- * Safe for static generation (`generateStaticParams`) and public cached catalog queries.
+ * Reuses a process-scoped singleton so concurrent public catalog requests avoid
+ * repeated client allocations. Safe for static generation and public cached queries.
  */
 export function createSupabasePublicServerClient() {
-  const { supabaseUrl, supabaseAnonKey } = assertSupabasePublicEnv();
-  return createClient<Database>(supabaseUrl, supabaseAnonKey, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-    },
-  });
+  if (!publicServerClient) {
+    const { supabaseUrl, supabaseAnonKey } = assertSupabasePublicEnv();
+    publicServerClient = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    });
+  }
+  return publicServerClient;
 }

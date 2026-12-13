@@ -5,17 +5,18 @@ import { formatCurrency, type StoreSettings } from "@spread/shared";
 import { getStoreSettings } from "@/lib/storefront-data";
 
 export const revalidate = 60;
+export const dynamicParams = false;
 
 export function generateStaticParams(): Array<{ slug: string }> {
   return [
     { slug: "privacy" },
     { slug: "terms" },
     { slug: "shipping" },
-    { slug: "returns" },
+    { slug: "cancellations" },
   ];
 }
 
-type PolicySlug = "privacy" | "terms" | "shipping" | "returns";
+type PolicySlug = "privacy" | "terms" | "shipping" | "cancellations";
 
 const POLICY_META: Record<
   PolicySlug,
@@ -59,16 +60,12 @@ const POLICY_META: Record<
           : ""
       }`,
   },
-  returns: {
-    title: "Returns & Cancellations Policy",
-    subtitle: "Self-service cancellations, refunds, and return eligibility.",
-    getBody: (s) => {
-      const parts = [s.return_policy, s.cancellation_policy]
-        .map((p) => p?.trim())
-        .filter(Boolean);
-      if (parts.length > 0) return parts.join("\n\n");
-      return "Orders may be cancelled directly from your account while their status is Pending or Confirmed. For return inquiries after delivery, please contact our support team with your order number.";
-    },
+  cancellations: {
+    title: "Cancellation Policy",
+    subtitle: "Self-service cancellations before fulfillment begins.",
+    getBody: (s) =>
+      s.cancellation_policy?.trim() ||
+      "Orders may be cancelled directly from your account while their status is Pending or Confirmed, before fulfillment begins. For any assistance with an active order, please contact our support team with your order number.",
   },
 };
 

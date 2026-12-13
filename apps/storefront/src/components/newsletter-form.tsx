@@ -2,8 +2,9 @@
 
 import * as React from "react";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
-import { newsletterSubscribeSchema } from "@spread/shared";
 import { Button, Input, useToast } from "@spread/ui";
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function NewsletterForm() {
   const { toast } = useToast();
@@ -17,9 +18,9 @@ export function NewsletterForm() {
     setError(null);
     setSubscribedMessage(null);
 
-    const parsed = newsletterSubscribeSchema.safeParse({ email });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Please enter a valid email address.");
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || normalizedEmail.length > 254 || !EMAIL_REGEX.test(normalizedEmail)) {
+      setError("Please enter a valid email address.");
       return;
     }
 
@@ -28,7 +29,7 @@ export function NewsletterForm() {
       const res = await fetch("/api/newsletter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: parsed.data.email }),
+        body: JSON.stringify({ email: normalizedEmail }),
       });
       const data = (await res.json()) as {
         subscribed?: boolean;

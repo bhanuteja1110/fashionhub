@@ -1,4 +1,4 @@
-import { getEffectiveVariantPrice } from "@spread/shared";
+import { getEffectiveVariantPrice } from "@spread/shared/domain";
 import type { StorefrontProduct } from "./types";
 
 export interface ProductDisplayPricing {

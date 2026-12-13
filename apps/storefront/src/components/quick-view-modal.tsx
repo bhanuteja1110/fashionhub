@@ -13,8 +13,8 @@ import {
   normalizeColorKey,
   resolveColorSwatchHex,
   resolveImageForColor,
-  type ProductVariant,
-} from "@spread/shared";
+} from "@spread/shared/domain";
+import type { ProductVariant } from "@spread/shared/types";
 import { Badge, Button, cn, Dialog } from "@spread/ui";
 import type { StorefrontProduct } from "@/lib/types";
 import { useCartWishlist } from "./cart-wishlist-provider";

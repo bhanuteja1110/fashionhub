@@ -23,7 +23,7 @@ export default async function ContactPage() {
         Contact {storeName}
       </h1>
       <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-secondary sm:text-base">
-        Questions about sizing, live order status, shipping, or returns? Reach our support team directly using the contact channels below.
+        Questions about sizing, live order status, or shipping? Reach our support team directly using the contact channels below.
       </p>
 
       <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-3">
@@ -91,8 +91,8 @@ export default async function ContactPage() {
           <Link href="/policies/shipping" className="font-medium text-accent hover:underline">
             Shipping Policy
           </Link>
-          <Link href="/policies/returns" className="font-medium text-accent hover:underline">
-            Returns &amp; Cancellations
+          <Link href="/policies/cancellations" className="font-medium text-accent hover:underline">
+            Cancellation Policy
           </Link>
         </div>
       </div>

@@ -12,11 +12,8 @@ import {
   Trash2,
   Truck,
 } from "lucide-react";
-import {
-  calculateOrderTotals,
-  formatCurrency,
-  type StoreSettings,
-} from "@spread/shared";
+import { calculateOrderTotals, formatCurrency } from "@spread/shared/domain";
+import type { StoreSettings } from "@spread/shared/types";
 import {
   Alert,
   Button,

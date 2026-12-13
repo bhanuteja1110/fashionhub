@@ -197,10 +197,10 @@ export function SiteFooter({ settings, categories }: SiteFooterProps) {
                 </li>
                 <li>
                   <Link
-                    href="/policies/returns"
+                    href="/policies/cancellations"
                     className="transition-colors hover:text-white"
                   >
-                    Returns &amp; Cancellations
+                    Cancellation Policy
                   </Link>
                 </li>
                 <li>
@@ -228,6 +228,35 @@ export function SiteFooter({ settings, categories }: SiteFooterProps) {
           <p>
             &copy; {year} {storeName}. All rights reserved.
           </p>
+          <a
+            href="https://aspread.pro"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Designed and developed by ASPREAD (opens aspread.pro in a new tab)"
+            className="group inline-flex items-center gap-1.5 text-xs text-[#DBEAFE]/90 transition-colors hover:text-white"
+          >
+            <span>Designed and developed by</span>
+            <span className="inline-flex items-baseline font-display text-[13px] font-bold tracking-[0.08em] text-white transition-opacity group-hover:opacity-95">
+              <svg
+                viewBox="0 0 24 20"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                className="mr-[0.5px] inline-block h-[12px] w-[14px] shrink-0 translate-y-[1px]"
+                aria-hidden="true"
+              >
+                <path
+                  d="M11.6 1.5L3.4 18.5H6.5L11.6 7.5L16.7 18.5H19.8L11.6 1.5Z"
+                  fill="currentColor"
+                />
+                <path
+                  d="M4.2 18.2C6.8 13.4 11.4 10.2 19.6 9.3C14 11.4 9.7 14.3 6.8 18.5H4.2Z"
+                  fill="#F05A28"
+                />
+              </svg>
+              <span className="sr-only">A</span>
+              <span>SPREAD</span>
+            </span>
+          </a>
           <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-[#DBEAFE]/90">
             Everything you love. One place.
           </p>

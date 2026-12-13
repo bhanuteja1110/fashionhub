@@ -8,14 +8,24 @@ const wishlistPayloadSchema = z.object({
   product_id: z.string().uuid("Invalid product identifier."),
 });
 
+const PRIVATE_NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store, max-age=0",
+};
+
 export async function GET(request: NextRequest) {
   if (!isSupabaseConfigured()) {
-    return NextResponse.json({ authenticated: false, productIds: [], products: [] });
+    return NextResponse.json(
+      { authenticated: false, productIds: [], products: [] },
+      { headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return NextResponse.json({ authenticated: false, productIds: [], products: [] });
+    return NextResponse.json(
+      { authenticated: false, productIds: [], products: [] },
+      { headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   const {
@@ -23,14 +33,20 @@ export async function GET(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return NextResponse.json({ authenticated: false, productIds: [], products: [] });
+    return NextResponse.json(
+      { authenticated: false, productIds: [], products: [] },
+      { headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   const includeProducts = request.nextUrl.searchParams.get("include") === "products";
   const productIds = await getUserWishlistIds(user.id);
   const products = includeProducts ? await getUserWishlistProducts(user.id) : [];
 
-  return NextResponse.json({ authenticated: true, productIds, products });
+  return NextResponse.json(
+    { authenticated: true, productIds, products },
+    { headers: PRIVATE_NO_STORE_HEADERS }
+  );
 }
 
 export async function POST(request: NextRequest) {

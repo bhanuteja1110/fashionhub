@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { CATALOG_SYNC_DOM_EVENT } from "@spread/shared";
+import { CATALOG_SYNC_DOM_EVENT } from "@spread/shared/domain";
 import { ProductCardSkeleton } from "@spread/ui";
 import { pushRecentlyViewedSlug, readRecentlyViewedSlugs } from "@/lib/guest-cart";
 import type { StorefrontProduct } from "@/lib/types";
@@ -31,6 +31,8 @@ export function RecentlyViewedSection({
   const [products, setProducts] = React.useState<StorefrontProduct[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [hasHistory, setHasHistory] = React.useState(false);
+  const [isVisible, setIsVisible] = React.useState(false);
+  const sentinelRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
     const slugs = readRecentlyViewedSlugs()
@@ -44,13 +46,47 @@ export function RecentlyViewedSection({
     }
 
     setHasHistory(true);
+  }, [excludeSlug, limit]);
+
+  // Defer fetching recently viewed products until section approaches viewport
+  React.useEffect(() => {
+    if (!hasHistory || isVisible) return;
+    const node = sentinelRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") {
+      setIsVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setIsVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "320px 0px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasHistory, isVisible]);
+
+  React.useEffect(() => {
+    if (!hasHistory || !isVisible) return;
+    const slugs = readRecentlyViewedSlugs()
+      .filter((s) => s !== excludeSlug)
+      .slice(0, limit);
+
+    if (slugs.length === 0) {
+      setHasHistory(false);
+      setLoading(false);
+      return;
+    }
+
     let cancelled = false;
 
     const load = async () => {
       try {
         const res = await fetch(
-          `/api/products/by-slugs?slugs=${encodeURIComponent(slugs.join(","))}`,
-          { cache: "no-store" }
+          `/api/products/by-slugs?slugs=${encodeURIComponent(slugs.join(","))}`
         );
         if (!res.ok) return;
         const data = (await res.json().catch(() => ({}))) as {
@@ -79,14 +115,17 @@ export function RecentlyViewedSection({
       cancelled = true;
       window.removeEventListener(CATALOG_SYNC_DOM_EVENT, handleCatalogSync);
     };
-  }, [excludeSlug, limit]);
+  }, [excludeSlug, limit, hasHistory, isVisible]);
 
   if (!hasHistory || (!loading && products.length === 0)) {
     return null;
   }
 
   return (
-    <section className="border-t border-border-subtle bg-white py-12 lg:py-16">
+    <section
+      ref={sentinelRef}
+      className="ffh-below-fold border-t border-border-subtle bg-white py-12 lg:py-16"
+    >
       <div className="spread-container">
         <div className="mb-7 border-b border-border-subtle pb-4">
           <div className="inline-flex items-center gap-2.5">

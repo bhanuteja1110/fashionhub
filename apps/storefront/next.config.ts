@@ -12,6 +12,9 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@spread/shared", "@spread/ui"],
   images: {
     formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 3600,
+    deviceSizes: [360, 480, 640, 750, 828, 1080, 1200, 1440],
+    imageSizes: [48, 64, 96, 128, 256, 384],
     remotePatterns: [
       { protocol: "https", hostname: "**.supabase.co" },
       { protocol: "https", hostname: "images.unsplash.com" },
@@ -28,6 +31,7 @@ const nextConfig: NextConfig = {
     ];
   },
   experimental: {
+    optimizePackageImports: ["lucide-react", "@spread/ui", "@spread/shared"],
     serverActions: {
       bodySizeLimit: "4mb",
     },

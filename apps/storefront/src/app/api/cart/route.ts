@@ -14,24 +14,34 @@ import { getUserCart, hydrateVariantsForCart } from "@/lib/storefront-data";
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const PRIVATE_NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store, max-age=0",
+};
+
 export async function GET(request: NextRequest) {
   if (!isSupabaseConfigured()) {
-    return NextResponse.json({
-      authenticated: false,
-      items: [],
-      count: 0,
-      configured: false,
-    });
+    return NextResponse.json(
+      {
+        authenticated: false,
+        items: [],
+        count: 0,
+        configured: false,
+      },
+      { headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return NextResponse.json({
-      authenticated: false,
-      items: [],
-      count: 0,
-      configured: false,
-    });
+    return NextResponse.json(
+      {
+        authenticated: false,
+        items: [],
+        count: 0,
+        configured: false,
+      },
+      { headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   const {
@@ -41,12 +51,15 @@ export async function GET(request: NextRequest) {
   if (user) {
     const items = await getUserCart(user.id);
     const count = items.reduce((sum, item) => sum + item.quantity, 0);
-    return NextResponse.json({
-      authenticated: true,
-      items,
-      count,
-      configured: true,
-    });
+    return NextResponse.json(
+      {
+        authenticated: true,
+        items,
+        count,
+        configured: true,
+      },
+      { headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   // Optional guest cart hydration: ?variants=<uuid>:<qty>,<uuid>:<qty>
@@ -69,21 +82,27 @@ export async function GET(request: NextRequest) {
 
       const items = await hydrateVariantsForCart(publicClient, entries);
       const count = items.reduce((sum, item) => sum + item.quantity, 0);
-      return NextResponse.json({
-        authenticated: false,
-        items,
-        count,
-        configured: true,
-      });
+      return NextResponse.json(
+        {
+          authenticated: false,
+          items,
+          count,
+          configured: true,
+        },
+        { headers: PRIVATE_NO_STORE_HEADERS }
+      );
     }
   }
 
-  return NextResponse.json({
-    authenticated: false,
-    items: [],
-    count: 0,
-    configured: true,
-  });
+  return NextResponse.json(
+    {
+      authenticated: false,
+      items: [],
+      count: 0,
+      configured: true,
+    },
+    { headers: PRIVATE_NO_STORE_HEADERS }
+  );
 }
 
 export async function POST(request: NextRequest) {

@@ -9,7 +9,7 @@ export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "FAQ",
-  description: "Answers to common questions about ordering, shipping, payments, and returns at Famous Fashion Hub.",
+  description: "Answers to common questions about ordering, shipping, and payments at Famous Fashion Hub.",
 };
 
 export default async function FaqPage() {
@@ -35,7 +35,7 @@ export default async function FaqPage() {
           <EmptyState
             icon={<HelpCircle className="h-6 w-6" />}
             title="FAQs coming soon"
-            description="Have a question about sizing, orders, shipping, or returns? Reach out to our customer care team directly."
+            description="Have a question about sizing, orders, or shipping? Reach out to our customer care team directly."
             action={
               <Link href="/contact" className={buttonVariants({ variant: "outline" })}>
                 Contact Support

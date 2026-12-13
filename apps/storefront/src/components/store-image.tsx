@@ -53,12 +53,24 @@ export function StoreImage({
   placeholderClassName,
 }: StoreImageProps) {
   const [errored, setErrored] = React.useState(false);
-  const [loaded, setLoaded] = React.useState(false);
+  // Priority (LCP / above-the-fold) images render immediately visible so the
+  // browser paints LCP as soon as bytes arrive without waiting for React hydration.
+  const [loaded, setLoaded] = React.useState(priority);
+  const imgRef = React.useRef<HTMLImageElement | null>(null);
 
   React.useEffect(() => {
     setErrored(false);
-    setLoaded(false);
-  }, [src]);
+    if (priority) {
+      setLoaded(true);
+      return;
+    }
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0) {
+      setLoaded(true);
+    } else {
+      setLoaded(false);
+    }
+  }, [src, priority]);
 
   if (!src || errored) {
     return (
@@ -77,40 +89,37 @@ export function StoreImage({
 
   const unoptimized = !isNextOptimizedSrc(src);
   const imageClassName = cn(
-    "object-cover transition-opacity duration-300",
-    loaded ? "opacity-100" : "opacity-0",
+    "object-cover",
+    priority
+      ? "opacity-100"
+      : cn("transition-opacity duration-200", loaded ? "opacity-100" : "opacity-0"),
     OBJECT_POSITION_CLASS[objectPosition],
     className
   );
 
   if (fill) {
     return (
-      <>
-        {!loaded ? (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 animate-pulse bg-bg-secondary"
-          />
-        ) : null}
-        <Image
-          src={src}
-          alt={alt}
-          fill
-          sizes={sizes ?? "(max-width: 768px) 50vw, 25vw"}
-          priority={priority}
-          loading={priority ? "eager" : "lazy"}
-          fetchPriority={priority ? "high" : undefined}
-          unoptimized={unoptimized}
-          onLoad={() => setLoaded(true)}
-          onError={() => setErrored(true)}
-          className={imageClassName}
-        />
-      </>
+      <Image
+        ref={imgRef}
+        src={src}
+        alt={alt}
+        fill
+        sizes={sizes ?? "(max-width: 640px) 46vw, (max-width: 1024px) 32vw, 24vw"}
+        priority={priority}
+        loading={priority ? "eager" : "lazy"}
+        decoding={priority ? "sync" : "async"}
+        fetchPriority={priority ? "high" : undefined}
+        unoptimized={unoptimized}
+        onLoad={() => setLoaded(true)}
+        onError={() => setErrored(true)}
+        className={imageClassName}
+      />
     );
   }
 
   return (
     <Image
+      ref={imgRef}
       src={src}
       alt={alt}
       width={width ?? 600}
@@ -118,6 +127,7 @@ export function StoreImage({
       sizes={sizes}
       priority={priority}
       loading={priority ? "eager" : "lazy"}
+      decoding={priority ? "sync" : "async"}
       fetchPriority={priority ? "high" : undefined}
       unoptimized={unoptimized}
       onLoad={() => setLoaded(true)}

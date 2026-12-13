@@ -61,31 +61,39 @@ export default async function CheckoutPage({
     redirect(`/login?next=${encodeURIComponent(nextPath)}`);
   }
 
-  const [settings, profile, addresses, supabase] = await Promise.all([
+  // Parse optional ?buyNow=<variantId>:<qty> upfront so we skip fetching the
+  // full user cart when checking out a single Buy Now item.
+  let buyNowTarget: { variantId: string; quantity: number } | null = null;
+  if (rawBuyNow) {
+    const [variantId, rawQty] = rawBuyNow.split(":");
+    const qty = Math.min(50, Math.max(1, Number.parseInt(rawQty ?? "1", 10) || 1));
+    if (variantId && UUID_REGEX.test(variantId.trim())) {
+      buyNowTarget = { variantId: variantId.trim(), quantity: qty };
+    }
+  }
+
+  const [settings, profile, addresses, supabase, cartItems] = await Promise.all([
     getStoreSettings(),
     getUserProfile(user.id),
     getUserAddresses(user.id),
     getRequestSupabaseClient(),
+    buyNowTarget ? Promise.resolve([]) : getUserCart(user.id),
   ]);
 
   let isBuyNow = false;
   let buyNowUnavailable = false;
-  let items = await getUserCart(user.id);
+  let items = cartItems;
 
-  if (rawBuyNow && supabase) {
-    const [variantId, rawQty] = rawBuyNow.split(":");
-    const qty = Math.min(50, Math.max(1, Number.parseInt(rawQty ?? "1", 10) || 1));
-    if (variantId && UUID_REGEX.test(variantId.trim())) {
-      const hydratedBuyNow = await hydrateVariantsForCart(supabase, [
-        { variant_id: variantId.trim(), quantity: qty },
-      ]);
-      isBuyNow = true;
-      if (hydratedBuyNow.length > 0) {
-        items = hydratedBuyNow;
-      } else {
-        items = [];
-        buyNowUnavailable = true;
-      }
+  if (buyNowTarget && supabase) {
+    const hydratedBuyNow = await hydrateVariantsForCart(supabase, [
+      { variant_id: buyNowTarget.variantId, quantity: buyNowTarget.quantity },
+    ]);
+    isBuyNow = true;
+    if (hydratedBuyNow.length > 0) {
+      items = hydratedBuyNow;
+    } else {
+      items = [];
+      buyNowUnavailable = true;
     }
   }
 

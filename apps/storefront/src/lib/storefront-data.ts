@@ -32,8 +32,33 @@ import {
   type StorefrontProduct,
 } from "./types";
 
-const CATALOG_REVALIDATE_SECONDS = 15;
+const CATALOG_REVALIDATE_SECONDS = 60;
 const NEW_ARRIVAL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+const SIZE_ORDER = [
+  "XXS",
+  "XS",
+  "S",
+  "M",
+  "L",
+  "XL",
+  "XXL",
+  "2XL",
+  "3XL",
+  "FREE SIZE",
+  "ONE SIZE",
+];
+
+function sortAvailableSizes(sizeSet: Set<string>): string[] {
+  return Array.from(sizeSet).sort((a, b) => {
+    const idxA = SIZE_ORDER.indexOf(a.toUpperCase());
+    const idxB = SIZE_ORDER.indexOf(b.toUpperCase());
+    if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+    if (idxA !== -1) return -1;
+    if (idxB !== -1) return 1;
+    return a.localeCompare(b, undefined, { numeric: true });
+  });
+}
 
 /**
  * Explicit public-safe column list on `public_products`:
@@ -484,6 +509,120 @@ async function fetchPublishedProductsUncached(
       .order("created_at", { ascending: false });
   }
 
+  const hasVariantLevelFilter = Boolean(
+    params.inStock ||
+      params.size?.trim() ||
+      params.color?.trim() ||
+      (typeof params.minPrice === "number" && Number.isFinite(params.minPrice)) ||
+      (typeof params.maxPrice === "number" && Number.isFinite(params.maxPrice))
+  );
+  const needsInMemorySort = sort === "price_asc" || sort === "price_desc";
+
+  // Fast SQL-paginated path when no variant-level filter or variant-price sort is active:
+  // hydrates ONLY the current page's products instead of scanning & hydrating the whole catalog.
+  if (!hasVariantLevelFilter && !needsInMemorySort && !searchTerm) {
+    let pagedQuery = supabase
+      .from("public_products")
+      .select(PUBLIC_PRODUCT_COLUMNS, { count: "exact" })
+      .eq("product_status", "published");
+
+    if (categoryId) {
+      pagedQuery = pagedQuery.eq("category_id", categoryId);
+    }
+    if (params.featured) {
+      pagedQuery = pagedQuery.eq("is_featured", true);
+    }
+    if (params.bestseller) {
+      pagedQuery = pagedQuery.eq("is_bestseller", true);
+    }
+
+    if (sort === "newest") {
+      pagedQuery = pagedQuery.order("created_at", { ascending: false });
+    } else if (sort === "popularity") {
+      pagedQuery = pagedQuery
+        .order("is_bestseller", { ascending: false })
+        .order("is_featured", { ascending: false })
+        .order("created_at", { ascending: false });
+    } else {
+      pagedQuery = pagedQuery
+        .order("is_featured", { ascending: false })
+        .order("is_bestseller", { ascending: false })
+        .order("created_at", { ascending: false });
+    }
+
+    const startIdx = (page - 1) * pageSize;
+    const endIdx = startIdx + pageSize - 1;
+
+    // Fetch facet product IDs lightly alongside the paginated page
+    let facetIdsQuery = supabase
+      .from("public_products")
+      .select("id")
+      .eq("product_status", "published");
+    if (categoryId) {
+      facetIdsQuery = facetIdsQuery.eq("category_id", categoryId);
+    }
+    if (params.featured) {
+      facetIdsQuery = facetIdsQuery.eq("is_featured", true);
+    }
+    if (params.bestseller) {
+      facetIdsQuery = facetIdsQuery.eq("is_bestseller", true);
+    }
+
+    const [pagedRes, facetIdsRes] = await Promise.all([
+      pagedQuery.range(startIdx, endIdx),
+      facetIdsQuery.limit(500),
+    ]);
+
+    if (pagedRes.error) {
+      throw new Error(pagedRes.error.message || "Failed to load published products.");
+    }
+
+    const total = pagedRes.count ?? (pagedRes.data?.length ?? 0);
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const safePage = Math.min(page, totalPages);
+
+    let pageRows = (pagedRes.data ?? []) as PublicProductRow[];
+    if (safePage !== page && total > 0) {
+      const safeStart = (safePage - 1) * pageSize;
+      const retryRes = await pagedQuery.range(safeStart, safeStart + pageSize - 1);
+      if (!retryRes.error && retryRes.data) {
+        pageRows = retryRes.data as PublicProductRow[];
+      }
+    }
+
+    const facetProductIds = (facetIdsRes.data ?? []).map((row) => row.id);
+    const [hydratedPage, facetVariantsRes] = await Promise.all([
+      hydrateProducts(supabase, pageRows),
+      facetProductIds.length > 0
+        ? supabase
+            .from("product_variants")
+            .select("attributes")
+            .in("product_id", facetProductIds)
+        : Promise.resolve({ data: [] as { attributes: Record<string, string> | null }[], error: null }),
+    ]);
+
+    const sizeSet = new Set<string>();
+    const colorSet = new Set<string>();
+    for (const variant of (facetVariantsRes.data ?? []) as {
+      attributes: Record<string, string> | null;
+    }[]) {
+      const size = getVariantSize(variant.attributes);
+      if (size) sizeSet.add(size);
+      const color = getVariantColor(variant.attributes);
+      if (color) colorSet.add(color);
+    }
+
+    return {
+      products: hydratedPage,
+      total,
+      page: safePage,
+      pageSize,
+      totalPages,
+      availableSizes: sortAvailableSizes(sizeSet),
+      availableColors: Array.from(colorSet).sort((a, b) => a.localeCompare(b)),
+    };
+  }
+
   const { data: rawProducts, error } = await query;
   if (error) {
     throw new Error(error.message || "Failed to load published products.");
@@ -606,28 +745,7 @@ async function fetchPublishedProductsUncached(
   const startIdx = (safePage - 1) * pageSize;
   const paginated = filtered.slice(startIdx, startIdx + pageSize);
 
-  const SIZE_ORDER = [
-    "XXS",
-    "XS",
-    "S",
-    "M",
-    "L",
-    "XL",
-    "XXL",
-    "2XL",
-    "3XL",
-    "FREE SIZE",
-    "ONE SIZE",
-  ];
-  const availableSizes = Array.from(sizeSet).sort((a, b) => {
-    const idxA = SIZE_ORDER.indexOf(a.toUpperCase());
-    const idxB = SIZE_ORDER.indexOf(b.toUpperCase());
-    if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-    if (idxA !== -1) return -1;
-    if (idxB !== -1) return 1;
-    return a.localeCompare(b, undefined, { numeric: true });
-  });
-
+  const availableSizes = sortAvailableSizes(sizeSet);
   const availableColors = Array.from(colorSet).sort((a, b) => a.localeCompare(b));
 
   return {
@@ -853,40 +971,48 @@ export async function getRelatedProducts(
 
 const getCachedHomepageSections = unstable_cache(
   async (): Promise<{
+    listedProducts: StorefrontProduct[];
+    totalProducts: number;
     newArrivals: StorefrontProduct[];
     bestsellers: StorefrontProduct[];
     featured: StorefrontProduct[];
   }> => {
     const supabase = getPublicSupabaseClient();
     if (!supabase) {
-      return { newArrivals: [], bestsellers: [], featured: [] };
+      return {
+        listedProducts: [],
+        totalProducts: 0,
+        newArrivals: [],
+        bestsellers: [],
+        featured: [],
+      };
     }
 
-    const [newestRes, bestsellersRes, featuredRes] = await Promise.all([
+    const [listedRes, bestsellersRes, featuredRes] = await Promise.all([
       supabase
         .from("public_products")
-        .select(PUBLIC_PRODUCT_COLUMNS)
+        .select(PUBLIC_PRODUCT_COLUMNS, { count: "exact" })
         .eq("product_status", "published")
         .order("created_at", { ascending: false })
-        .limit(8),
+        .limit(20),
       supabase
         .from("public_products")
         .select(PUBLIC_PRODUCT_COLUMNS)
         .eq("product_status", "published")
         .eq("is_bestseller", true)
         .order("created_at", { ascending: false })
-        .limit(8),
+        .limit(5),
       supabase
         .from("public_products")
         .select(PUBLIC_PRODUCT_COLUMNS)
         .eq("product_status", "published")
         .eq("is_featured", true)
         .order("created_at", { ascending: false })
-        .limit(8),
+        .limit(5),
     ]);
 
-    if (newestRes.error) {
-      throw new Error(newestRes.error.message || "Failed to load new arrivals.");
+    if (listedRes.error) {
+      throw new Error(listedRes.error.message || "Failed to load listed products.");
     }
     if (bestsellersRes.error) {
       throw new Error(bestsellersRes.error.message || "Failed to load bestsellers.");
@@ -895,13 +1021,13 @@ const getCachedHomepageSections = unstable_cache(
       throw new Error(featuredRes.error.message || "Failed to load featured products.");
     }
 
-    const newestRaw = (newestRes.data ?? []) as PublicProductRow[];
+    const listedRaw = (listedRes.data ?? []) as PublicProductRow[];
     const bestsellersRaw = (bestsellersRes.data ?? []) as PublicProductRow[];
     const featuredRaw = (featuredRes.data ?? []) as PublicProductRow[];
 
-    // Deduplicate before hydrating so we run only one batch of variant/image queries
+    // Deduplicate before hydrating so we run only ONE batch of variant/image/category queries
     const uniqueMap = new Map<string, PublicProductRow>();
-    for (const p of [...newestRaw, ...bestsellersRaw, ...featuredRaw]) {
+    for (const p of [...listedRaw, ...bestsellersRaw, ...featuredRaw]) {
       uniqueMap.set(p.id, p);
     }
 
@@ -913,8 +1039,12 @@ const getCachedHomepageSections = unstable_cache(
         .map((r) => hydratedMap.get(r.id))
         .filter((p): p is StorefrontProduct => Boolean(p));
 
+    const listedProducts = pick(listedRaw);
+
     return {
-      newArrivals: pick(newestRaw),
+      listedProducts,
+      totalProducts: listedRes.count ?? listedProducts.length,
+      newArrivals: listedProducts.slice(0, 8),
       bestsellers: pick(bestsellersRaw),
       featured: pick(featuredRaw),
     };
@@ -930,6 +1060,8 @@ export const getHomepageData = cache(
   async (): Promise<{
     settings: StoreSettings;
     categories: CategoryWithCount[];
+    listedProducts: StorefrontProduct[];
+    totalProducts: number;
     newArrivals: StorefrontProduct[];
     bestsellers: StorefrontProduct[];
     featured: StorefrontProduct[];
@@ -939,6 +1071,8 @@ export const getHomepageData = cache(
       return {
         settings: DEFAULT_STORE_SETTINGS,
         categories: [],
+        listedProducts: [],
+        totalProducts: 0,
         newArrivals: [],
         bestsellers: [],
         featured: [],
@@ -950,6 +1084,8 @@ export const getHomepageData = cache(
       getStoreSettings(),
       getActiveCategories(),
       getCachedHomepageSections().catch(() => ({
+        listedProducts: [] as StorefrontProduct[],
+        totalProducts: 0,
         newArrivals: [] as StorefrontProduct[],
         bestsellers: [] as StorefrontProduct[],
         featured: [] as StorefrontProduct[],
@@ -959,6 +1095,8 @@ export const getHomepageData = cache(
     return {
       settings,
       categories,
+      listedProducts: sections.listedProducts,
+      totalProducts: sections.totalProducts,
       newArrivals: sections.newArrivals,
       bestsellers: sections.bestsellers,
       featured: sections.featured,

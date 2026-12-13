@@ -121,7 +121,7 @@ export async function PATCH(request: Request) {
       "/policies/privacy",
       "/policies/terms",
       "/policies/shipping",
-      "/policies/returns",
+      "/policies/cancellations",
     ],
     type: "settings",
     changeType: "settings_updated",

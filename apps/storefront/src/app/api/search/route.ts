@@ -29,11 +29,18 @@ export async function GET(request: NextRequest) {
 
   if (!q) {
     const categories = await getActiveCategories();
-    return NextResponse.json({
-      products: [],
-      categories: categories.slice(0, 6),
-      configured: true,
-    });
+    return NextResponse.json(
+      {
+        products: [],
+        categories: categories.slice(0, 6),
+        configured: true,
+      },
+      {
+        headers: {
+          "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60",
+        },
+      }
+    );
   }
 
   const [catalog, allCategories] = await Promise.all([
@@ -59,7 +66,7 @@ export async function GET(request: NextRequest) {
     },
     {
       headers: {
-        "Cache-Control": "no-store, max-age=0",
+        "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30",
       },
     }
   );

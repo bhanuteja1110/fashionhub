@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Clock, Loader2, Search, X } from "lucide-react";
-import { formatCurrency } from "@spread/shared";
+import { formatCurrency } from "@spread/shared/domain";
 import { Dialog, Input } from "@spread/ui";
 import {
   clearRecentSearches,

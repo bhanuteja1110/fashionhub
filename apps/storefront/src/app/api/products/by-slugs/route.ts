@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     { products },
     {
       headers: {
-        "Cache-Control": "no-store, max-age=0",
+        "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30",
       },
     }
   );
