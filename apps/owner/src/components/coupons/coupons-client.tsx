@@ -139,6 +139,7 @@ export function CouponsClient({
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (saving) return;
     setFormError(null);
 
     const candidate = {
@@ -173,9 +174,23 @@ export function CouponsClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(parsed.data),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        coupon?: Coupon;
+      };
       if (!res.ok) {
         throw new Error(data.error || "Failed to save coupon.");
+      }
+
+      if (data.coupon) {
+        const savedCoupon = data.coupon;
+        setCoupons((prev) =>
+          prev.some((c) => c.id === savedCoupon.id)
+            ? prev.map((c) => (c.id === savedCoupon.id ? savedCoupon : c))
+            : [savedCoupon, ...prev]
+        );
+      } else {
+        router.refresh();
       }
 
       toast({
@@ -184,34 +199,43 @@ export function CouponsClient({
         description: `Code ${parsed.data.code} is ready for checkout.`,
       });
       setModalOpen(false);
-      router.refresh();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : "Could not save coupon.");
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : "Network error — could not save coupon."
+      );
     } finally {
       setSaving(false);
     }
   }
 
   async function handleToggleActive(coupon: Coupon, nextActive: boolean) {
+    if (busyId) return;
     setBusyId(coupon.id);
+    const prevActive = coupon.is_active;
+    setCoupons((prev) =>
+      prev.map((c) => (c.id === coupon.id ? { ...c, is_active: nextActive } : c))
+    );
     try {
       const res = await fetch(`/api/coupons/${coupon.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_active: nextActive }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error || "Failed to toggle coupon.");
-
-      setCoupons((prev) =>
-        prev.map((c) => (c.id === coupon.id ? { ...c, is_active: nextActive } : c))
-      );
-      router.refresh();
     } catch (err) {
+      setCoupons((prev) =>
+        prev.map((c) => (c.id === coupon.id ? { ...c, is_active: prevActive } : c))
+      );
       toast({
         variant: "error",
         title: "Update failed",
-        description: err instanceof Error ? err.message : "Could not update coupon status.",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Network error — could not update coupon status.",
       });
     } finally {
       setBusyId(null);
@@ -219,11 +243,11 @@ export function CouponsClient({
   }
 
   async function handleConfirmDelete() {
-    if (!deleteTarget) return;
+    if (!deleteTarget || busyId) return;
     setBusyId(deleteTarget.id);
     try {
       const res = await fetch(`/api/coupons/${deleteTarget.id}`, { method: "DELETE" });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error || "Failed to delete coupon.");
 
       setCoupons((prev) => prev.filter((c) => c.id !== deleteTarget.id));
@@ -233,12 +257,14 @@ export function CouponsClient({
         description: `Coupon ${deleteTarget.code} has been removed.`,
       });
       setDeleteTarget(null);
-      router.refresh();
     } catch (err) {
       toast({
         variant: "error",
         title: "Delete failed",
-        description: err instanceof Error ? err.message : "Could not delete coupon.",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Network error — could not delete coupon.",
       });
     } finally {
       setBusyId(null);

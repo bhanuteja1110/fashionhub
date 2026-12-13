@@ -382,6 +382,7 @@ export function CheckoutClient({
   const selectedAddress = addresses.find((a) => a.id === selectedAddressId) ?? null;
 
   const handleSaveNewAddress = async (values: AddressInput) => {
+    if (savingAddress) return;
     setSavingAddress(true);
     try {
       const res = await fetch("/api/addresses", {
@@ -389,7 +390,7 @@ export function CheckoutClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(values),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         address?: Address;
         addresses?: Address[];
         error?: string;
@@ -419,6 +420,12 @@ export function CheckoutClient({
       });
       setIdempotencyKey(generateIdempotencyKey());
       toast({ variant: "success", title: "Address saved" });
+    } catch {
+      toast({
+        variant: "error",
+        title: "Network error",
+        description: "Could not save address. Please check your internet connection.",
+      });
     } finally {
       setSavingAddress(false);
     }
@@ -426,6 +433,7 @@ export function CheckoutClient({
 
   const handleApplyCoupon = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (validatingCoupon) return;
     const code = couponInput.trim().toUpperCase();
     if (!code) return;
 
@@ -442,7 +450,7 @@ export function CheckoutClient({
             : undefined,
         }),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         valid?: boolean;
         coupon?: { code: string };
         discountAmount?: number;
@@ -465,12 +473,15 @@ export function CheckoutClient({
         title: `Coupon ${data.coupon.code} applied`,
         description: `Saved ${formatCurrency(data.discountAmount ?? 0, currency)}.`,
       });
+    } catch {
+      setCouponError("Network error while validating coupon. Please check your connection.");
     } finally {
       setValidatingCoupon(false);
     }
   };
 
   const handlePlaceOrder = async () => {
+    if (submitting) return;
     setCheckoutError(null);
 
     if (hasUnavailableItems) {
@@ -537,7 +548,7 @@ export function CheckoutClient({
         }),
       });
 
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         order?: PlaceOrderRpcResult;
         razorpay?: {
           gateway_order_id: string;
@@ -551,6 +562,9 @@ export function CheckoutClient({
 
       if (!res.ok || !data.order) {
         setCheckoutError(data.error ?? "Unable to place your order.");
+        // Refresh cart & server data in case an item was deleted, went out of stock, or changed price
+        void refreshCart();
+        router.refresh();
         setSubmitting(false);
         return;
       }
@@ -566,14 +580,18 @@ export function CheckoutClient({
 
       // Razorpay online checkout flow
       if (!data.razorpay?.gateway_order_id || !data.razorpay.key_id) {
-        await fetch("/api/payments/razorpay/fail", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            order_id: order.order_id,
-            reason: "Missing Razorpay session details",
-          }),
-        });
+        try {
+          await fetch("/api/payments/razorpay/fail", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              order_id: order.order_id,
+              reason: "Missing Razorpay session details",
+            }),
+          });
+        } catch {
+          // Best-effort rollback notification
+        }
         setCheckoutError("Online payment gateway failed to initialize.");
         setIdempotencyKey(generateIdempotencyKey());
         setSubmitting(false);
@@ -582,14 +600,18 @@ export function CheckoutClient({
 
       const scriptLoaded = await loadRazorpayScript();
       if (!scriptLoaded || !window.Razorpay) {
-        await fetch("/api/payments/razorpay/fail", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            order_id: order.order_id,
-            reason: "Razorpay checkout script failed to load",
-          }),
-        });
+        try {
+          await fetch("/api/payments/razorpay/fail", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              order_id: order.order_id,
+              reason: "Razorpay checkout script failed to load",
+            }),
+          });
+        } catch {
+          // Best-effort rollback notification
+        }
         setCheckoutError("Could not load Razorpay payment modal. Please try again.");
         setIdempotencyKey(generateIdempotencyKey());
         setSubmitting(false);
@@ -610,6 +632,8 @@ export function CheckoutClient({
               reason,
             }),
           });
+        } catch {
+          // Network offline during rollback; user still gets clear feedback below
         } finally {
           setIdempotencyKey(generateIdempotencyKey());
           setCheckoutError(reason);

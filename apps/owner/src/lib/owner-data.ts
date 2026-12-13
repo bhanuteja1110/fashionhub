@@ -105,18 +105,22 @@ async function fetchOwnerProductCosts(
   const costMap = new Map<string, number | null>();
   if (productIds.length === 0) return costMap;
 
+  const chunks: string[][] = [];
   for (let i = 0; i < productIds.length; i += COST_RPC_CHUNK_SIZE) {
-    const chunk = productIds.slice(i, i + COST_RPC_CHUNK_SIZE);
-    const { data, error } = await supabase.rpc("get_owner_product_costs", {
-      p_product_ids: chunk,
-    });
+    chunks.push(productIds.slice(i, i + COST_RPC_CHUNK_SIZE));
+  }
 
+  const results = await Promise.all(
+    chunks.map((chunk) =>
+      supabase.rpc("get_owner_product_costs", { p_product_ids: chunk })
+    )
+  );
+
+  for (const { data, error } of results) {
     if (error) {
       logQueryError("get_owner_product_costs RPC", error);
-      // Graceful fallback when RPC doesn't exist yet or fails
-      break;
+      continue;
     }
-
     if (Array.isArray(data)) {
       for (const row of data) {
         costMap.set(row.product_id, row.cost_price ?? null);
@@ -770,7 +774,7 @@ export interface InventoryPageData {
 export async function getInventoryPageData(
   supabase: TypedSupabaseClient
 ): Promise<InventoryPageData> {
-  const [products, variants, categories, adjustmentsRes, profiles] = await Promise.all([
+  const [products, variants, categories, adjustmentsRes] = await Promise.all([
     fetchAllRows<PublicProduct>("getInventoryPageData(products)", (from, to) =>
       supabase
         .from("products")
@@ -799,19 +803,25 @@ export async function getInventoryPageData(
       .select("*")
       .order("created_at", { ascending: false })
       .limit(200),
-    fetchAllRows<{ id: string; full_name: string | null; email: string; phone: string | null }>(
-      "getInventoryPageData(profiles)",
-      (from, to) =>
-        supabase
-          .from("profiles")
-          .select("id, full_name, email, phone")
-          .order("id", { ascending: true })
-          .range(from, to)
-    ),
   ]);
 
   logQueryError("getInventoryPageData(inventory_adjustments)", adjustmentsRes.error);
   const adjustments = adjustmentsRes.data ?? [];
+
+  // Fetch ONLY the distinct actor profiles referenced by recent adjustments (instead of entire profiles table)
+  const actorIds = Array.from(
+    new Set(adjustments.map((a) => a.adjusted_by).filter((id): id is string => Boolean(id)))
+  );
+  const profilesRes =
+    actorIds.length > 0
+      ? await supabase
+          .from("profiles")
+          .select("id, full_name, email, phone")
+          .in("id", actorIds)
+      : { data: [] as { id: string; full_name: string | null; email: string; phone: string | null }[], error: null };
+
+  logQueryError("getInventoryPageData(profiles)", profilesRes.error);
+  const profiles = profilesRes.data ?? [];
 
   const productMap = new Map<string, PublicProduct>();
   for (const p of products) productMap.set(p.id, p);

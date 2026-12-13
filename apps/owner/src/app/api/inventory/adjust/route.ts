@@ -81,25 +81,22 @@ export async function POST(request: Request) {
         }
       : null;
 
-  after(async () => {
-    const tasks: Promise<unknown>[] = [
-      revalidateStorefront({
-        productSlug,
-        type: "inventory",
-      }),
-    ];
-
-    if (lowStockPayload) {
-      tasks.push(sendLowStockOwnerAlert(lowStockPayload));
-    }
-
-    const results = await Promise.allSettled(tasks);
-    for (const r of results) {
-      if (r.status === "rejected") {
-        console.error("[owner/api/inventory/adjust] Background task failed:", r.reason);
-      }
-    }
+  await revalidateStorefront({
+    productId: rpcResult.product_id,
+    productSlug,
+    type: "inventory",
+    changeType: "inventory_updated",
   });
+
+  if (lowStockPayload) {
+    after(async () => {
+      try {
+        await sendLowStockOwnerAlert(lowStockPayload);
+      } catch (err) {
+        console.error("[owner/api/inventory/adjust] Low-stock alert failed:", err);
+      }
+    });
+  }
 
   return NextResponse.json({ adjustment: rpcResult });
 }

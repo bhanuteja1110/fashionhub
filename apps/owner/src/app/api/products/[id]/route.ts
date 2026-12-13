@@ -1,4 +1,4 @@
-import { after, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
   PUBLIC_PRODUCT_COLUMNS,
@@ -126,8 +126,8 @@ export async function PATCH(
 
   const input = parsed.data;
 
-  // Verify product exists (explicit safe column list compatible with revoked cost_price SELECT)
-  const existing = await loadProductRecord(auth.supabase, id, true);
+  // Verify product exists (skip cost_price RPC during write validation)
+  const existing = await loadProductRecord(auth.supabase, id, false);
   if (!existing) {
     return NextResponse.json({ error: "Product not found." }, { status: 404 });
   }
@@ -313,65 +313,74 @@ export async function PATCH(
     }
   }
 
-  // Update retained existing variants in-place (never blindly overwrite stock_quantity)
-  for (const variant of input.variants) {
-    if (!variant.id) continue;
-    const existingVariant = existingVariantMap.get(variant.id);
-    if (!existingVariant) continue;
+  // Update retained existing variants IN PARALLEL (eliminates N+1 sequential round-trips)
+  const retainedVariants = input.variants.filter(
+    (v): v is typeof v & { id: string } => Boolean(v.id && existingVariantMap.has(v.id))
+  );
 
-    const normalizedAttrs = normalizeVariantAttributes(variant.attributes);
-    const { error: updVarErr } = await auth.supabase
-      .from("product_variants")
-      .update({
-        title: variant.title.trim() || formatVariantTitle(normalizedAttrs),
-        sku: variant.sku.trim().toUpperCase(),
-        attributes: normalizedAttrs,
-        attributes_fingerprint: createAttributesFingerprint(normalizedAttrs),
-        price_override: variant.price_override ?? null,
-        original_price_override: variant.original_price_override ?? null,
-        is_available: variant.is_available,
-      })
-      .eq("id", variant.id)
-      .eq("product_id", id);
+  if (retainedVariants.length > 0) {
+    const updateResults = await Promise.all(
+      retainedVariants.map(async (variant) => {
+        const existingVariant = existingVariantMap.get(variant.id)!;
+        const normalizedAttrs = normalizeVariantAttributes(variant.attributes);
+        const { error: updVarErr } = await auth.supabase
+          .from("product_variants")
+          .update({
+            title: variant.title.trim() || formatVariantTitle(normalizedAttrs),
+            sku: variant.sku.trim().toUpperCase(),
+            attributes: normalizedAttrs,
+            attributes_fingerprint: createAttributesFingerprint(normalizedAttrs),
+            price_override: variant.price_override ?? null,
+            original_price_override: variant.original_price_override ?? null,
+            is_available: variant.is_available,
+          })
+          .eq("id", variant.id)
+          .eq("product_id", id);
 
-    if (updVarErr) {
-      const status = updVarErr.code === "23505" ? 409 : 400;
-      const message =
-        updVarErr.code === "23505"
-          ? `Variant SKU "${variant.sku}" or attribute combination conflicts with an existing variant.`
-          : updVarErr.message || "Failed to update product variant.";
-      return NextResponse.json({ error: message }, { status });
-    }
-
-    // Route any explicit stock change through the atomic FOR UPDATE adjustment RPC
-    // so concurrent customer checkouts are never clobbered and every delta is audited.
-    const baselineStock =
-      variant.initial_stock_quantity !== undefined
-        ? variant.initial_stock_quantity
-        : existingVariant.stock_quantity;
-    const stockDelta = variant.stock_quantity - baselineStock;
-
-    if (stockDelta !== 0) {
-      const { error: stockRpcErr } = await auth.supabase.rpc(
-        "adjust_inventory_transactional",
-        {
-          p_variant_id: variant.id,
-          p_adjustment: stockDelta,
-          p_reason: "Stock updated via product editor",
-          p_actor_id: auth.session.user.id,
+        if (updVarErr) {
+          const status = updVarErr.code === "23505" ? 409 : 400;
+          const message =
+            updVarErr.code === "23505"
+              ? `Variant SKU "${variant.sku}" or attribute combination conflicts with an existing variant.`
+              : updVarErr.message || "Failed to update product variant.";
+          return { error: message, status };
         }
-      );
 
-      if (stockRpcErr) {
-        return NextResponse.json(
-          {
-            error:
-              stockRpcErr.message ||
-              `Failed to apply stock adjustment for variant "${variant.sku}".`,
-          },
-          { status: 400 }
-        );
-      }
+        // Route any explicit stock change through the atomic FOR UPDATE adjustment RPC
+        const baselineStock =
+          variant.initial_stock_quantity !== undefined
+            ? variant.initial_stock_quantity
+            : existingVariant.stock_quantity;
+        const stockDelta = variant.stock_quantity - baselineStock;
+
+        if (stockDelta !== 0) {
+          const { error: stockRpcErr } = await auth.supabase.rpc(
+            "adjust_inventory_transactional",
+            {
+              p_variant_id: variant.id,
+              p_adjustment: stockDelta,
+              p_reason: "Stock updated via product editor",
+              p_actor_id: auth.session.user.id,
+            }
+          );
+
+          if (stockRpcErr) {
+            return {
+              error:
+                stockRpcErr.message ||
+                `Failed to apply stock adjustment for variant "${variant.sku}".`,
+              status: 400,
+            };
+          }
+        }
+
+        return null;
+      })
+    );
+
+    const firstFailure = updateResults.find((r) => r !== null);
+    if (firstFailure) {
+      return NextResponse.json({ error: firstFailure.error }, { status: firstFailure.status });
     }
   }
 
@@ -405,7 +414,7 @@ export async function PATCH(
     }
   }
 
-  // Trigger storefront cache revalidation for both old and new slugs safely inside after()
+  // Trigger immediate storefront cache purge + Realtime broadcast before responding
   const { data: categories } = await auth.supabase
     .from("categories")
     .select("id, slug")
@@ -417,20 +426,26 @@ export async function PATCH(
     ...(categories ?? []).map((c) => `/category/${c.slug}`),
   ];
 
-  after(async () => {
-    try {
-      await revalidateStorefront({
-        paths: extraPaths,
-        productSlug: updatedProduct.slug,
-        type: "product",
-      });
-    } catch (err) {
-      console.error("[owner/api/products/[id]] Storefront revalidation failed:", err);
-    }
+  await revalidateStorefront({
+    paths: extraPaths,
+    productId: updatedProduct.id,
+    productSlug: updatedProduct.slug,
+    previousProductSlug:
+      existing.product.slug !== updatedProduct.slug ? existing.product.slug : null,
+    status: updatedProduct.product_status,
+    type: "product",
+    changeType:
+      existing.product.product_status !== updatedProduct.product_status
+        ? "product_status_changed"
+        : "product_updated",
   });
 
-  const refreshed = await loadProductRecord(auth.supabase, id, true);
-  return NextResponse.json(refreshed);
+  return NextResponse.json({
+    product: {
+      ...updatedProduct,
+      cost_price: input.cost_price ?? null,
+    },
+  });
 }
 
 export async function DELETE(
@@ -471,16 +486,12 @@ export async function DELETE(
     .maybeSingle();
 
   const categorySlug = category?.slug ?? null;
-  after(async () => {
-    try {
-      await revalidateStorefront({
-        productSlug: existing.slug,
-        categorySlug,
-        type: "product",
-      });
-    } catch (err) {
-      console.error("[owner/api/products/[id]] Storefront delete revalidation failed:", err);
-    }
+  await revalidateStorefront({
+    productId: existing.id,
+    productSlug: existing.slug,
+    categorySlug,
+    type: "product",
+    changeType: "product_deleted",
   });
 
   return NextResponse.json({ deleted: true, id });

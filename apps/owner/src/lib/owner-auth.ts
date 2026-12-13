@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { NextResponse } from "next/server";
@@ -35,8 +36,9 @@ export interface AuthLookupResult {
 /**
  * Strictly reads the authenticated Supabase user from server cookies AND
  * verifies `profiles.role` directly from PostgreSQL (never trusting client state or JWT metadata).
+ * Memoized per-request via `React.cache()` so layout + page guards share one lookup.
  */
-export async function getAuthContext(): Promise<AuthLookupResult> {
+export const getAuthContext = cache(async (): Promise<AuthLookupResult> => {
   if (!isSupabaseConfigured()) {
     return {
       configured: false,
@@ -107,7 +109,7 @@ export async function getAuthContext(): Promise<AuthLookupResult> {
     isOwnerOrStaff,
     supabase,
   };
-}
+});
 
 /**
  * Returns the verified owner/staff session, or null if unauthenticated or unauthorized.

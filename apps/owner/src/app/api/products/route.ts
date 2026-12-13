@@ -1,4 +1,4 @@
-import { after, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import {
   PUBLIC_PRODUCT_COLUMNS,
   createAttributesFingerprint,
@@ -154,36 +154,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: message }, { status });
   }
 
-  // 2. Insert product images
-  if (normalizedImages.length > 0) {
-    const { error: imagesError } = await auth.supabase.from("product_images").insert(
-      normalizedImages.map((img) => ({
-        product_id: createdProduct.id,
-        image_url: img.image_url,
-        alt_text: img.alt_text,
-        color: img.color,
-        display_order: img.display_order,
-        is_primary: img.is_primary,
-      }))
-    );
-
-    if (imagesError) {
-      await auth.supabase.from("products").delete().eq("id", createdProduct.id);
-      const isMissingColorCol =
-        (imagesError.code === "42703" || imagesError.code === "PGRST204") &&
-        /color/i.test(imagesError.message ?? "");
-      return NextResponse.json(
-        {
-          error: isMissingColorCol
-            ? "Database migration for product_images.color has not been applied yet. Please run the latest Supabase migration."
-            : imagesError.message || "Failed to save product images.",
-        },
-        { status: isMissingColorCol ? 500 : 400 }
-      );
-    }
-  }
-
-  // 3. Insert product variants
+  // 2 & 3. Insert product images, variants, and resolve category slug in parallel
   const variantRows = input.variants.map((variant) => {
     const normalizedAttrs = normalizeVariantAttributes(variant.attributes);
     return {
@@ -199,39 +170,64 @@ export async function POST(request: Request) {
     };
   });
 
-  const { data: createdVariants, error: variantsError } = await auth.supabase
-    .from("product_variants")
-    .insert(variantRows)
-    .select("*");
+  const [imagesRes, variantsRes, categoryRes] = await Promise.all([
+    normalizedImages.length > 0
+      ? auth.supabase.from("product_images").insert(
+          normalizedImages.map((img) => ({
+            product_id: createdProduct.id,
+            image_url: img.image_url,
+            alt_text: img.alt_text,
+            color: img.color,
+            display_order: img.display_order,
+            is_primary: img.is_primary,
+          }))
+        )
+      : Promise.resolve({ error: null }),
+    auth.supabase.from("product_variants").insert(variantRows).select("*"),
+    auth.supabase
+      .from("categories")
+      .select("slug")
+      .eq("id", createdProduct.category_id)
+      .maybeSingle(),
+  ]);
 
-  if (variantsError) {
+  if (imagesRes.error) {
     await auth.supabase.from("products").delete().eq("id", createdProduct.id);
-    const status = variantsError.code === "23505" ? 409 : 400;
+    const isMissingColorCol =
+      (imagesRes.error.code === "42703" || imagesRes.error.code === "PGRST204") &&
+      /color/i.test(imagesRes.error.message ?? "");
+    return NextResponse.json(
+      {
+        error: isMissingColorCol
+          ? "Database migration for product_images.color has not been applied yet. Please run the latest Supabase migration."
+          : imagesRes.error.message || "Failed to save product images.",
+      },
+      { status: isMissingColorCol ? 500 : 400 }
+    );
+  }
+
+  if (variantsRes.error) {
+    await auth.supabase.from("products").delete().eq("id", createdProduct.id);
+    const status = variantsRes.error.code === "23505" ? 409 : 400;
     const message =
-      variantsError.code === "23505"
+      variantsRes.error.code === "23505"
         ? "One or more variant SKUs already exist in the catalog."
-        : variantsError.message || "Failed to save product variants.";
+        : variantsRes.error.message || "Failed to save product variants.";
     return NextResponse.json({ error: message }, { status });
   }
 
-  // Fetch category slug for revalidation
-  const { data: category } = await auth.supabase
-    .from("categories")
-    .select("slug")
-    .eq("id", createdProduct.category_id)
-    .maybeSingle();
+  const createdVariants = variantsRes.data;
+  const categorySlug = categoryRes.data?.slug ?? null;
 
-  const categorySlug = category?.slug ?? null;
-  after(async () => {
-    try {
-      await revalidateStorefront({
-        productSlug: createdProduct.slug,
-        categorySlug,
-        type: "product",
-      });
-    } catch (err) {
-      console.error("[owner/api/products] Storefront revalidation failed:", err);
-    }
+  // Purge storefront cache & notify connected shoppers before returning so newly
+  // published products appear immediately without delay or manual refresh.
+  await revalidateStorefront({
+    productId: createdProduct.id,
+    productSlug: createdProduct.slug,
+    categorySlug,
+    status: createdProduct.product_status,
+    type: "product",
+    changeType: "product_created",
   });
 
   return NextResponse.json(

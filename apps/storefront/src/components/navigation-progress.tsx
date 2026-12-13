@@ -4,6 +4,18 @@ import * as React from "react";
 import { Suspense } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 
+const NAV_START_EVENT = "ffh:nav-start";
+
+/**
+ * Triggers the top navigation progress bar immediately (0ms) for programmatic
+ * `router.push()` transitions (e.g. Buy Now, Proceed to Checkout, Search).
+ */
+export function triggerNavigationProgress(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(NAV_START_EVENT));
+  }
+}
+
 function NavigationProgressInner() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -136,9 +148,15 @@ function NavigationProgressInner() {
       startNavigation();
     };
 
+    const handleManualStart = () => {
+      startNavigation();
+    };
+
     document.addEventListener("click", handleDocumentClick);
+    window.addEventListener(NAV_START_EVENT, handleManualStart);
     return () => {
       document.removeEventListener("click", handleDocumentClick);
+      window.removeEventListener(NAV_START_EVENT, handleManualStart);
       clearTimers();
     };
   }, [startNavigation, clearTimers]);

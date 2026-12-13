@@ -7,6 +7,7 @@ import {
   isSupabaseConfigured,
 } from "@spread/shared";
 import { getRequestSupabaseClient, getSafeErrorMessage } from "@/lib/supabase-helpers";
+import { syncLocalCatalogChange } from "@/lib/catalog-sync-server";
 
 const failSchema = z.object({
   order_id: z.string().uuid(),
@@ -92,6 +93,8 @@ export async function POST(request: NextRequest) {
       { status: 400 }
     );
   }
+
+  await syncLocalCatalogChange("inventory_updated");
 
   return NextResponse.json({ result: data });
 }

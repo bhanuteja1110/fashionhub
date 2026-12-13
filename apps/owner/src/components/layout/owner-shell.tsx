@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { createSupabaseBrowserClient, isSupabaseConfigured, type UserRole } from "@spread/shared";
 import { Badge, BrandLogo, Button, cn, Drawer } from "@spread/ui";
+import { OwnerRealtimeSync } from "./owner-realtime-sync";
 
 const SIDEBAR_STORAGE_KEY = "ffh_owner_sidebar_collapsed";
 
@@ -106,16 +107,19 @@ export function OwnerShell({
   }
 
   async function handleLogout() {
+    if (loggingOut) return;
     setLoggingOut(true);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      const tasks: Promise<unknown>[] = [
+        fetch("/api/auth/logout", { method: "POST" }),
+      ];
       if (isSupabaseConfigured()) {
         const supabase = createSupabaseBrowserClient();
-        await supabase.auth.signOut();
+        tasks.push(supabase.auth.signOut());
       }
-    } catch {
-      // Proceed to login even if sign-out request returns an error
+      await Promise.allSettled(tasks);
     } finally {
+      setLoggingOut(false);
       router.replace("/login");
       router.refresh();
     }
@@ -166,6 +170,7 @@ export function OwnerShell({
 
   return (
     <div className="ffh-owner-canvas flex min-h-screen text-ink-primary">
+      <OwnerRealtimeSync />
       {/* Desktop / Tablet Fixed Left Sidebar */}
       <aside
         className={cn(

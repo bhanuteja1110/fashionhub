@@ -11,14 +11,21 @@ export function UnauthorizedActions({ storeUrl }: { storeUrl: string }) {
   const [signingOut, setSigningOut] = React.useState(false);
 
   async function handleSignOut() {
+    if (signingOut) return;
     setSigningOut(true);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      const tasks: Promise<unknown>[] = [
+        fetch("/api/auth/logout", { method: "POST" }),
+      ];
       if (isSupabaseConfigured()) {
         const supabase = createSupabaseBrowserClient();
-        await supabase.auth.signOut();
+        tasks.push(supabase.auth.signOut());
       }
+      await Promise.allSettled(tasks);
+    } catch {
+      // Proceed to login even on network errors
     } finally {
+      setSigningOut(false);
       router.replace("/login");
       router.refresh();
     }

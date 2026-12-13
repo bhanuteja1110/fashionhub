@@ -32,7 +32,7 @@ import {
   type StorefrontProduct,
 } from "./types";
 
-const CATALOG_REVALIDATE_SECONDS = 60;
+const CATALOG_REVALIDATE_SECONDS = 15;
 const NEW_ARRIVAL_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
@@ -1072,7 +1072,23 @@ export async function getUserCart(userId: string): Promise<HydratedCartItem[]> {
 
     if (!items || items.length === 0) return [];
 
-    return hydrateVariantsForCart(supabase, items);
+    const hydrated = await hydrateVariantsForCart(supabase, items);
+
+    // Auto-prune any unpublished/archived/orphaned cart items so checkout is never wedged
+    const validVariantIds = new Set(hydrated.map((h) => h.variant_id));
+    const staleCartItemIds = items
+      .filter((item) => !validVariantIds.has(item.variant_id))
+      .map((item) => item.id);
+
+    if (staleCartItemIds.length > 0) {
+      await supabase
+        .from("cart_items")
+        .delete()
+        .eq("cart_id", cart.id)
+        .in("id", staleCartItemIds);
+    }
+
+    return hydrated;
   } catch {
     return [];
   }

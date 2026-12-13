@@ -19,5 +19,12 @@ export async function GET(request: NextRequest) {
   }
 
   const products = await getProductsBySlugs(slugs);
-  return NextResponse.json({ products });
+  return NextResponse.json(
+    { products },
+    {
+      headers: {
+        "Cache-Control": "no-store, max-age=0",
+      },
+    }
+  );
 }

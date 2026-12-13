@@ -24,7 +24,7 @@ import { getProductDisplayPrice } from "@/lib/product-pricing";
 import { getHomepageData, sanitizeHref } from "@/lib/storefront-data";
 import type { CategoryWithCount, StorefrontProduct } from "@/lib/types";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 
 function getPrimaryProductImage(product: StorefrontProduct): string | null {
   return (
@@ -35,17 +35,8 @@ function getPrimaryProductImage(product: StorefrontProduct): string | null {
   );
 }
 
-function getProductGridClass(count: number): string {
-  if (count <= 1) {
-    return "grid grid-cols-1 gap-5 sm:max-w-sm";
-  }
-  if (count === 2) {
-    return "grid grid-cols-2 gap-4 sm:gap-6 lg:max-w-2xl";
-  }
-  if (count === 3) {
-    return "grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3";
-  }
-  return "grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4";
+function getProductGridClass(): string {
+  return "grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5";
 }
 
 function getCategoryGridClass(count: number): string {
@@ -220,9 +211,9 @@ export default async function HomePage() {
     : null;
 
   const displayedCategories = categories.slice(0, 8);
-  const displayedNewArrivals = newArrivals.slice(0, 4);
-  const displayedBestsellers = bestsellers.slice(0, 4);
-  const displayedFeatured = featured.slice(0, 4);
+  const displayedNewArrivals = newArrivals.slice(0, 5);
+  const displayedBestsellers = bestsellers.slice(0, 5);
+  const displayedFeatured = featured.slice(0, 5);
 
   const monogramLetter = storeName.trim().charAt(0).toUpperCase() || "F";
 
@@ -543,13 +534,12 @@ export default async function HomePage() {
           />
 
           {displayedNewArrivals.length > 0 ? (
-            <div className={getProductGridClass(displayedNewArrivals.length)}>
-              {displayedNewArrivals.map((product, index) => (
+            <div className={getProductGridClass()}>
+              {displayedNewArrivals.map((product) => (
                 <ProductCard
                   key={product.id}
                   product={product}
                   currency={currency}
-                  priority={index < 2}
                 />
               ))}
             </div>
@@ -584,7 +574,7 @@ export default async function HomePage() {
               ctaHref="/shop?bestseller=true"
             />
 
-            <div className={getProductGridClass(displayedBestsellers.length)}>
+            <div className={getProductGridClass()}>
               {displayedBestsellers.map((product) => (
                 <ProductCard key={product.id} product={product} currency={currency} />
               ))}
@@ -605,7 +595,7 @@ export default async function HomePage() {
               ctaHref="/shop?featured=true"
             />
 
-            <div className={getProductGridClass(displayedFeatured.length)}>
+            <div className={getProductGridClass()}>
               {displayedFeatured.map((product) => (
                 <ProductCard key={product.id} product={product} currency={currency} />
               ))}

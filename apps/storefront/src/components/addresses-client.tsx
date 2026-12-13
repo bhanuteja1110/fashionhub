@@ -75,6 +75,7 @@ export function AddressesClient({
   };
 
   const onSubmit = async (values: AddressInput) => {
+    if (submitting) return;
     setSubmitting(true);
     try {
       const url = editing ? `/api/addresses/${editing.id}` : "/api/addresses";
@@ -85,7 +86,7 @@ export function AddressesClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(values),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         addresses?: Address[];
         error?: string;
       };
@@ -107,12 +108,19 @@ export function AddressesClient({
         variant: "success",
         title: editing ? "Address updated" : "Address added",
       });
+    } catch {
+      toast({
+        variant: "error",
+        title: "Network error",
+        description: "Unable to save address. Please check your internet connection.",
+      });
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleSetDefault = async (id: string) => {
+    if (busyId) return;
     setBusyId(id);
     try {
       const res = await fetch(`/api/addresses/${id}`, {
@@ -120,7 +128,10 @@ export function AddressesClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_default: true }),
       });
-      const data = (await res.json()) as { addresses?: Address[]; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        addresses?: Address[];
+        error?: string;
+      };
       if (!res.ok) {
         toast({
           variant: "error",
@@ -131,19 +142,28 @@ export function AddressesClient({
       }
       if (data.addresses) setAddresses(data.addresses);
       toast({ variant: "success", title: "Default delivery address updated" });
+    } catch {
+      toast({
+        variant: "error",
+        title: "Network error",
+        description: "Unable to update default address right now.",
+      });
     } finally {
       setBusyId(null);
     }
   };
 
   const handleConfirmDelete = async () => {
-    if (!deletingId) return;
+    if (!deletingId || busyId) return;
     setBusyId(deletingId);
     try {
       const res = await fetch(`/api/addresses/${deletingId}`, {
         method: "DELETE",
       });
-      const data = (await res.json()) as { addresses?: Address[]; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        addresses?: Address[];
+        error?: string;
+      };
       if (!res.ok) {
         toast({
           variant: "error",
@@ -154,6 +174,12 @@ export function AddressesClient({
       }
       if (data.addresses) setAddresses(data.addresses);
       toast({ variant: "success", title: "Address deleted" });
+    } catch {
+      toast({
+        variant: "error",
+        title: "Network error",
+        description: "Unable to delete address right now.",
+      });
     } finally {
       setBusyId(null);
       setDeletingId(null);

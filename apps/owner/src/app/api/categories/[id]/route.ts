@@ -1,7 +1,10 @@
-import { after, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
+import { z } from "zod";
 import { categoryUpdateSchema } from "@spread/shared";
 import { requireOwnerApi } from "@/lib/owner-auth";
 import { revalidateStorefront } from "@/lib/revalidate-storefront";
+
+const categoryIdSchema = z.string().uuid("Invalid category identifier.");
 
 export async function PATCH(
   request: Request,
@@ -11,6 +14,9 @@ export async function PATCH(
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
+  if (!categoryIdSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Invalid category identifier." }, { status: 400 });
+  }
 
   let body: unknown;
   try {
@@ -53,16 +59,11 @@ export async function PATCH(
     return NextResponse.json({ error: message }, { status });
   }
 
-  after(async () => {
-    try {
-      await revalidateStorefront({
-        paths: [`/category/${existing.slug}`, `/category/${category.slug}`],
-        categorySlug: category.slug,
-        type: "category",
-      });
-    } catch (err) {
-      console.error("[owner/api/categories/[id]] Storefront revalidation failed:", err);
-    }
+  await revalidateStorefront({
+    paths: [`/category/${existing.slug}`, `/category/${category.slug}`],
+    categorySlug: category.slug,
+    type: "category",
+    changeType: "category_changed",
   });
 
   return NextResponse.json({ category });
@@ -76,6 +77,9 @@ export async function DELETE(
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
+  if (!categoryIdSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Invalid category identifier." }, { status: 400 });
+  }
 
   const { data: existing } = await auth.supabase
     .from("categories")
@@ -110,15 +114,10 @@ export async function DELETE(
     );
   }
 
-  after(async () => {
-    try {
-      await revalidateStorefront({
-        categorySlug: existing.slug,
-        type: "category",
-      });
-    } catch (err) {
-      console.error("[owner/api/categories/[id]] Storefront delete revalidation failed:", err);
-    }
+  await revalidateStorefront({
+    categorySlug: existing.slug,
+    type: "category",
+    changeType: "category_changed",
   });
 
   return NextResponse.json({ deleted: true, id });

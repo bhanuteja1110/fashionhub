@@ -37,7 +37,7 @@ export function AccountNav({
   const [signingOut, setSigningOut] = React.useState(false);
 
   const handleSignOut = async () => {
-    if (!isSupabaseConfigured()) return;
+    if (!isSupabaseConfigured() || signingOut) return;
     setSigningOut(true);
     try {
       const supabase = createSupabaseBrowserClient();
@@ -45,6 +45,12 @@ export function AccountNav({
       toast({ variant: "info", title: "Signed out" });
       router.push("/");
       router.refresh();
+    } catch {
+      toast({
+        variant: "error",
+        title: "Sign out failed",
+        description: "Check your internet connection and try again.",
+      });
     } finally {
       setSigningOut(false);
     }

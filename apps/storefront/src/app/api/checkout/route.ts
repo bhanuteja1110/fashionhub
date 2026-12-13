@@ -15,6 +15,7 @@ import {
 import { createRazorpayOrder, getPublicRazorpayKeyId } from "@spread/shared/payments";
 import { getRequestSupabaseClient, getSafeErrorMessage } from "@/lib/supabase-helpers";
 import { getStoreSettings, getUserProfile } from "@/lib/storefront-data";
+import { syncLocalCatalogChange } from "@/lib/catalog-sync-server";
 
 const checkoutRateLimiter = createRateLimiter({
   windowMs: 60_000,
@@ -232,6 +233,10 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (!orderResult.idempotent_replay) {
+      await syncLocalCatalogChange("inventory_updated");
+    }
+
     return NextResponse.json({
       order: orderResult,
       razorpay: {
@@ -260,6 +265,10 @@ export async function POST(request: NextRequest) {
         storeName: settings.store_name,
       });
     }
+  }
+
+  if (!orderResult.idempotent_replay) {
+    await syncLocalCatalogChange("inventory_updated");
   }
 
   return NextResponse.json({

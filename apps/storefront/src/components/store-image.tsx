@@ -53,9 +53,11 @@ export function StoreImage({
   placeholderClassName,
 }: StoreImageProps) {
   const [errored, setErrored] = React.useState(false);
+  const [loaded, setLoaded] = React.useState(false);
 
   React.useEffect(() => {
     setErrored(false);
+    setLoaded(false);
   }, [src]);
 
   if (!src || errored) {
@@ -75,24 +77,35 @@ export function StoreImage({
 
   const unoptimized = !isNextOptimizedSrc(src);
   const imageClassName = cn(
-    "object-cover",
+    "object-cover transition-opacity duration-300",
+    loaded ? "opacity-100" : "opacity-0",
     OBJECT_POSITION_CLASS[objectPosition],
     className
   );
 
   if (fill) {
     return (
-      <Image
-        src={src}
-        alt={alt}
-        fill
-        sizes={sizes ?? "(max-width: 768px) 50vw, 25vw"}
-        priority={priority}
-        fetchPriority={priority ? "high" : undefined}
-        unoptimized={unoptimized}
-        onError={() => setErrored(true)}
-        className={imageClassName}
-      />
+      <>
+        {!loaded ? (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 animate-pulse bg-bg-secondary"
+          />
+        ) : null}
+        <Image
+          src={src}
+          alt={alt}
+          fill
+          sizes={sizes ?? "(max-width: 768px) 50vw, 25vw"}
+          priority={priority}
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : undefined}
+          unoptimized={unoptimized}
+          onLoad={() => setLoaded(true)}
+          onError={() => setErrored(true)}
+          className={imageClassName}
+        />
+      </>
     );
   }
 
@@ -104,8 +117,10 @@ export function StoreImage({
       height={height ?? 750}
       sizes={sizes}
       priority={priority}
+      loading={priority ? "eager" : "lazy"}
       fetchPriority={priority ? "high" : undefined}
       unoptimized={unoptimized}
+      onLoad={() => setLoaded(true)}
       onError={() => setErrored(true)}
       className={imageClassName}
     />

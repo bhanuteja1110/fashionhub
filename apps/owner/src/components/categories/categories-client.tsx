@@ -115,6 +115,7 @@ export function CategoriesClient({
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (saving) return;
     const cleanSlug = slugify(form.slug);
     if (cleanSlug !== form.slug) {
       setForm((prev) => ({ ...prev, slug: cleanSlug }));
@@ -148,9 +149,27 @@ export function CategoriesClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as { error?: string; category?: CategoryWithCount };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        category?: CategoryWithCount;
+      };
       if (!res.ok) {
         throw new Error(data.error || "Failed to save category.");
+      }
+
+      if (data.category) {
+        const savedCat = data.category;
+        setCategories((prev) => {
+          const exists = prev.some((c) => c.id === savedCat.id);
+          const next = exists
+            ? prev.map((c) =>
+                c.id === savedCat.id ? { ...c, ...savedCat } : c
+              )
+            : [...prev, { ...savedCat, product_count: 0 }];
+          return next.sort((a, b) => a.display_order - b.display_order);
+        });
+      } else {
+        router.refresh();
       }
 
       toast({
@@ -159,12 +178,14 @@ export function CategoriesClient({
         description: `"${payload.name}" is now synced with the storefront.`,
       });
       setModalOpen(false);
-      router.refresh();
     } catch (err) {
       toast({
         variant: "error",
         title: "Save failed",
-        description: err instanceof Error ? err.message : "Unable to save category.",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Network error — please check your connection.",
       });
     } finally {
       setSaving(false);
@@ -172,29 +193,36 @@ export function CategoriesClient({
   }
 
   async function handleToggleActive(category: CategoryWithCount, nextActive: boolean) {
+    if (busyId) return;
     setBusyId(category.id);
+    const prevActive = category.is_active;
+    setCategories((prev) =>
+      prev.map((c) => (c.id === category.id ? { ...c, is_active: nextActive } : c))
+    );
     try {
       const res = await fetch(`/api/categories/${category.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_active: nextActive }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error || "Update failed.");
 
-      setCategories((prev) =>
-        prev.map((c) => (c.id === category.id ? { ...c, is_active: nextActive } : c))
-      );
       toast({
         variant: "success",
         title: nextActive ? "Category activated" : "Category hidden",
       });
-      router.refresh();
     } catch (err) {
+      setCategories((prev) =>
+        prev.map((c) => (c.id === category.id ? { ...c, is_active: prevActive } : c))
+      );
       toast({
         variant: "error",
         title: "Status update failed",
-        description: err instanceof Error ? err.message : "Could not update category.",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Network error — could not update category.",
       });
     } finally {
       setBusyId(null);

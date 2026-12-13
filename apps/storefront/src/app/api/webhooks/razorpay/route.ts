@@ -11,6 +11,7 @@ import {
 } from "@spread/shared";
 import { verifyRazorpayWebhookSignature } from "@spread/shared/payments";
 import { getStoreSettings } from "@/lib/storefront-data";
+import { syncLocalCatalogChange } from "@/lib/catalog-sync-server";
 
 interface RazorpayWebhookPayload {
   event?: string;
@@ -247,6 +248,8 @@ export async function POST(request: NextRequest) {
     if (failError) {
       return NextResponse.json({ error: failError.message }, { status: 500 });
     }
+
+    await syncLocalCatalogChange("inventory_updated");
 
     return NextResponse.json({ received: true, processed: eventType, result: failData });
   }

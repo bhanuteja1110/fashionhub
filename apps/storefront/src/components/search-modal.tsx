@@ -14,6 +14,7 @@ import {
 import { getProductDisplayPrice } from "@/lib/product-pricing";
 import type { CategoryWithCount, StorefrontProduct } from "@/lib/types";
 import { useCartWishlist } from "./cart-wishlist-provider";
+import { triggerNavigationProgress } from "./navigation-progress";
 import { StoreImage } from "./store-image";
 
 export interface SearchModalProps {
@@ -26,6 +27,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
   const { currency } = useCartWishlist();
   const [query, setQuery] = React.useState("");
   const [loading, setLoading] = React.useState(false);
+  const [searchError, setSearchError] = React.useState<string | null>(null);
   const [products, setProducts] = React.useState<StorefrontProduct[]>([]);
   const [categories, setCategories] = React.useState<CategoryWithCount[]>([]);
   const [total, setTotal] = React.useState(0);
@@ -48,22 +50,28 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
 
     const timer = window.setTimeout(async () => {
       setLoading(true);
+      setSearchError(null);
       try {
         const res = await fetch(
           `/api/search?q=${encodeURIComponent(trimmed)}`,
           { signal: controller.signal, cache: "no-store" }
         );
-        if (!res.ok) return;
-        const data = (await res.json()) as {
+        const data = (await res.json().catch(() => ({}))) as {
           products?: StorefrontProduct[];
           categories?: CategoryWithCount[];
           total?: number;
+          error?: string;
         };
+        if (!res.ok) {
+          setSearchError(data.error ?? "Search is temporarily unavailable. Please try again.");
+          return;
+        }
         setProducts(data.products ?? []);
         setCategories(data.categories ?? []);
         setTotal(data.total ?? 0);
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
+          setSearchError("Network error while searching. Please check your connection.");
           setProducts([]);
         }
       } finally {
@@ -82,6 +90,7 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
     if (!clean) return;
     setRecentSearches(pushRecentSearch(clean));
     onClose();
+    triggerNavigationProgress();
     router.push(`/shop?q=${encodeURIComponent(clean)}`);
   };
 
@@ -141,6 +150,14 @@ export function SearchModal({ open, onClose }: SearchModalProps) {
       }
     >
       <div className="space-y-6">
+        {searchError ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#B91C1C]"
+          >
+            {searchError}
+          </div>
+        ) : null}
         {!query.trim() ? (
           <>
             {recentSearches.length > 0 ? (

@@ -1,9 +1,10 @@
-import { after, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { z } from "zod";
 import { PUBLIC_PRODUCT_COLUMNS, productStatusSchema } from "@spread/shared";
 import { requireOwnerApi } from "@/lib/owner-auth";
 import { revalidateStorefront } from "@/lib/revalidate-storefront";
 
+const productIdSchema = z.string().uuid("Invalid product identifier.");
 const statusBodySchema = z.object({
   product_status: productStatusSchema,
 });
@@ -16,6 +17,9 @@ export async function PATCH(
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
+  if (!productIdSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Invalid product identifier." }, { status: 400 });
+  }
 
   let body: unknown;
   try {
@@ -81,16 +85,13 @@ export async function PATCH(
     .maybeSingle();
 
   const categorySlug = category?.slug ?? null;
-  after(async () => {
-    try {
-      await revalidateStorefront({
-        productSlug: product.slug,
-        categorySlug,
-        type: "product",
-      });
-    } catch (err) {
-      console.error("[owner/api/products/[id]/status] Storefront revalidation failed:", err);
-    }
+  await revalidateStorefront({
+    productId: product.id,
+    productSlug: product.slug,
+    categorySlug,
+    status: updated.product_status,
+    type: "product",
+    changeType: "product_status_changed",
   });
 
   return NextResponse.json({ product: updated });

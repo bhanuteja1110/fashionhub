@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  Loader2,
   Package,
   Pencil,
   Plus,
@@ -65,9 +66,27 @@ export function ProductsTableClient({
   const [sortBy, setSortBy] = React.useState<string>("newest");
   const [page, setPage] = React.useState(1);
 
-  const [busyId, setBusyId] = React.useState<string | null>(null);
+  const [busyActions, setBusyActions] = React.useState<Record<string, string>>({});
+  const busyRef = React.useRef<Set<string>>(new Set());
   const [archiveTarget, setArchiveTarget] = React.useState<OwnerProductRow | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<OwnerProductRow | null>(null);
+
+  const startRowAction = React.useCallback((productId: string, action: string): boolean => {
+    if (busyRef.current.has(productId)) return false;
+    busyRef.current.add(productId);
+    setBusyActions((prev) => ({ ...prev, [productId]: action }));
+    return true;
+  }, []);
+
+  const endRowAction = React.useCallback((productId: string) => {
+    busyRef.current.delete(productId);
+    setBusyActions((prev) => {
+      if (!(productId in prev)) return prev;
+      const next = { ...prev };
+      delete next[productId];
+      return next;
+    });
+  }, []);
 
   React.useEffect(() => {
     setProducts(initialData.products);
@@ -137,34 +156,51 @@ export function ProductsTableClient({
   }, [search, categoryFilter, statusFilter, stockFilter, sortBy]);
 
   async function handleDuplicate(product: OwnerProductRow) {
-    setBusyId(product.id);
+    if (!startRowAction(product.id, "duplicate")) return;
     try {
       const res = await fetch(`/api/products/${product.id}/duplicate`, {
         method: "POST",
       });
-      const data = (await res.json()) as { error?: string; product?: { id: string; name: string } };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        product?: OwnerProductRow;
+      };
       if (!res.ok) {
         throw new Error(data.error || "Failed to duplicate product.");
+      }
+      if (data.product) {
+        const duplicatedRow: OwnerProductRow = {
+          ...product,
+          ...data.product,
+          product_status: "draft",
+          is_featured: false,
+          is_bestseller: false,
+        };
+        setProducts((prev) => [duplicatedRow, ...prev]);
+      } else {
+        router.refresh();
       }
       toast({
         variant: "success",
         title: "Product duplicated as draft",
         description: `Created "${data.product?.name ?? "Copy"}" with unique slug and SKUs.`,
       });
-      router.refresh();
     } catch (err) {
       toast({
         variant: "error",
         title: "Duplicate failed",
-        description: err instanceof Error ? err.message : "Could not duplicate product.",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Network error — please check your connection and try again.",
       });
     } finally {
-      setBusyId(null);
+      endRowAction(product.id);
     }
   }
 
   async function handleQuickPublish(product: OwnerProductRow) {
-    setBusyId(product.id);
+    if (!startRowAction(product.id, "publish")) return;
     const wasArchived = product.product_status === "archived";
     try {
       const res = await fetch(`/api/products/${product.id}/status`, {
@@ -172,7 +208,7 @@ export function ProductsTableClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ product_status: "published" }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         throw new Error(data.error || "Failed to publish product.");
       }
@@ -186,81 +222,89 @@ export function ProductsTableClient({
         title: wasArchived ? "Product restored & published" : "Product published",
         description: `"${product.name}" is now live on the storefront.`,
       });
-      router.refresh();
     } catch (err) {
       toast({
         variant: "error",
         title: "Publish failed",
-        description: err instanceof Error ? err.message : "Could not publish product.",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Network error — please check your connection and try again.",
       });
     } finally {
-      setBusyId(null);
+      endRowAction(product.id);
     }
   }
 
   async function handleConfirmArchive() {
     if (!archiveTarget) return;
-    setBusyId(archiveTarget.id);
+    const target = archiveTarget;
+    if (!startRowAction(target.id, "archive")) return;
     try {
-      const res = await fetch(`/api/products/${archiveTarget.id}/status`, {
+      const res = await fetch(`/api/products/${target.id}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ product_status: "archived" }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         throw new Error(data.error || "Failed to archive product.");
       }
       setProducts((prev) =>
         prev.map((p) =>
-          p.id === archiveTarget.id ? { ...p, product_status: "archived" } : p
+          p.id === target.id ? { ...p, product_status: "archived" } : p
         )
       );
       toast({
         variant: "success",
         title: "Product archived",
-        description: `"${archiveTarget.name}" has been hidden from the storefront.`,
+        description: `"${target.name}" has been hidden from the storefront.`,
       });
       setArchiveTarget(null);
-      router.refresh();
     } catch (err) {
       toast({
         variant: "error",
         title: "Archive failed",
-        description: err instanceof Error ? err.message : "Could not archive product.",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Network error — please check your connection and try again.",
       });
     } finally {
-      setBusyId(null);
+      endRowAction(target.id);
     }
   }
 
   async function handleConfirmDelete() {
     if (!deleteTarget) return;
-    setBusyId(deleteTarget.id);
+    const target = deleteTarget;
+    if (!startRowAction(target.id, "delete")) return;
     try {
-      const res = await fetch(`/api/products/${deleteTarget.id}`, {
+      const res = await fetch(`/api/products/${target.id}`, {
         method: "DELETE",
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         throw new Error(data.error || "Failed to delete product.");
       }
-      setProducts((prev) => prev.filter((p) => p.id !== deleteTarget.id));
+      setProducts((prev) => prev.filter((p) => p.id !== target.id));
       toast({
         variant: "success",
         title: "Product deleted",
-        description: `"${deleteTarget.name}" has been permanently removed.`,
+        description: `"${target.name}" has been permanently removed from your store.`,
       });
       setDeleteTarget(null);
-      router.refresh();
     } catch (err) {
       toast({
         variant: "error",
         title: "Delete failed",
-        description: err instanceof Error ? err.message : "Could not delete product.",
+        description:
+          err instanceof Error
+            ? err.message
+            : "Network error — please check your connection and try again.",
       });
     } finally {
-      setBusyId(null);
+      endRowAction(target.id);
     }
   }
 
@@ -517,19 +561,23 @@ export function ProductsTableClient({
                         <>
                           <button
                             type="button"
-                            disabled={busyId === product.id}
+                            disabled={Boolean(busyActions[product.id])}
                             onClick={() => void handleDuplicate(product)}
                             title="Duplicate as draft"
                             aria-label={`Duplicate ${product.name}`}
                             className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-ink-secondary transition-colors hover:bg-bg-secondary hover:text-ink-primary disabled:opacity-40"
                           >
-                            <Copy className="h-3.5 w-3.5" />
+                            {busyActions[product.id] === "duplicate" ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
                           </button>
 
                           {product.product_status !== "published" ? (
                             <button
                               type="button"
-                              disabled={busyId === product.id}
+                              disabled={Boolean(busyActions[product.id])}
                               onClick={() => void handleQuickPublish(product)}
                               title={
                                 product.product_status === "archived"
@@ -543,7 +591,9 @@ export function ProductsTableClient({
                               }
                               className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-ink-secondary transition-colors hover:bg-[#F0FDF4] hover:text-[#15803D] disabled:opacity-40"
                             >
-                              {product.product_status === "archived" ? (
+                              {busyActions[product.id] === "publish" ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#15803D]" />
+                              ) : product.product_status === "archived" ? (
                                 <RotateCcw className="h-3.5 w-3.5" />
                               ) : (
                                 <CheckCircle2 className="h-3.5 w-3.5" />
@@ -554,25 +604,33 @@ export function ProductsTableClient({
                           {product.product_status !== "archived" ? (
                             <button
                               type="button"
-                              disabled={busyId === product.id}
+                              disabled={Boolean(busyActions[product.id])}
                               onClick={() => setArchiveTarget(product)}
                               title="Archive product"
                               aria-label={`Archive ${product.name}`}
                               className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-ink-secondary transition-colors hover:bg-[#FFFBEB] hover:text-[#B45309] disabled:opacity-40"
                             >
-                              <Archive className="h-3.5 w-3.5" />
+                              {busyActions[product.id] === "archive" ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#B45309]" />
+                              ) : (
+                                <Archive className="h-3.5 w-3.5" />
+                              )}
                             </button>
                           ) : null}
 
                           <button
                             type="button"
-                            disabled={busyId === product.id}
+                            disabled={Boolean(busyActions[product.id])}
                             onClick={() => setDeleteTarget(product)}
                             title="Delete product"
                             aria-label={`Delete ${product.name}`}
                             className="inline-flex h-8 w-8 items-center justify-center rounded-sm text-ink-secondary transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626] disabled:opacity-40"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            {busyActions[product.id] === "delete" ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#DC2626]" />
+                            ) : (
+                              <Trash2 className="h-3.5 w-3.5" />
+                            )}
                           </button>
                         </>
                       ) : null}
@@ -597,10 +655,13 @@ export function ProductsTableClient({
       {/* Archive ConfirmDialog */}
       <ConfirmDialog
         open={Boolean(archiveTarget)}
-        onClose={() => setArchiveTarget(null)}
+        onClose={() => {
+          if (archiveTarget && busyActions[archiveTarget.id]) return;
+          setArchiveTarget(null);
+        }}
         onConfirm={handleConfirmArchive}
         tone="danger"
-        loading={Boolean(archiveTarget && busyId === archiveTarget.id)}
+        loading={Boolean(archiveTarget && busyActions[archiveTarget.id] === "archive")}
         title="Archive this product?"
         description={
           archiveTarget
@@ -613,10 +674,13 @@ export function ProductsTableClient({
       {/* Delete ConfirmDialog */}
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
+        onClose={() => {
+          if (deleteTarget && busyActions[deleteTarget.id]) return;
+          setDeleteTarget(null);
+        }}
         onConfirm={handleConfirmDelete}
         tone="danger"
-        loading={Boolean(deleteTarget && busyId === deleteTarget.id)}
+        loading={Boolean(deleteTarget && busyActions[deleteTarget.id] === "delete")}
         title="Delete product permanently?"
         description={
           deleteTarget

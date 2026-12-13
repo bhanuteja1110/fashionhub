@@ -50,10 +50,17 @@ export async function GET(request: NextRequest) {
     )
     .slice(0, 4);
 
-  return NextResponse.json({
-    products: catalog.products,
-    categories: matchedCategories,
-    total: catalog.total,
-    configured: true,
-  });
+  return NextResponse.json(
+    {
+      products: catalog.products,
+      categories: matchedCategories,
+      total: catalog.total,
+      configured: true,
+    },
+    {
+      headers: {
+        "Cache-Control": "no-store, max-age=0",
+      },
+    }
+  );
 }

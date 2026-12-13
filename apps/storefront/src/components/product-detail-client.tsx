@@ -47,6 +47,7 @@ import {
 } from "@spread/ui";
 import type { StorefrontProduct } from "@/lib/types";
 import { useCartWishlist } from "./cart-wishlist-provider";
+import { triggerNavigationProgress } from "./navigation-progress";
 import {
   extractAttributeKeys,
   getValuesForAttribute,
@@ -92,6 +93,8 @@ export function ProductDetailClient({
   );
   const [quantity, setQuantity] = React.useState(1);
   const [addingToCart, setAddingToCart] = React.useState(false);
+  const [buyingNow, setBuyingNow] = React.useState(false);
+  const addingRef = React.useRef(false);
 
   // Honor optional ?color=... deep link from catalog/product-card swatches while keeping ISR static
   React.useEffect(() => {
@@ -239,17 +242,21 @@ export function ProductDetailClient({
   const maxAllowedQty = Math.max(1, Math.min(50, purchasability.maxQuantity || 1));
 
   const handleAddToCart = async () => {
-    if (!activeVariant || !purchasability.purchasable) return;
+    if (!activeVariant || !purchasability.purchasable || addingRef.current) return;
+    addingRef.current = true;
     setAddingToCart(true);
     try {
       await addToCart(activeVariant.id, quantity);
     } finally {
+      addingRef.current = false;
       setAddingToCart(false);
     }
   };
 
   const handleBuyNow = () => {
-    if (!activeVariant || !purchasability.purchasable) return;
+    if (!activeVariant || !purchasability.purchasable || buyingNow) return;
+    setBuyingNow(true);
+    triggerNavigationProgress();
     router.push(`/checkout?buyNow=${encodeURIComponent(`${activeVariant.id}:${quantity}`)}`);
   };
 
@@ -594,11 +601,12 @@ export function ProductDetailClient({
                 variant="secondary"
                 size="lg"
                 fullWidth
-                disabled={!purchasability.purchasable}
+                loading={buyingNow}
+                disabled={!purchasability.purchasable || buyingNow}
                 leftIcon={<Zap className="h-4 w-4" />}
                 onClick={handleBuyNow}
               >
-                Buy Now
+                {buyingNow ? "Opening Checkout..." : "Buy Now"}
               </Button>
             </div>
 

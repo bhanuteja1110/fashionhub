@@ -109,10 +109,23 @@ export async function POST(request: NextRequest) {
     revalidatePath(path);
   }
 
-  return NextResponse.json({
-    revalidated: true,
-    tags: Array.from(tagsToRevalidate),
-    paths: Array.from(pathsToRevalidate),
-    timestamp: new Date().toISOString(),
-  });
+  // Always purge dynamic product/category templates and sitemap so deletes,
+  // renames, price edits, and inventory changes never serve stale ISR entries.
+  revalidatePath("/product/[slug]", "page");
+  revalidatePath("/category/[slug]", "page");
+  revalidatePath("/sitemap.xml");
+
+  return NextResponse.json(
+    {
+      revalidated: true,
+      tags: Array.from(tagsToRevalidate),
+      paths: Array.from(pathsToRevalidate),
+      timestamp: new Date().toISOString(),
+    },
+    {
+      headers: {
+        "Cache-Control": "no-store, max-age=0",
+      },
+    }
+  );
 }

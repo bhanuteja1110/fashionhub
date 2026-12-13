@@ -94,7 +94,7 @@ export async function PATCH(
       totalAmount: order.total_amount,
       currency: settings?.currency || "INR",
       paymentMethod: order.payment_method,
-      storeName: settings?.store_name || "SPREAD",
+      storeName: settings?.store_name || "Famous Fashion Hub",
     };
 
     if (new_status === "shipped") {
@@ -110,17 +110,19 @@ export async function PATCH(
   }
 
   const stockRestored = Boolean(result.stock_restored);
-  if (notificationTask || stockRestored) {
-    after(async () => {
-      const tasks: Promise<unknown>[] = [];
-      if (notificationTask) tasks.push(notificationTask());
-      if (stockRestored) tasks.push(revalidateStorefront({ type: "inventory" }));
+  if (stockRestored) {
+    await revalidateStorefront({
+      type: "inventory",
+      changeType: "inventory_updated",
+    });
+  }
 
-      const settled = await Promise.allSettled(tasks);
-      for (const item of settled) {
-        if (item.status === "rejected") {
-          console.error("[owner/api/orders/[id]/status] Background task failed:", item.reason);
-        }
+  if (notificationTask) {
+    after(async () => {
+      try {
+        await notificationTask();
+      } catch (err) {
+        console.error("[owner/api/orders/[id]/status] Notification failed:", err);
       }
     });
   }

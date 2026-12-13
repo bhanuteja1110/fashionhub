@@ -21,11 +21,7 @@ import {
   getStoreSettings,
 } from "@/lib/storefront-data";
 
-export const revalidate = 60;
-
-export function generateStaticParams(): Array<{ slug: string }> {
-  return [];
-}
+export const dynamic = "force-dynamic";
 
 async function RelatedProductsSection({
   productId,
@@ -36,7 +32,7 @@ async function RelatedProductsSection({
   categoryId: string;
   currency: string;
 }) {
-  const relatedProducts = await getRelatedProducts(productId, categoryId, 4);
+  const relatedProducts = await getRelatedProducts(productId, categoryId, 5);
   if (relatedProducts.length === 0) return null;
 
   return (
@@ -55,7 +51,7 @@ async function RelatedProductsSection({
           Similar pieces curated from the Famous Fashion Hub catalogue.
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
         {relatedProducts.map((item) => (
           <ProductCard key={item.id} product={item} currency={currency} />
         ))}
@@ -71,8 +67,8 @@ function RelatedProductsFallback() {
         <div className="h-7 w-48 animate-pulse rounded-md bg-bg-secondary" />
         <div className="h-4 w-72 animate-pulse rounded-md bg-bg-secondary" />
       </div>
-      <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
+      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+        {Array.from({ length: 5 }).map((_, i) => (
           <ProductCardSkeleton key={i} />
         ))}
       </div>

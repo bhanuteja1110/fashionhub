@@ -381,6 +381,7 @@ export function ProductForm({
 
   // Form submission states
   const [submittingAction, setSubmittingAction] = React.useState<ProductStatus | null>(null);
+  const submittingRef = React.useRef(false);
   const [formError, setFormError] = React.useState<string | null>(null);
   const [archiveConfirmOpen, setArchiveConfirmOpen] = React.useState(false);
 
@@ -523,7 +524,7 @@ export function ProductForm({
     setTagInput("");
   }
 
-  // Multi-image upload handler
+  // Multi-image upload handler (parallel batches of 3 for fast uploads; preserves succeeded files)
   async function handleImageFilesUpload(files: FileList) {
     setImageError(null);
     const list = Array.from(files);
@@ -545,41 +546,94 @@ export function ProductForm({
     setUploadProgress(10);
 
     try {
+      const CONCURRENCY = 3;
       const uploaded: EditableImage[] = [];
-      for (let i = 0; i < list.length; i += 1) {
-        const file = list[i]!;
-        const formData = new FormData();
-        formData.append("file", file);
-        formData.append("bucket", "product-images");
+      const failedMessages: string[] = [];
+      let completedCount = 0;
 
-        const res = await fetch("/api/uploads", { method: "POST", body: formData });
-        const data = (await res.json()) as { url?: string; error?: string };
-        if (!res.ok || !data.url) {
-          throw new Error(data.error || `Failed to upload ${file.name}.`);
+      for (let start = 0; start < list.length; start += CONCURRENCY) {
+        const batch = list.slice(start, start + CONCURRENCY);
+        const batchResults = await Promise.allSettled(
+          batch.map(async (file) => {
+            const formData = new FormData();
+            formData.append("file", file);
+            formData.append("bucket", "product-images");
+
+            const res = await fetch("/api/uploads", { method: "POST", body: formData });
+            const data = (await res.json().catch(() => ({}))) as {
+              url?: string;
+              error?: string;
+            };
+            if (!res.ok || !data.url) {
+              throw new Error(data.error || `Failed to upload ${file.name}.`);
+            }
+
+            return {
+              clientKey: nextKey("img"),
+              image_url: data.url,
+              alt_text:
+                activeUploadColor && name.trim()
+                  ? `${name.trim()} — ${activeUploadColor}`
+                  : name.trim() || file.name.replace(/\.[^.]+$/, ""),
+              color: activeUploadColor,
+              is_primary: false,
+            } satisfies EditableImage;
+          })
+        );
+
+        for (const result of batchResults) {
+          completedCount += 1;
+          if (result.status === "fulfilled") {
+            uploaded.push(result.value);
+          } else {
+            failedMessages.push(
+              result.reason instanceof Error
+                ? result.reason.message
+                : "Image upload failed."
+            );
+          }
         }
 
-        uploaded.push({
-          clientKey: nextKey("img"),
-          image_url: data.url,
-          alt_text:
-            activeUploadColor && name.trim()
-              ? `${name.trim()} — ${activeUploadColor}`
-              : name.trim() || file.name.replace(/\.[^.]+$/, ""),
-          color: activeUploadColor,
-          is_primary: false,
-        });
-        setUploadProgress(Math.round(((i + 1) / list.length) * 100));
+        setUploadProgress(Math.round((completedCount / list.length) * 100));
       }
 
-      setImages((prev) => {
-        const combined = [...prev, ...uploaded];
-        if (combined.length > 0 && !combined.some((img) => img.is_primary)) {
-          combined[0] = { ...combined[0]!, is_primary: true };
-        }
-        return combined;
-      });
+      if (uploaded.length > 0) {
+        setImages((prev) => {
+          const combined = [...prev, ...uploaded];
+          if (combined.length > 0 && !combined.some((img) => img.is_primary)) {
+            combined[0] = { ...combined[0]!, is_primary: true };
+          }
+          return combined;
+        });
+      }
+
+      if (failedMessages.length > 0) {
+        const msg = failedMessages[0] ?? "One or more images failed to upload.";
+        setImageError(msg);
+        toast({
+          variant: "error",
+          title: "Some images failed to upload",
+          description: msg,
+        });
+      } else if (uploaded.length > 0) {
+        toast({
+          variant: "success",
+          title:
+            uploaded.length === 1
+              ? "Photo uploaded"
+              : `${uploaded.length} photos uploaded`,
+          description: activeUploadColor
+            ? `Linked automatically to "${activeUploadColor}". Save or Publish to persist.`
+            : "Click Save as Draft or Publish Product to save changes.",
+        });
+      }
     } catch (err) {
-      setImageError(err instanceof Error ? err.message : "Image upload failed.");
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Network error — please check your internet connection and retry.";
+      setImageError(msg);
+      toast({ variant: "error", title: "Image upload failed", description: msg });
     } finally {
       setUploadingImages(false);
       setUploadProgress(0);
@@ -825,15 +879,31 @@ export function ProductForm({
 
   // Build payload & submit
   async function handleSubmitStatus(targetStatus: ProductStatus) {
+    if (submittingRef.current) return;
+
+    const failValidation = (msg: string) => {
+      setArchiveConfirmOpen(false);
+      setFormError(msg);
+      toast({ variant: "warning", title: "Please check product details", description: msg });
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    };
+
+    if (uploadingImages) {
+      failValidation("Please wait for all product photos to finish uploading before saving.");
+      return;
+    }
+
     setFormError(null);
 
     if (!categoryId) {
-      setFormError("Please select a category. Create a category first if none exist.");
+      failValidation("Please select a category. Create a category first if none exist.");
       return;
     }
 
     if (name.trim().length < 2) {
-      setFormError("Product name must be at least 2 characters.");
+      failValidation("Product name must be at least 2 characters.");
       return;
     }
 
@@ -843,38 +913,46 @@ export function ProductForm({
     }
 
     if (!cleanSlug) {
-      setFormError("Product URL slug is required.");
+      failValidation("Product URL slug is required.");
       return;
     }
 
     if (baseSku.trim().length < 2) {
-      setFormError("Base SKU must be at least 2 characters.");
+      failValidation("Base SKU must be at least 2 characters.");
       return;
     }
 
-    const numericSelling = Number(sellingPrice);
+    const numericSelling = sellingPrice.trim() === "" ? NaN : Number(sellingPrice);
     if (!Number.isFinite(numericSelling) || numericSelling < 0) {
-      setFormError("Enter a valid non-negative selling price.");
+      failValidation("Enter a valid non-negative selling price.");
       return;
     }
 
     if (targetStatus === "published" && numericSelling <= 0) {
-      setFormError("Selling price must be greater than zero before publishing a product.");
+      failValidation("Selling price must be greater than zero before publishing a product.");
       return;
     }
 
+    if (originalPrice.trim()) {
+      const numericOriginal = Number(originalPrice);
+      if (!Number.isFinite(numericOriginal) || numericOriginal < numericSelling) {
+        failValidation("Original (MRP) price must be greater than or equal to selling price.");
+        return;
+      }
+    }
+
     if (variants.length === 0) {
-      setFormError("At least one product variant is required.");
+      failValidation("At least one product variant is required.");
       return;
     }
 
     if (duplicateCheck.duplicateSkus.length > 0) {
-      setFormError(`Resolve duplicate variant SKUs: ${duplicateCheck.duplicateSkus.join(", ")}`);
+      failValidation(`Resolve duplicate variant SKUs: ${duplicateCheck.duplicateSkus.join(", ")}`);
       return;
     }
 
     if (duplicateCheck.duplicateFingerprints.length > 0) {
-      setFormError(
+      failValidation(
         `Resolve duplicate variant option combinations before saving (${duplicateCheck.duplicateFingerprints.join(", ")}).`
       );
       return;
@@ -957,7 +1035,9 @@ export function ProductForm({
       })),
     };
 
+    submittingRef.current = true;
     setSubmittingAction(targetStatus);
+    let succeeded = false;
     try {
       const endpoint =
         mode === "create" ? "/api/products" : `/api/products/${initialProduct!.id}`;
@@ -969,7 +1049,7 @@ export function ProductForm({
         body: JSON.stringify(payload),
       });
 
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         error?: string;
         product?: Product;
       };
@@ -978,6 +1058,7 @@ export function ProductForm({
         throw new Error(data.error || "Failed to save product.");
       }
 
+      succeeded = true;
       toast({
         variant: "success",
         title:
@@ -988,19 +1069,28 @@ export function ProductForm({
               : "Draft saved",
         description:
           mode === "create"
-            ? `"${name.trim()}" has been created.`
-            : `"${name.trim()}" has been updated and synced.`,
+            ? `"${name.trim()}" has been created and synced to the storefront.`
+            : `"${name.trim()}" has been updated and synced live.`,
       });
 
       setArchiveConfirmOpen(false);
       router.push("/products");
-      router.refresh();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not save product.";
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Network error — could not save product. Please check your connection.";
+      setArchiveConfirmOpen(false);
       setFormError(msg);
       toast({ variant: "error", title: "Save failed", description: msg });
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     } finally {
-      setSubmittingAction(null);
+      if (!succeeded) {
+        submittingRef.current = false;
+        setSubmittingAction(null);
+      }
     }
   }
 
@@ -1040,7 +1130,7 @@ export function ProductForm({
             <Button
               variant="outline"
               loading={submittingAction === "draft"}
-              disabled={submittingAction !== null}
+              disabled={submittingAction !== null || uploadingImages}
               onClick={() => void handleSubmitStatus("draft")}
             >
               Save as Draft
@@ -1048,7 +1138,7 @@ export function ProductForm({
             <Button
               variant="primary"
               loading={submittingAction === "published"}
-              disabled={submittingAction !== null}
+              disabled={submittingAction !== null || uploadingImages}
               onClick={() => void handleSubmitStatus("published")}
             >
               Publish Product
@@ -2581,7 +2671,7 @@ export function ProductForm({
                 type="button"
                 variant="outline"
                 loading={submittingAction === "draft"}
-                disabled={submittingAction !== null}
+                disabled={submittingAction !== null || uploadingImages}
                 onClick={() => void handleSubmitStatus("draft")}
               >
                 Save as Draft
@@ -2590,7 +2680,7 @@ export function ProductForm({
                 type="button"
                 variant="primary"
                 loading={submittingAction === "published"}
-                disabled={submittingAction !== null}
+                disabled={submittingAction !== null || uploadingImages}
                 onClick={() => void handleSubmitStatus("published")}
               >
                 Publish Product

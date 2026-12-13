@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
+  Loader2,
   Minus,
   Plus,
   ShoppingBag,
@@ -22,8 +23,10 @@ import {
   buttonVariants,
   ConfirmDialog,
   EmptyState,
+  Skeleton,
 } from "@spread/ui";
 import { useCartWishlist } from "./cart-wishlist-provider";
+import { triggerNavigationProgress } from "./navigation-progress";
 import { StoreImage } from "./store-image";
 
 export function CartPageClient({ settings }: { settings: StoreSettings }) {
@@ -32,12 +35,19 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
     items,
     isAuthenticated,
     isLoadingCart,
+    refreshCart,
     updateCartQuantity,
     removeFromCart,
   } = useCartWishlist();
 
-  const [busyVariantId, setBusyVariantId] = React.useState<string | null>(null);
+  const [busyVariants, setBusyVariants] = React.useState<Record<string, boolean>>({});
   const [confirmRemoveId, setConfirmRemoveId] = React.useState<string | null>(null);
+  const [navigatingCheckout, setNavigatingCheckout] = React.useState(false);
+
+  // Always re-sync live prices, stock, and availability whenever user opens /cart
+  React.useEffect(() => {
+    void refreshCart();
+  }, [refreshCart]);
 
   const currency = settings.currency || "INR";
 
@@ -65,24 +75,66 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
   );
 
   const handleQtyChange = async (variantId: string, nextQty: number) => {
-    setBusyVariantId(variantId);
+    if (busyVariants[variantId]) return;
+    setBusyVariants((prev) => ({ ...prev, [variantId]: true }));
     try {
       await updateCartQuantity(variantId, nextQty);
     } finally {
-      setBusyVariantId(null);
+      setBusyVariants((prev) => {
+        const next = { ...prev };
+        delete next[variantId];
+        return next;
+      });
     }
   };
 
   const handleConfirmRemove = async () => {
-    if (!confirmRemoveId) return;
-    setBusyVariantId(confirmRemoveId);
+    if (!confirmRemoveId || busyVariants[confirmRemoveId]) return;
+    const targetId = confirmRemoveId;
+    setBusyVariants((prev) => ({ ...prev, [targetId]: true }));
     try {
-      await removeFromCart(confirmRemoveId);
+      await removeFromCart(targetId);
     } finally {
-      setBusyVariantId(null);
+      setBusyVariants((prev) => {
+        const next = { ...prev };
+        delete next[targetId];
+        return next;
+      });
       setConfirmRemoveId(null);
     }
   };
+
+  const handleProceedToCheckout = () => {
+    if (navigatingCheckout || hasUnavailableItems || items.length === 0) return;
+    setNavigatingCheckout(true);
+    triggerNavigationProgress();
+    router.push(isAuthenticated ? "/checkout" : "/login?next=/checkout");
+  };
+
+  if (isLoadingCart && items.length === 0) {
+    return (
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-8">
+          <Skeleton className="h-16 w-full rounded-xl" />
+          <div className="space-y-3 rounded-2xl border border-border-subtle bg-bg-primary p-5">
+            {Array.from({ length: 2 }).map((_, idx) => (
+              <div key={idx} className="flex items-center gap-4 py-2">
+                <Skeleton className="aspect-[4/5] w-20 rounded-md sm:w-24" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-4 w-48" />
+                  <Skeleton className="h-3.5 w-32" />
+                  <Skeleton className="h-4 w-20" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="lg:col-span-4">
+          <Skeleton className="h-72 w-full rounded-2xl" />
+        </div>
+      </div>
+    );
+  }
 
   if (!isLoadingCart && items.length === 0) {
     return (
@@ -163,7 +215,7 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
                 !item.continue_selling_out_of_stock &&
                 item.stock_quantity <= 0);
             const attrPairs = Object.entries(item.attributes ?? {});
-            const isBusy = busyVariantId === item.variant_id;
+            const isBusy = Boolean(busyVariants[item.variant_id]);
 
             return (
               <div
@@ -233,8 +285,12 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
                       >
                         <Minus className="h-3.5 w-3.5" />
                       </button>
-                      <span className="spread-tabular w-8 text-center text-sm font-medium sm:w-9">
-                        {item.quantity}
+                      <span className="spread-tabular inline-flex w-8 items-center justify-center text-center text-sm font-medium sm:w-9">
+                        {isBusy ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                        ) : (
+                          item.quantity
+                        )}
                       </span>
                       <button
                         type="button"
@@ -339,13 +395,12 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
             <Button
               size="lg"
               fullWidth
-              disabled={hasUnavailableItems || items.length === 0}
+              loading={navigatingCheckout}
+              disabled={hasUnavailableItems || items.length === 0 || navigatingCheckout}
               rightIcon={<ArrowRight className="h-4 w-4" />}
-              onClick={() =>
-                router.push(isAuthenticated ? "/checkout" : "/login?next=/checkout")
-              }
+              onClick={handleProceedToCheckout}
             >
-              Proceed to Checkout
+              {navigatingCheckout ? "Opening Checkout..." : "Proceed to Checkout"}
             </Button>
 
             {!isAuthenticated ? (
@@ -359,13 +414,16 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
 
       <ConfirmDialog
         open={Boolean(confirmRemoveId)}
-        onClose={() => setConfirmRemoveId(null)}
+        onClose={() => {
+          if (confirmRemoveId && busyVariants[confirmRemoveId]) return;
+          setConfirmRemoveId(null);
+        }}
         onConfirm={handleConfirmRemove}
         tone="danger"
         title="Remove item from cart?"
         description="This item will be removed from your shopping cart."
         confirmLabel="Remove"
-        loading={Boolean(confirmRemoveId && busyVariantId === confirmRemoveId)}
+        loading={Boolean(confirmRemoveId && busyVariants[confirmRemoveId])}
       />
 
       {/* Sticky Mobile Checkout Summary Bar */}
@@ -386,14 +444,13 @@ export function CartPageClient({ settings }: { settings: StoreSettings }) {
             </div>
             <Button
               size="lg"
-              disabled={hasUnavailableItems || items.length === 0}
+              loading={navigatingCheckout}
+              disabled={hasUnavailableItems || items.length === 0 || navigatingCheckout}
               rightIcon={<ArrowRight className="h-4 w-4" />}
-              onClick={() =>
-                router.push(isAuthenticated ? "/checkout" : "/login?next=/checkout")
-              }
+              onClick={handleProceedToCheckout}
               className="min-w-[168px] shrink-0"
             >
-              Checkout
+              {navigatingCheckout ? "Loading..." : "Checkout"}
             </Button>
           </div>
         </div>

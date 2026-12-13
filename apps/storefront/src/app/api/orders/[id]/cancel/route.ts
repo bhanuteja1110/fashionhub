@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { cancelOrderSchema, isSupabaseConfigured } from "@spread/shared";
 import { getRequestSupabaseClient, getSafeErrorMessage } from "@/lib/supabase-helpers";
+import { syncLocalCatalogChange } from "@/lib/catalog-sync-server";
 
 export async function POST(
   request: NextRequest,
@@ -58,6 +59,8 @@ export async function POST(
       { status: 400 }
     );
   }
+
+  await syncLocalCatalogChange("inventory_updated");
 
   return NextResponse.json({ result: data });
 }

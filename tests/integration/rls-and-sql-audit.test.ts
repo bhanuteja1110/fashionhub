@@ -37,6 +37,7 @@ function readMigrations(): {
   mobileAuthSql: string;
   partialCodSql: string;
   productImageColorSql: string;
+  realtimeSyncSql: string;
   combinedSql: string;
 } {
   const files = fs
@@ -56,6 +57,8 @@ function readMigrations(): {
   const mobileAuthSql = byName.get("20261211184103_mobile_phone_auth.sql") ?? "";
   const partialCodSql = byName.get("20261212182244_partial_cod_advance.sql") ?? "";
   const productImageColorSql = byName.get("20261213084425_product_image_color.sql") ?? "";
+  const realtimeSyncSql =
+    byName.get("20261213090712_realtime_catalog_sync_and_cart_consistency.sql") ?? "";
   const combinedSql = files.map((f) => byName.get(f) ?? "").join("\n\n");
 
   return {
@@ -67,6 +70,7 @@ function readMigrations(): {
     mobileAuthSql,
     partialCodSql,
     productImageColorSql,
+    realtimeSyncSql,
     combinedSql,
   };
 }
@@ -124,6 +128,7 @@ describe("Famous Fashion Hub Supabase SQL Schema & RLS Security Audit", () => {
     mobileAuthSql,
     partialCodSql,
     productImageColorSql,
+    realtimeSyncSql,
     combinedSql,
   } = readMigrations();
 
@@ -425,6 +430,23 @@ describe("Famous Fashion Hub Supabase SQL Schema & RLS Security Audit", () => {
     expect(placeFn).toMatch(/COALESCE\(v_variant_image,\s*v_variant\.main_image_url\)/i);
     expect(productImageColorSql).toMatch(
       /REVOKE\s+ALL\s+ON\s+FUNCTION\s+public\.place_order_transactional\(uuid,\s*jsonb,\s*text,\s*text,\s*text,\s*text,\s*jsonb,\s*numeric\)\s+FROM\s+PUBLIC/i
+    );
+  });
+
+  it("verifies 20261213090712_realtime_catalog_sync_and_cart_consistency.sql excludes cost_price from Realtime publication and hardens cart clamping", () => {
+    expect(files).toContain("20261213090712_realtime_catalog_sync_and_cart_consistency.sql");
+
+    const pubBlock = realtimeSyncSql.match(
+      /ALTER\s+PUBLICATION\s+supabase_realtime\s+ADD\s+TABLE\s+public\.products\s*\(([\s\S]*?)\)\s*;/i
+    );
+    expect(pubBlock, "Explicit column list on supabase_realtime publication for products missing").not.toBeNull();
+    expect(pubBlock![1]).not.toMatch(/\bcost_price\b/i);
+    expect(pubBlock![1]).not.toMatch(/\bsearch_vector\b/i);
+
+    const cartFn = extractFunctionSql(realtimeSyncSql, "upsert_cart_item_transactional");
+    expect(cartFn).toMatch(/v_target_qty\s*:=\s*v_variant\.stock_quantity/i);
+    expect(realtimeSyncSql).toMatch(
+      /REVOKE\s+ALL\s+ON\s+FUNCTION\s+public\.upsert_cart_item_transactional\(uuid,\s*uuid,\s*integer,\s*text\)\s+FROM\s+PUBLIC/i
     );
   });
 });

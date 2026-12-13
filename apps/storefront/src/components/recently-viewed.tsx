@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { CATALOG_SYNC_DOM_EVENT } from "@spread/shared";
 import { ProductCardSkeleton } from "@spread/ui";
 import { pushRecentlyViewedSlug, readRecentlyViewedSlugs } from "@/lib/guest-cart";
 import type { StorefrontProduct } from "@/lib/types";
@@ -24,7 +25,7 @@ export interface RecentlyViewedSectionProps {
 
 export function RecentlyViewedSection({
   excludeSlug,
-  limit = 4,
+  limit = 5,
   title = "Recently Viewed",
 }: RecentlyViewedSectionProps) {
   const [products, setProducts] = React.useState<StorefrontProduct[]>([]);
@@ -52,10 +53,14 @@ export function RecentlyViewedSection({
           { cache: "no-store" }
         );
         if (!res.ok) return;
-        const data = (await res.json()) as { products?: StorefrontProduct[] };
+        const data = (await res.json().catch(() => ({}))) as {
+          products?: StorefrontProduct[];
+        };
         if (!cancelled) {
           setProducts(data.products ?? []);
         }
+      } catch {
+        // Offline or network hiccup — retain existing state gracefully
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -64,8 +69,15 @@ export function RecentlyViewedSection({
     };
 
     void load();
+
+    const handleCatalogSync = () => {
+      void load();
+    };
+    window.addEventListener(CATALOG_SYNC_DOM_EVENT, handleCatalogSync);
+
     return () => {
       cancelled = true;
+      window.removeEventListener(CATALOG_SYNC_DOM_EVENT, handleCatalogSync);
     };
   }, [excludeSlug, limit]);
 
@@ -92,13 +104,13 @@ export function RecentlyViewedSection({
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
-            {Array.from({ length: Math.min(4, limit) }).map((_, idx) => (
+          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+            {Array.from({ length: Math.min(5, limit) }).map((_, idx) => (
               <ProductCardSkeleton key={idx} />
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
             {products.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}

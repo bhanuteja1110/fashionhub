@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ToastProvider } from "@spread/ui";
 import { CartWishlistProvider } from "./cart-wishlist-provider";
+import { CatalogRealtimeSync } from "./catalog-realtime-sync";
 import { NavigationProgress } from "./navigation-progress";
 import type { HydratedCartItem } from "@/lib/types";
 
@@ -30,6 +31,7 @@ export function StorefrontProviders({
         initialIsAuthenticated={initialIsAuthenticated}
         currency={currency}
       >
+        <CatalogRealtimeSync />
         {children}
       </CartWishlistProvider>
     </ToastProvider>

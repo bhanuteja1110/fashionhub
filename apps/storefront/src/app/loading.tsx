@@ -69,8 +69,8 @@ export default function HomeLoading() {
             <Skeleton className="h-4 w-20 rounded-sm" />
           </div>
 
-          <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, idx) => (
+          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
+            {Array.from({ length: 5 }).map((_, idx) => (
               <ProductCardSkeleton key={idx} />
             ))}
           </div>
