@@ -30,47 +30,19 @@ export default function HomeLoading() {
         </div>
       </section>
 
-      {/* Featured Categories Skeleton */}
+      {/* Listed Products Grid Skeleton */}
       <section className="py-12 lg:py-16">
         <div className="spread-container">
-          <div className="mb-7 flex items-end justify-between gap-4">
+          <div className="mb-8 flex items-end justify-between gap-4 border-b border-border-subtle pb-5">
             <div className="space-y-2">
-              <Skeleton className="h-7 w-44 rounded-md" />
-              <Skeleton className="h-4 w-60 rounded-sm" />
-            </div>
-            <Skeleton className="h-4 w-16 rounded-sm" />
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, idx) => (
-              <div
-                key={idx}
-                className="overflow-hidden rounded-lg border border-border-subtle bg-bg-primary"
-              >
-                <Skeleton className="aspect-[4/3] w-full rounded-none" />
-                <div className="space-y-2 px-4 py-3.5">
-                  <Skeleton className="h-4 w-2/3 rounded-sm" />
-                  <Skeleton className="h-3 w-1/3 rounded-sm" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* New Arrivals Grid Skeleton */}
-      <section className="border-t border-border-subtle py-12 lg:py-16">
-        <div className="spread-container">
-          <div className="mb-7 flex items-end justify-between gap-4">
-            <div className="space-y-2">
-              <Skeleton className="h-7 w-36 rounded-md" />
-              <Skeleton className="h-4 w-56 rounded-sm" />
+              <Skeleton className="h-8 w-44 rounded-md" />
+              <Skeleton className="h-4 w-64 rounded-sm" />
             </div>
             <Skeleton className="h-4 w-20 rounded-sm" />
           </div>
 
           <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">
-            {Array.from({ length: 5 }).map((_, idx) => (
+            {Array.from({ length: 10 }).map((_, idx) => (
               <ProductCardSkeleton key={idx} />
             ))}
           </div>

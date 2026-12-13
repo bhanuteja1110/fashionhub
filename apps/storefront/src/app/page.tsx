@@ -9,19 +9,19 @@ import {
   Truck,
 } from "lucide-react";
 import { formatCurrency } from "@spread/shared";
-import { buttonVariants, cn, EmptyState } from "@spread/ui";
+import { buttonVariants, EmptyState } from "@spread/ui";
 import { CrackerFireworksOverlay } from "@/components/cracker-fireworks";
 import { EditorialMarquee } from "@/components/editorial-marquee";
 import { NewsletterForm } from "@/components/newsletter-form";
 import { ProductCard } from "@/components/product-card";
 import { RecentlyViewedSection } from "@/components/recently-viewed";
 import { StoreImage } from "@/components/store-image";
-import {
-  StyleDiscoveryWheel,
-  type StyleWheelOption,
-} from "@/components/style-discovery-wheel";
 import { getProductDisplayPrice } from "@/lib/product-pricing";
-import { getHomepageData, sanitizeHref } from "@/lib/storefront-data";
+import {
+  getHomepageData,
+  getPublishedProducts,
+  sanitizeHref,
+} from "@/lib/storefront-data";
 import type { CategoryWithCount, StorefrontProduct } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -37,16 +37,6 @@ function getPrimaryProductImage(product: StorefrontProduct): string | null {
 
 function getProductGridClass(): string {
   return "grid grid-cols-2 gap-3.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5";
-}
-
-function getCategoryGridClass(count: number): string {
-  if (count <= 2) {
-    return "grid grid-cols-1 gap-5 sm:grid-cols-2 lg:max-w-3xl";
-  }
-  if (count === 3) {
-    return "grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5";
-  }
-  return "grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4";
 }
 
 /**
@@ -140,14 +130,12 @@ function pickHeroEditorialFeature(params: {
   return null;
 }
 
-function EditorialSectionHeader({
-  index,
+function SectionHeader({
   title,
   subtitle,
   ctaLabel,
   ctaHref,
 }: {
-  index: string;
   title: string;
   subtitle: string;
   ctaLabel: string;
@@ -156,13 +144,7 @@ function EditorialSectionHeader({
   return (
     <div className="mb-8 flex flex-col justify-between gap-4 border-b border-border-subtle pb-5 sm:flex-row sm:items-end">
       <div className="min-w-0">
-        <div className="inline-flex items-center gap-2.5">
-          <span className="h-[2px] w-6 bg-accent" aria-hidden="true" />
-          <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-accent">
-            Index — {index}
-          </p>
-        </div>
-        <h2 className="mt-1.5 font-editorial spread-balance text-3xl font-bold uppercase leading-[1.02] tracking-[0.02em] text-ink-primary sm:text-4xl">
+        <h2 className="font-editorial spread-balance text-3xl font-bold uppercase leading-[1.02] tracking-[0.02em] text-ink-primary sm:text-4xl">
           {title}
         </h2>
         <p className="mt-1.5 text-sm text-ink-secondary">{subtitle}</p>
@@ -184,8 +166,11 @@ function EditorialSectionHeader({
 const BARCODE_WIDTHS = [2, 1, 3, 1, 1, 2, 1, 3, 2, 1, 2, 1, 1, 3, 1, 2, 1, 2];
 
 export default async function HomePage() {
-  const { settings, categories, newArrivals, bestsellers, featured } =
-    await getHomepageData();
+  const [{ settings, categories, newArrivals, bestsellers, featured }, catalog] =
+    await Promise.all([
+      getHomepageData(),
+      getPublishedProducts({ page: 1, pageSize: 20, sort: "newest" }),
+    ]);
 
   const storeName = settings.store_name || "Famous Fashion Hub";
   const currency = settings.currency || "INR";
@@ -210,23 +195,14 @@ export default async function HomePage() {
       })
     : null;
 
-  const displayedCategories = categories.slice(0, 8);
-  const displayedNewArrivals = newArrivals.slice(0, 5);
+  const listedProducts = catalog.products;
   const displayedBestsellers = bestsellers.slice(0, 5);
   const displayedFeatured = featured.slice(0, 5);
+  const hasCustomPromoBanner = Boolean(
+    settings.promo_banner_title && settings.promo_banner_image_url
+  );
 
   const monogramLetter = storeName.trim().charAt(0).toUpperCase() || "F";
-
-  // Sequential editorial section numbering so indices never skip
-  let sectionNum = 0;
-  const nextIndex = () => {
-    sectionNum += 1;
-    return String(sectionNum).padStart(2, "0");
-  };
-  const categoriesIndex = displayedCategories.length > 0 ? nextIndex() : null;
-  const newArrivalsIndex = nextIndex();
-  const bestsellersIndex = displayedBestsellers.length > 0 ? nextIndex() : null;
-  const featuredIndex = displayedFeatured.length > 0 ? nextIndex() : null;
 
   // Dynamic marquee highlights derived from live store settings
   const codMinAdvance = Math.max(
@@ -244,13 +220,6 @@ export default async function HomePage() {
       : "NEW ARRIVALS LIVE",
     "CURATED EVERYDAY STYLE",
   ];
-
-  // Live category options for the interactive Style Discovery Wheel
-  const wheelOptions: StyleWheelOption[] = categories.slice(0, 6).map((cat) => ({
-    label: cat.name,
-    href: `/category/${cat.slug}`,
-    subtitle: `${cat.product_count} ${cat.product_count === 1 ? "piece" : "pieces"}`,
-  }));
 
   return (
     <div className="relative bg-bg-primary">
@@ -462,87 +431,49 @@ export default async function HomePage() {
       {/* 2. Signature Royal Blue Editorial Marquee Strip */}
       <EditorialMarquee items={marqueeItems} />
 
-      {/* 3. Shop by Category — The Wardrobe (only shown when active categories exist) */}
-      {displayedCategories.length > 0 && categoriesIndex ? (
-        <section className="bg-white py-14 lg:py-16">
-          <div className="spread-container">
-            <EditorialSectionHeader
-              index={categoriesIndex}
-              title="The Wardrobe"
-              subtitle="Curated collections across every department."
-              ctaLabel="View All"
-              ctaHref="/shop"
-            />
-
-            <div className={getCategoryGridClass(displayedCategories.length)}>
-              {displayedCategories.map((category) => (
-                <Link
-                  key={category.id}
-                  href={`/category/${category.slug}`}
-                  className="ffh-editorial-card group flex flex-col overflow-hidden rounded-xl border border-border-subtle bg-white p-2"
-                >
-                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-bg-secondary">
-                    <StoreImage
-                      src={category.image_url || category.banner_url}
-                      alt={category.name}
-                      fill
-                      sizes="(max-width: 640px) 50vw, 25vw"
-                      className="object-top transition-transform duration-500 ease-out group-hover:scale-[1.04]"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0B1736]/30 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-3">
-                    <div className="min-w-0">
-                      <h3 className="truncate font-editorial text-xl font-bold uppercase tracking-[0.02em] text-ink-primary transition-colors group-hover:text-accent">
-                        {category.name}
-                      </h3>
-                      <p className="spread-tabular mt-0.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-ink-muted">
-                        {category.product_count}{" "}
-                        {category.product_count === 1 ? "item" : "items"}
-                      </p>
-                    </div>
-                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent transition-all duration-150 group-hover:translate-x-0.5 group-hover:bg-accent group-hover:text-white">
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </div>
-        </section>
-      ) : null}
-
-      {/* 4. New Arrivals — Fresh Drops */}
-      <section
-        className={cn(
-          "py-14 lg:py-16",
-          displayedCategories.length > 0
-            ? "border-t border-border-subtle bg-bg-secondary/65"
-            : "bg-white"
-        )}
-      >
+      {/* 3. Listed Products — Direct Catalog Showcase */}
+      <section className="bg-white py-12 lg:py-16">
         <div className="spread-container">
-          <EditorialSectionHeader
-            index={newArrivalsIndex}
-            title="Fresh Arrivals"
-            subtitle="Latest seasonal additions straight to the catalogue."
-            ctaLabel="Shop New"
-            ctaHref="/shop?sort=newest"
+          <SectionHeader
+            title="Shop Products"
+            subtitle={
+              catalog.total > 0
+                ? `Explore ${catalog.total} ${catalog.total === 1 ? "style" : "styles"} currently available at ${storeName}.`
+                : `Latest additions to the ${storeName} catalogue.`
+            }
+            ctaLabel="View All"
+            ctaHref="/shop"
           />
 
-          {displayedNewArrivals.length > 0 ? (
-            <div className={getProductGridClass()}>
-              {displayedNewArrivals.map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  currency={currency}
-                />
-              ))}
-            </div>
+          {listedProducts.length > 0 ? (
+            <>
+              <div className={getProductGridClass()}>
+                {listedProducts.map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    currency={currency}
+                  />
+                ))}
+              </div>
+
+              {catalog.total > listedProducts.length ? (
+                <div className="mt-10 flex justify-center">
+                  <Link
+                    href="/shop"
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "lg",
+                      className:
+                        "h-11 rounded-lg border-accent/35 px-7 font-mono text-xs font-bold uppercase tracking-[0.12em] text-ink-primary hover:border-accent hover:bg-accent-soft hover:text-accent",
+                    })}
+                  >
+                    Browse All {catalog.total} Products
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </div>
+              ) : null}
+            </>
           ) : (
             <EmptyState
               compact
@@ -562,12 +493,11 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* 5. Best-Selling Products (strictly hidden when empty) */}
-      {displayedBestsellers.length > 0 && bestsellersIndex ? (
-        <section className="border-t border-border-subtle bg-white py-14 lg:py-16">
+      {/* 4. Best-Selling Products (strictly hidden when empty) */}
+      {displayedBestsellers.length > 0 ? (
+        <section className="border-t border-border-subtle bg-bg-secondary/65 py-12 lg:py-16">
           <div className="spread-container">
-            <EditorialSectionHeader
-              index={bestsellersIndex}
+            <SectionHeader
               title="Best-Selling Edits"
               subtitle={`Most-loved essentials chosen by ${storeName} shoppers.`}
               ctaLabel="View All"
@@ -583,12 +513,11 @@ export default async function HomePage() {
         </section>
       ) : null}
 
-      {/* 6. Featured Collection (strictly hidden when empty) */}
-      {displayedFeatured.length > 0 && featuredIndex ? (
-        <section className="border-t border-border-subtle bg-bg-secondary/65 py-14 lg:py-16">
+      {/* 5. Featured Collection (strictly hidden when empty) */}
+      {displayedFeatured.length > 0 ? (
+        <section className="border-t border-border-subtle bg-white py-12 lg:py-16">
           <div className="spread-container">
-            <EditorialSectionHeader
-              index={featuredIndex}
+            <SectionHeader
               title="Featured Collection"
               subtitle="Handpicked signature pieces tailored for every season."
               ctaLabel="Explore All"
@@ -604,64 +533,43 @@ export default async function HomePage() {
         </section>
       ) : null}
 
-      {/* 7. Interactive Style Discovery / Promotional Feature Box (Light White & Blue) */}
-      <section className="border-t border-border-subtle bg-white py-14 lg:py-16">
-        <div className="spread-container">
-          <div className="ffh-hero-frame relative overflow-hidden rounded-2xl border border-[#C7DAFA] bg-gradient-to-br from-[#F4F8FF] via-white to-[#E6F0FF]">
-            <div
-              aria-hidden="true"
-              className="ffh-blueprint-grid pointer-events-none absolute inset-0 opacity-70"
-            />
-            <div className="relative grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
-              <div className="flex flex-col justify-center space-y-5 p-7 sm:p-10 lg:col-span-7 lg:p-14">
-                <div className="inline-flex items-center gap-2.5">
-                  <span className="h-[2px] w-7 bg-accent" aria-hidden="true" />
-                  <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-accent">
-                    Curated Spotlight · Style Discovery
-                  </p>
-                </div>
-
-                {settings.promo_banner_title ? (
+      {/* 6. Promotional Banner (only rendered when owner configures custom promo banner + image) */}
+      {hasCustomPromoBanner ? (
+        <section className="border-t border-border-subtle bg-white py-12 lg:py-16">
+          <div className="spread-container">
+            <div className="ffh-hero-frame relative overflow-hidden rounded-2xl border border-[#C7DAFA] bg-gradient-to-br from-[#F4F8FF] via-white to-[#E6F0FF]">
+              <div
+                aria-hidden="true"
+                className="ffh-blueprint-grid pointer-events-none absolute inset-0 opacity-70"
+              />
+              <div className="relative grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+                <div className="flex flex-col justify-center space-y-5 p-7 sm:p-10 lg:col-span-7 lg:p-14">
                   <h2 className="font-editorial spread-balance text-3xl font-bold uppercase leading-[1.04] tracking-[0.02em] text-ink-primary sm:text-4xl lg:text-[46px]">
                     {settings.promo_banner_title}
                   </h2>
-                ) : (
-                  <h2 className="font-editorial spread-balance text-3xl font-bold uppercase leading-[1.06] tracking-[0.02em] text-ink-primary sm:text-4xl lg:text-[48px]">
-                    Spin Your{" "}
-                    <span className="inline-block rounded-md bg-accent px-2.5 py-0.5 text-white shadow-subtle">
-                      Signature
-                    </span>{" "}
-                    Look.
-                  </h2>
-                )}
 
-                <p className="spread-pretty max-w-lg font-serif text-base italic leading-relaxed text-ink-secondary sm:text-lg">
-                  {settings.promo_banner_description ||
-                    (settings.free_shipping_threshold > 0
-                      ? `Not sure where to start? Spin our live collection wheel or enjoy complimentary shipping on orders above ${formatCurrency(
-                          settings.free_shipping_threshold,
-                          currency
-                        )}.`
-                      : "Not sure what to wear next? Spin our live collection wheel to discover your next curated edit in seconds.")}
-                </p>
+                  {settings.promo_banner_description ? (
+                    <p className="spread-pretty max-w-lg font-serif text-base italic leading-relaxed text-ink-secondary sm:text-lg">
+                      {settings.promo_banner_description}
+                    </p>
+                  ) : null}
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <Link
-                    href={promoCtaHref}
-                    className={buttonVariants({
-                      variant: "primary",
-                      size: "lg",
-                      className:
-                        "h-11 rounded-lg px-6 font-mono text-xs font-bold uppercase tracking-[0.12em] shadow-[4px_4px_0px_rgba(15,38,92,0.18)] hover:-translate-y-0.5",
-                    })}
-                  >
-                    {settings.promo_banner_cta_label || "Explore the Collection"}
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <Link
+                      href={promoCtaHref}
+                      className={buttonVariants({
+                        variant: "primary",
+                        size: "lg",
+                        className:
+                          "h-11 rounded-lg px-6 font-mono text-xs font-bold uppercase tracking-[0.12em] shadow-[4px_4px_0px_rgba(15,38,92,0.18)] hover:-translate-y-0.5",
+                      })}
+                    >
+                      {settings.promo_banner_cta_label || "Explore the Collection"}
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  </div>
                 </div>
-              </div>
 
-              {settings.promo_banner_image_url ? (
                 <div className="relative aspect-[16/10] w-full p-4 lg:col-span-5 lg:aspect-auto lg:min-h-[340px] lg:p-6">
                   <div className="relative h-full min-h-[240px] w-full overflow-hidden rounded-xl border border-border-subtle bg-white shadow-editorial">
                     <StoreImage
@@ -673,15 +581,11 @@ export default async function HomePage() {
                     />
                   </div>
                 </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center border-t border-border-subtle/80 bg-white/55 px-6 py-9 lg:col-span-5 lg:border-l lg:border-t-0 lg:p-10">
-                  <StyleDiscoveryWheel options={wheelOptions} />
-                </div>
-              )}
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      ) : null}
 
       {/* 8. Recently Viewed Products (Client-hydrated from live DB) */}
       <RecentlyViewedSection />
