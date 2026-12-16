@@ -762,7 +762,14 @@ export function ProductForm({
     }
 
     const usedSkus = new Set<string>();
-    const skuBase = baseSku.trim() || slug.trim() || "SPD";
+    const skuBase = baseSku.trim() || slug.trim() || "FFH";
+
+    for (const v of variants) {
+      const preserved = existingByFingerprint.has(createAttributesFingerprint(v.attributes));
+      if (preserved && v.sku.trim()) {
+        usedSkus.add(v.sku.trim().toUpperCase());
+      }
+    }
 
     const nextVariants: EditableVariant[] = combos.map((attrs) => {
       const fp = createAttributesFingerprint(attrs);
@@ -946,6 +953,21 @@ export function ProductForm({
       return;
     }
 
+    for (const variant of variants) {
+      if (variant.sku.trim().length < 2) {
+        failValidation("Every variant requires a SKU of at least 2 characters.");
+        return;
+      }
+      const trimmedStock = variant.stock_quantity.trim();
+      const parsedStock = Number(trimmedStock);
+      if (!trimmedStock || !Number.isInteger(parsedStock) || parsedStock < 0) {
+        failValidation(
+          `Enter a valid non-negative whole number stock quantity for variant SKU "${variant.sku || variant.title}".`
+        );
+        return;
+      }
+    }
+
     if (duplicateCheck.duplicateSkus.length > 0) {
       failValidation(`Resolve duplicate variant SKUs: ${duplicateCheck.duplicateSkus.join(", ")}`);
       return;
@@ -1052,6 +1074,7 @@ export function ProductForm({
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
         product?: Product;
+        revalidationWarning?: string;
       };
 
       if (!res.ok) {
@@ -1060,7 +1083,7 @@ export function ProductForm({
 
       succeeded = true;
       toast({
-        variant: "success",
+        variant: data.revalidationWarning ? "warning" : "success",
         title:
           targetStatus === "published"
             ? "Product published"
@@ -1068,9 +1091,10 @@ export function ProductForm({
               ? "Product archived"
               : "Draft saved",
         description:
-          mode === "create"
+          data.revalidationWarning ||
+          (mode === "create"
             ? `"${name.trim()}" has been created and synced to the storefront.`
-            : `"${name.trim()}" has been updated and synced live.`,
+            : `"${name.trim()}" has been updated and synced live.`),
       });
 
       setArchiveConfirmOpen(false);
@@ -1087,8 +1111,8 @@ export function ProductForm({
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
     } finally {
+      submittingRef.current = false;
       if (!succeeded) {
-        submittingRef.current = false;
         setSubmittingAction(null);
       }
     }

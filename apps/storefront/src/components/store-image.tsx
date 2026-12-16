@@ -5,7 +5,13 @@ import Image from "next/image";
 import { ImageOff } from "lucide-react";
 import { cn } from "@spread/ui";
 
-const OPTIMIZED_HOSTS = new Set(["images.unsplash.com", "localhost", "127.0.0.1"]);
+const OPTIMIZED_HOSTS = new Set([
+  "famousfashionhub.in",
+  "www.famousfashionhub.in",
+  "images.unsplash.com",
+  "localhost",
+  "127.0.0.1",
+]);
 
 function isNextOptimizedSrc(src: string): boolean {
   if (src.startsWith("/")) return true;
@@ -53,24 +59,10 @@ export function StoreImage({
   placeholderClassName,
 }: StoreImageProps) {
   const [errored, setErrored] = React.useState(false);
-  // Priority (LCP / above-the-fold) images render immediately visible so the
-  // browser paints LCP as soon as bytes arrive without waiting for React hydration.
-  const [loaded, setLoaded] = React.useState(priority);
-  const imgRef = React.useRef<HTMLImageElement | null>(null);
 
   React.useEffect(() => {
     setErrored(false);
-    if (priority) {
-      setLoaded(true);
-      return;
-    }
-    const img = imgRef.current;
-    if (img && img.complete && img.naturalWidth > 0) {
-      setLoaded(true);
-    } else {
-      setLoaded(false);
-    }
-  }, [src, priority]);
+  }, [src]);
 
   if (!src || errored) {
     return (
@@ -90,9 +82,6 @@ export function StoreImage({
   const unoptimized = !isNextOptimizedSrc(src);
   const imageClassName = cn(
     "object-cover",
-    priority
-      ? "opacity-100"
-      : cn("transition-opacity duration-200", loaded ? "opacity-100" : "opacity-0"),
     OBJECT_POSITION_CLASS[objectPosition],
     className
   );
@@ -100,7 +89,6 @@ export function StoreImage({
   if (fill) {
     return (
       <Image
-        ref={imgRef}
         src={src}
         alt={alt}
         fill
@@ -110,7 +98,6 @@ export function StoreImage({
         decoding={priority ? "sync" : "async"}
         fetchPriority={priority ? "high" : undefined}
         unoptimized={unoptimized}
-        onLoad={() => setLoaded(true)}
         onError={() => setErrored(true)}
         className={imageClassName}
       />
@@ -119,7 +106,6 @@ export function StoreImage({
 
   return (
     <Image
-      ref={imgRef}
       src={src}
       alt={alt}
       width={width ?? 600}
@@ -130,7 +116,6 @@ export function StoreImage({
       decoding={priority ? "sync" : "async"}
       fetchPriority={priority ? "high" : undefined}
       unoptimized={unoptimized}
-      onLoad={() => setLoaded(true)}
       onError={() => setErrored(true)}
       className={imageClassName}
     />

@@ -110,7 +110,7 @@ export function BrandLogo({
         >
           <span
             className={cn(
-              "whitespace-nowrap font-display font-semibold uppercase leading-none",
+              "truncate whitespace-nowrap font-display font-semibold uppercase leading-none",
               inverted ? "text-white" : "text-ink-primary",
               styles.wordmark
             )}

@@ -426,7 +426,7 @@ export async function PATCH(
     ...(categories ?? []).map((c) => `/category/${c.slug}`),
   ];
 
-  await revalidateStorefront({
+  const reval = await revalidateStorefront({
     paths: extraPaths,
     productId: updatedProduct.id,
     productSlug: updatedProduct.slug,
@@ -445,6 +445,12 @@ export async function PATCH(
       ...updatedProduct,
       cost_price: input.cost_price ?? null,
     },
+    ...(reval.ok
+      ? {}
+      : {
+          revalidationWarning:
+            "Product saved, but storefront cache refresh timed out. Changes will sync shortly.",
+        }),
   });
 }
 

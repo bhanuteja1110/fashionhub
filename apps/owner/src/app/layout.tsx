@@ -44,12 +44,12 @@ export default function RootLayout({
       <body className="min-h-screen bg-bg-secondary font-sans text-ink-primary antialiased">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:inline-flex focus:items-center focus:rounded-md focus:bg-[#111318] focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-white focus:shadow-elevated focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:inline-flex focus:items-center focus:rounded-md focus:bg-accent focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-white focus:shadow-elevated focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2"
         >
           Skip to main content
         </a>
         <Providers>{children}</Providers>
-        <Analytics />
+        {process.env.VERCEL === "1" ? <Analytics /> : null}
       </body>
     </html>
   );

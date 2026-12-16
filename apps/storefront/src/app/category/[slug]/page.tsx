@@ -107,17 +107,17 @@ export default async function CategoryPage({
         <div className="spread-container py-8 lg:py-12">
           <nav
             aria-label="Breadcrumb"
-            className="mb-4 flex items-center gap-1.5 text-xs text-ink-secondary"
+            className="mb-4 flex flex-wrap items-center gap-1.5 text-xs text-ink-secondary"
           >
             <Link href="/" className="hover:text-ink-primary">
               Home
             </Link>
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <Link href="/shop" className="hover:text-ink-primary">
               Shop
             </Link>
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="font-medium text-ink-primary">{category.name}</span>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate font-medium text-ink-primary">{category.name}</span>
           </nav>
 
           <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">

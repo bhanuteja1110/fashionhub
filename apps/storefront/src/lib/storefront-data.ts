@@ -213,6 +213,47 @@ async function hydrateProducts(
   });
 }
 
+function normalizeStoreSettingsRow(data: StoreSettings | null): StoreSettings {
+  if (!data) return DEFAULT_STORE_SETTINGS;
+
+  return {
+    ...DEFAULT_STORE_SETTINGS,
+    ...data,
+    tax_configuration: {
+      ...DEFAULT_STORE_SETTINGS.tax_configuration,
+      ...(data.tax_configuration ?? {}),
+    },
+    payment_settings: {
+      ...DEFAULT_STORE_SETTINGS.payment_settings,
+      ...(data.payment_settings ?? {}),
+    },
+    faq_items: Array.isArray(data.faq_items) ? data.faq_items : [],
+    social_links: data.social_links ?? {},
+  };
+}
+
+export async function getStoreSettingsUncached(): Promise<StoreSettings> {
+  if (!isSupabaseConfigured()) return DEFAULT_STORE_SETTINGS;
+
+  const supabase = getPublicSupabaseClient();
+  if (!supabase) return DEFAULT_STORE_SETTINGS;
+
+  try {
+    const { data, error } = await supabase
+      .from("store_settings")
+      .select("*")
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      return DEFAULT_STORE_SETTINGS;
+    }
+    return normalizeStoreSettingsRow((data as StoreSettings | null) ?? null);
+  } catch {
+    return DEFAULT_STORE_SETTINGS;
+  }
+}
+
 const getCachedStoreSettings = unstable_cache(
   async (): Promise<StoreSettings> => {
     const supabase = getPublicSupabaseClient();
@@ -227,22 +268,7 @@ const getCachedStoreSettings = unstable_cache(
     if (error) {
       throw new Error(error.message || "Failed to load store settings.");
     }
-    if (!data) return DEFAULT_STORE_SETTINGS;
-
-    return {
-      ...DEFAULT_STORE_SETTINGS,
-      ...data,
-      tax_configuration: {
-        ...DEFAULT_STORE_SETTINGS.tax_configuration,
-        ...(data.tax_configuration ?? {}),
-      },
-      payment_settings: {
-        ...DEFAULT_STORE_SETTINGS.payment_settings,
-        ...(data.payment_settings ?? {}),
-      },
-      faq_items: Array.isArray(data.faq_items) ? data.faq_items : [],
-      social_links: data.social_links ?? {},
-    };
+    return normalizeStoreSettingsRow((data as StoreSettings | null) ?? null);
   },
   ["storefront:store-settings"],
   {
@@ -623,7 +649,7 @@ async function fetchPublishedProductsUncached(
     };
   }
 
-  const { data: rawProducts, error } = await query;
+  const { data: rawProducts, error } = await query.limit(500);
   if (error) {
     throw new Error(error.message || "Failed to load published products.");
   }

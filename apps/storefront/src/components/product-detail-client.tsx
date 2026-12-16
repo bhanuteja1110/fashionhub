@@ -18,9 +18,11 @@ import {
   ZoomIn,
 } from "lucide-react";
 import {
+  extractAttributeKeys,
   formatCurrency,
   getEffectiveVariantPrice,
   getGalleryImagesForColor,
+  getValuesForAttribute,
   getVariantColorValue,
   getVariantStockStatus,
   isColorAttributeKey,
@@ -48,10 +50,6 @@ import {
 import type { StorefrontProduct } from "@/lib/types";
 import { useCartWishlist } from "./cart-wishlist-provider";
 import { triggerNavigationProgress } from "./navigation-progress";
-import {
-  extractAttributeKeys,
-  getValuesForAttribute,
-} from "./quick-view-modal";
 import { StoreImage } from "./store-image";
 
 export interface ProductDetailClientProps {

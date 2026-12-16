@@ -232,10 +232,10 @@ function ProductCardInner({
 
           {/* Desktop Quick View hover trigger */}
           <div className="hidden sm:block sm:absolute sm:inset-x-2 sm:bottom-2 sm:opacity-0 sm:transition-all sm:duration-200 sm:translate-y-1 sm:group-hover:translate-y-0 sm:group-hover:opacity-100 sm:focus-within:translate-y-0 sm:focus-within:opacity-100">
-            <button
+              <button
               type="button"
               onClick={handleOpenQuickView}
-              className="ffh-glass-surface inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-accent/25 px-2.5 font-mono text-[10.5px] font-bold uppercase tracking-[0.07em] text-ink-primary transition-all duration-150 hover:border-accent hover:bg-accent hover:text-white active:scale-[0.98]"
+              className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-accent/25 bg-white/95 px-2.5 font-mono text-[10.5px] font-bold uppercase tracking-[0.07em] text-ink-primary shadow-subtle transition-all duration-150 hover:border-accent hover:bg-accent hover:text-white active:scale-[0.98]"
             >
               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
               Quick View
@@ -324,7 +324,7 @@ function ProductCardInner({
               disabled={stockStatus === "out_of_stock" || addingDirect}
               onClick={() => void handleCardCartAction()}
               className={cn(
-                "inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-all duration-150 active:scale-[0.98] sm:h-8.5",
+                "inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border text-xs font-semibold transition-all duration-150 active:scale-[0.98]",
                 stockStatus === "out_of_stock"
                   ? "cursor-not-allowed border-border-subtle bg-bg-secondary text-ink-muted"
                   : "border-accent/20 bg-accent-soft/75 text-accent hover:border-accent hover:bg-accent hover:text-white disabled:opacity-60"
@@ -341,7 +341,7 @@ function ProductCardInner({
                 <>
                   <ShoppingBag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span className="truncate">
-                    {singleDirectVariant ? "Add to Cart" : "Add to Cart"}
+                    {singleDirectVariant ? "Add to Cart" : "Select Options"}
                   </span>
                 </>
               )}

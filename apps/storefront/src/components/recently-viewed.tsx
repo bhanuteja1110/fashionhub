@@ -86,7 +86,8 @@ export function RecentlyViewedSection({
     const load = async () => {
       try {
         const res = await fetch(
-          `/api/products/by-slugs?slugs=${encodeURIComponent(slugs.join(","))}`
+          `/api/products/by-slugs?slugs=${encodeURIComponent(slugs.join(","))}`,
+          { cache: "no-store" }
         );
         if (!res.ok) return;
         const data = (await res.json().catch(() => ({}))) as {

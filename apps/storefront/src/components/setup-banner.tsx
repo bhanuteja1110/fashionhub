@@ -6,8 +6,8 @@ export function SetupBanner() {
       <div className="spread-container py-2.5">
         <Alert
           variant="info"
-          title="Storefront backend setup required"
-          description="Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY in your environment to connect live Famous Fashion Hub catalogue, cart, accounts, and checkout."
+          title="Storefront temporarily in setup mode"
+          description="Our catalog, accounts, and checkout services are being prepared. Please check back shortly."
           className="py-2.5"
         />
       </div>

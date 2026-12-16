@@ -129,27 +129,13 @@ export async function POST(request: NextRequest) {
   const coupon = (couponData as Coupon | null) ?? null;
 
   let customerRedemptions = 0;
-  if (coupon) {
-    let targetUserId: string | null = user?.id ?? null;
-    if (!targetUserId && parsed.data.guest_email && adminClient) {
-      const { data: existingProfile } = await adminClient
-        .from("profiles")
-        .select("id")
-        .ilike("email", parsed.data.guest_email)
-        .limit(1)
-        .maybeSingle();
-      targetUserId = existingProfile?.id ?? null;
-    }
-
-    if (targetUserId) {
-      const redemptionClient = user ? supabase : (adminClient ?? supabase);
-      const { count } = await redemptionClient
-        .from("coupon_redemptions")
-        .select("id", { count: "exact", head: true })
-        .eq("coupon_id", coupon.id)
-        .eq("user_id", targetUserId);
-      customerRedemptions = count ?? 0;
-    }
+  if (coupon && user?.id) {
+    const { count } = await supabase
+      .from("coupon_redemptions")
+      .select("id", { count: "exact", head: true })
+      .eq("coupon_id", coupon.id)
+      .eq("user_id", user.id);
+    customerRedemptions = count ?? 0;
   }
 
   const result = validateCoupon({
@@ -161,7 +147,7 @@ export async function POST(request: NextRequest) {
   if (!result.valid) {
     return NextResponse.json(
       { valid: false, code: result.code, error: result.reason },
-      { status: 400 }
+      { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
 
@@ -177,16 +163,19 @@ export async function POST(request: NextRequest) {
     taxConfig: settings.tax_configuration,
   });
 
-  return NextResponse.json({
-    valid: true,
-    coupon: {
-      code: result.coupon.code,
-      discount_type: result.coupon.discount_type,
-      discount_value: result.coupon.discount_value,
-      minimum_purchase: result.coupon.minimum_purchase,
-      maximum_discount: result.coupon.maximum_discount,
+  return NextResponse.json(
+    {
+      valid: true,
+      coupon: {
+        code: result.coupon.code,
+        discount_type: result.coupon.discount_type,
+        discount_value: result.coupon.discount_value,
+        minimum_purchase: result.coupon.minimum_purchase,
+        maximum_discount: result.coupon.maximum_discount,
+      },
+      discountAmount: result.discountAmount,
+      totals,
     },
-    discountAmount: result.discountAmount,
-    totals,
-  });
+    { headers: PRIVATE_NO_STORE_HEADERS }
+  );
 }

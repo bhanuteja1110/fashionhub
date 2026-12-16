@@ -149,7 +149,7 @@ export default async function RootLayout({
             <SiteFooter settings={settings} categories={categories} />
           </div>
         </StorefrontProviders>
-        <Analytics />
+        {process.env.VERCEL === "1" ? <Analytics /> : null}
       </body>
     </html>
   );

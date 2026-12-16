@@ -197,8 +197,8 @@ export function LoginForm() {
       {!configured ? (
         <Alert
           variant="info"
-          title="Setup pending"
-          description="Configure Supabase environment variables to enable sign-in."
+          title="Sign-in temporarily unavailable"
+          description="Account sign-in is temporarily unavailable. Please try again shortly."
         />
       ) : null}
 
@@ -375,8 +375,8 @@ export function RegisterForm() {
       {!configured ? (
         <Alert
           variant="info"
-          title="Setup pending"
-          description="Configure Supabase environment variables to enable registration."
+          title="Registration temporarily unavailable"
+          description="Account registration is temporarily unavailable. Please try again shortly."
         />
       ) : null}
 

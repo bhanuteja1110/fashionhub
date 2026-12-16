@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { formatCurrency } from "@spread/shared";
 import { buttonVariants, EmptyState } from "@spread/ui";
-import { CrackerFireworksOverlay } from "@/components/cracker-fireworks";
+import { LazyCrackerFireworks } from "@/components/cracker-fireworks-lazy";
 import { EditorialMarquee } from "@/components/editorial-marquee";
 import { NewsletterForm } from "@/components/newsletter-form";
 import { ProductCard } from "@/components/product-card";
@@ -233,7 +233,7 @@ export default async function HomePage() {
   return (
     <div className="relative bg-bg-primary">
       {/* Light-theme Festive Cracker Fireworks Overlay + Interactive Brand Seal */}
-      <CrackerFireworksOverlay storeName={storeName} />
+      <LazyCrackerFireworks storeName={storeName} />
 
       {/* 1. Framed Editorial White & Royal Blue Hero */}
       <section className="bg-gradient-to-b from-[#F4F8FF]/70 via-white to-white py-6 sm:py-8 lg:py-10">

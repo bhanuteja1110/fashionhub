@@ -26,7 +26,7 @@ export default function OwnerError({
             Something went wrong
           </h2>
           <p className="mt-1.5 text-sm text-ink-secondary">
-            {error.message || "An unexpected error occurred while loading the owner dashboard."}
+            We could not load this dashboard view right now. Please try again or refresh the page.
           </p>
           <Button
             className="mt-5"

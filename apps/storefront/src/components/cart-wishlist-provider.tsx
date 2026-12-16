@@ -119,6 +119,7 @@ export function CartWishlistProvider({
   }, [isAuthenticated]);
 
   const mergeInFlightRef = React.useRef<Promise<void> | null>(null);
+  const refreshInFlightRef = React.useRef<Promise<void> | null>(null);
   const inFlightCartRef = React.useRef<Set<string>>(new Set());
   const inFlightWishlistRef = React.useRef<Set<string>>(new Set());
 
@@ -264,50 +265,60 @@ export function CartWishlistProvider({
 
   const refreshCart = React.useCallback(async () => {
     if (!isSupabaseConfigured()) return;
-    setIsLoadingCart(true);
-    try {
-      const res = await fetch("/api/cart", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = (await res.json()) as {
-        authenticated: boolean;
-        items: HydratedCartItem[];
-      };
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
+    }
 
-      setIsAuthenticated(data.authenticated);
+    const runRefresh = (async () => {
+      setIsLoadingCart(true);
+      try {
+        const res = await fetch("/api/cart", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          authenticated: boolean;
+          items: HydratedCartItem[];
+        };
 
-      if (data.authenticated) {
-        const guestEntries = readGuestCart();
-        if (guestEntries.length > 0) {
-          await mergeGuestCartIntoServer();
-          const refreshed = await fetch("/api/cart", { cache: "no-store" });
-          if (refreshed.ok) {
-            const refreshedData = (await refreshed.json()) as {
-              items: HydratedCartItem[];
-            };
-            const nextItems = refreshedData.items ?? [];
-            itemsRef.current = nextItems;
-            setItems(nextItems);
-            return;
+        setIsAuthenticated(data.authenticated);
+
+        if (data.authenticated) {
+          const guestEntries = readGuestCart();
+          if (guestEntries.length > 0) {
+            await mergeGuestCartIntoServer();
+            const refreshed = await fetch("/api/cart", { cache: "no-store" });
+            if (refreshed.ok) {
+              const refreshedData = (await refreshed.json()) as {
+                items: HydratedCartItem[];
+              };
+              const nextItems = refreshedData.items ?? [];
+              itemsRef.current = nextItems;
+              setItems(nextItems);
+              return;
+            }
+          }
+          const nextItems = data.items ?? [];
+          itemsRef.current = nextItems;
+          setItems(nextItems);
+        } else {
+          setWishlistIds([]);
+          const guestEntries = readGuestCart();
+          if (guestEntries.length > 0) {
+            await hydrateGuestEntries(guestEntries);
+          } else {
+            itemsRef.current = [];
+            setItems([]);
           }
         }
-        const nextItems = data.items ?? [];
-        itemsRef.current = nextItems;
-        setItems(nextItems);
-      } else {
-        setWishlistIds([]);
-        const guestEntries = readGuestCart();
-        if (guestEntries.length > 0) {
-          await hydrateGuestEntries(guestEntries);
-        } else {
-          itemsRef.current = [];
-          setItems([]);
-        }
+      } catch {
+        // Ignore transient refresh failure
+      } finally {
+        setIsLoadingCart(false);
+        refreshInFlightRef.current = null;
       }
-    } catch {
-      // Ignore transient refresh failure
-    } finally {
-      setIsLoadingCart(false);
-    }
+    })();
+
+    refreshInFlightRef.current = runRefresh;
+    return runRefresh;
   }, [hydrateGuestEntries, mergeGuestCartIntoServer]);
 
   const refreshWishlist = React.useCallback(async () => {
@@ -404,8 +415,8 @@ export function CartWishlistProvider({
       if (!isSupabaseConfigured()) {
         toast({
           variant: "warning",
-          title: "Backend not configured",
-          description: "Connect Supabase to enable cart and checkout.",
+          title: "Service temporarily unavailable",
+          description: "Shopping cart is temporarily unavailable. Please try again shortly.",
         });
         return false;
       }
@@ -782,8 +793,8 @@ export function CartWishlistProvider({
       if (!isSupabaseConfigured()) {
         toast({
           variant: "warning",
-          title: "Backend not configured",
-          description: "Connect Supabase to save items to your wishlist.",
+          title: "Service temporarily unavailable",
+          description: "Wishlist is temporarily unavailable. Please try again shortly.",
         });
         return false;
       }

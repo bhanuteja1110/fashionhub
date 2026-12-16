@@ -13,17 +13,44 @@ const VALID_EMAIL_OTP_TYPES = new Set<EmailOtpType>([
 ]);
 
 function resolveCallbackOrigin(request: NextRequest): string {
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
-  if (forwardedHost && !/^localhost(:\d+)?$|^127\.0\.0\.1(:\d+)?$/i.test(forwardedHost)) {
+  const configuredStoreUrl = getStoreUrl();
+  const allowedHosts = new Set<string>();
+  try {
+    const storeHost = new URL(configuredStoreUrl).host.toLowerCase();
+    allowedHosts.add(storeHost);
+    allowedHosts.add(storeHost.replace(/^www\./, ""));
+    allowedHosts.add(`www.${storeHost.replace(/^www\./, "")}`);
+  } catch {
+    // Ignore malformed fallback URL
+  }
+  if (process.env.VERCEL_URL) {
+    allowedHosts.add(process.env.VERCEL_URL.toLowerCase());
+  }
+
+  const forwardedHost = request.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  const forwardedProto =
+    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() === "http"
+      ? "http"
+      : "https";
+
+  if (
+    forwardedHost &&
+    /^[a-z0-9.-]+(:\d+)?$/i.test(forwardedHost) &&
+    allowedHosts.has(forwardedHost)
+  ) {
     return `${forwardedProto}://${forwardedHost}`;
   }
+
   const reqOrigin = request.nextUrl.origin;
   if (
     process.env.VERCEL === "1" &&
     /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(reqOrigin)
   ) {
-    return getStoreUrl();
+    return configuredStoreUrl;
   }
   return reqOrigin;
 }

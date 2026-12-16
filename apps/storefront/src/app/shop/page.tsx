@@ -17,7 +17,11 @@ export const metadata: Metadata = {
     canonical: "/shop",
   },
   openGraph: {
+    title: "Shop All | Famous Fashion Hub",
+    description:
+      "Browse the full Famous Fashion Hub collection with live stock availability, filters, and search.",
     url: "/shop",
+    type: "website",
   },
 };
 
@@ -92,7 +96,7 @@ export default async function ShopPage({
           {heading}
         </h1>
         <p className="mt-1.5 text-sm text-ink-secondary">
-          Real-time inventory and curated releases across every Famous Fashion Hub category.
+          Curated styles and new arrivals across every Famous Fashion Hub collection.
         </p>
       </div>
 

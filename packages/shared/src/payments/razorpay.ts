@@ -29,6 +29,19 @@ export interface RazorpayOrderResponse {
   created_at: number;
 }
 
+export interface RazorpayOrderPaymentEntity {
+  id: string;
+  order_id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  method?: string | null;
+  captured?: boolean;
+  error_description?: string | null;
+  error_reason?: string | null;
+  created_at?: number;
+}
+
 export interface VerifyPaymentSignatureInput {
   razorpayOrderId: string;
   razorpayPaymentId: string;
@@ -107,21 +120,34 @@ export async function createRazorpayOrder(
   const receipt = input.receipt.trim().slice(0, 40);
   const currency = (input.currency || "INR").trim().toUpperCase();
   const authHeader = Buffer.from(`${keyId}:${keySecret}`, "utf8").toString("base64");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15_000);
 
-  const response = await fetch(`${RAZORPAY_API_BASE}/orders`, {
-    method: "POST",
-    headers: {
-      Authorization: `Basic ${authHeader}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      amount: amountMinor,
-      currency,
-      receipt,
-      notes: input.notes ?? {},
-    }),
-    cache: "no-store",
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${RAZORPAY_API_BASE}/orders`, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${authHeader}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        amount: amountMinor,
+        currency,
+        receipt,
+        notes: input.notes ?? {},
+      }),
+      cache: "no-store",
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error("Payment gateway request timed out. Please try again.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
 
   if (!response.ok) {
     let errorMessage = `Razorpay order creation failed with HTTP ${response.status}`;
@@ -139,6 +165,63 @@ export async function createRazorpayOrder(
   }
 
   return (await response.json()) as RazorpayOrderResponse;
+}
+
+/**
+ * Fetches payments attempted against an existing Razorpay Order ID from Razorpay's API.
+ * Used for server-side payment reconciliation during uncertain/interrupted checkouts.
+ */
+export async function fetchRazorpayOrderPayments(
+  razorpayOrderId: string
+): Promise<RazorpayOrderPaymentEntity[]> {
+  if (typeof window !== "undefined") {
+    throw new Error("fetchRazorpayOrderPayments() can only be called on the server.");
+  }
+
+  const cleanOrderId = razorpayOrderId.trim();
+  if (!cleanOrderId) return [];
+
+  if (!isRazorpayConfigured()) {
+    throw new Error(
+      "Razorpay credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured on the server."
+    );
+  }
+
+  const env = getServerEnv();
+  const authHeader = Buffer.from(`${env.razorpayKeyId}:${env.razorpayKeySecret}`, "utf8").toString(
+    "base64"
+  );
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8_000);
+
+  let response: Response;
+  try {
+    response = await fetch(
+      `${RAZORPAY_API_BASE}/orders/${encodeURIComponent(cleanOrderId)}/payments`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Basic ${authHeader}`,
+        },
+        cache: "no-store",
+        signal: controller.signal,
+      }
+    );
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error("Payment status check timed out. Please try again.");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  if (!response.ok) {
+    throw new Error(`Unable to verify Razorpay order status (HTTP ${response.status}).`);
+  }
+
+  const payload = (await response.json()) as { items?: RazorpayOrderPaymentEntity[] };
+  return Array.isArray(payload.items) ? payload.items : [];
 }
 
 /**

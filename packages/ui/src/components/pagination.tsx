@@ -107,7 +107,7 @@ export function Pagination({
       ) : null}
 
       {safeTotalPages > 1 ? (
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center justify-center gap-1">
           <button
             type="button"
             disabled={disabled || currentPage <= 1}
@@ -156,7 +156,7 @@ export function Pagination({
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1",
                     "disabled:pointer-events-none disabled:opacity-50",
                     isCurrent
-                      ? "border border-[#111318] bg-[#111318] text-white shadow-subtle"
+                      ? "border border-accent bg-accent text-white shadow-subtle"
                       : "border border-transparent text-ink-primary hover:bg-bg-secondary"
                   )}
                 >

@@ -4,8 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Minus, Plus, ShoppingBag } from "lucide-react";
 import {
+  extractAttributeKeys,
   formatCurrency,
   getEffectiveVariantPrice,
+  getValuesForAttribute,
   getVariantColorValue,
   getVariantStockStatus,
   isColorAttributeKey,
@@ -14,7 +16,6 @@ import {
   resolveColorSwatchHex,
   resolveImageForColor,
 } from "@spread/shared/domain";
-import type { ProductVariant } from "@spread/shared/types";
 import { Badge, Button, cn, Dialog } from "@spread/ui";
 import type { StorefrontProduct } from "@/lib/types";
 import { useCartWishlist } from "./cart-wishlist-provider";
@@ -25,28 +26,6 @@ export interface QuickViewModalProps {
   open: boolean;
   onClose: () => void;
   initialColor?: string | null;
-}
-
-export function extractAttributeKeys(variants: ProductVariant[]): string[] {
-  const keySet = new Set<string>();
-  for (const variant of variants) {
-    for (const key of Object.keys(variant.attributes ?? {})) {
-      if (key.trim()) keySet.add(key);
-    }
-  }
-  return Array.from(keySet);
-}
-
-export function getValuesForAttribute(
-  variants: ProductVariant[],
-  key: string
-): string[] {
-  const values = new Set<string>();
-  for (const variant of variants) {
-    const val = variant.attributes?.[key];
-    if (val) values.add(val);
-  }
-  return Array.from(values);
 }
 
 export function QuickViewModal({

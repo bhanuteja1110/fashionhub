@@ -2,10 +2,17 @@ import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createRazorpayOrder,
+  fetchRazorpayOrderPayments,
   getPublicRazorpayKeyId,
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature,
 } from "@spread/shared/payments";
+import {
+  extractAttributeKeys,
+  formatPhoneForRazorpay,
+  getValuesForAttribute,
+} from "@spread/shared/domain";
+import { shippingAddressSnapshotSchema } from "@spread/shared/schemas";
 import {
   sendEmailNotification,
   sendLowStockOwnerAlert,
@@ -487,5 +494,74 @@ describe("Environment configuration placeholder detection", () => {
     expect(isSupabaseAdminConfigured()).toBe(false);
     expect(isRazorpayConfigured()).toBe(false);
     expect(isEmailConfigured()).toBe(false);
+  });
+
+  it("normalizes Razorpay checkout phone numbers and rejects digitless punctuation", () => {
+    expect(formatPhoneForRazorpay("98765 43210")).toBe("+919876543210");
+    expect(formatPhoneForRazorpay("+91 98765-43210")).toBe("+919876543210");
+    expect(formatPhoneForRazorpay("---")).toBe("");
+
+    const badAddress = shippingAddressSnapshotSchema.safeParse({
+      full_name: "Test Shopper",
+      phone: "-------",
+      address_line_1: "123 Market Road",
+      city: "Bengaluru",
+      state: "Karnataka",
+      postal_code: "560001",
+      country: "India",
+    });
+    expect(badAddress.success).toBe(false);
+
+    const goodAddress = shippingAddressSnapshotSchema.safeParse({
+      full_name: "Test Shopper",
+      phone: "+91 98765 43210",
+      address_line_1: "123 Market Road",
+      city: "Bengaluru",
+      state: "Karnataka",
+      postal_code: "560001",
+      country: "India",
+    });
+    expect(goodAddress.success).toBe(true);
+  });
+
+  it("fetches Razorpay order payments with Basic auth for reconciliation", async () => {
+    process.env.RAZORPAY_KEY_ID = "rzp_test_demo";
+    process.env.RAZORPAY_KEY_SECRET = "rzp_secret_demo";
+
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        items: [
+          {
+            id: "pay_reconciled_1",
+            order_id: "order_reconciled_1",
+            amount: 149900,
+            currency: "INR",
+            status: "captured",
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const items = await fetchRazorpayOrderPayments("order_reconciled_1");
+    expect(items).toHaveLength(1);
+    expect(items[0]?.id).toBe("pay_reconciled_1");
+    expect(items[0]?.status).toBe("captured");
+
+    const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.razorpay.com/v1/orders/order_reconciled_1/payments");
+    const expectedAuth = Buffer.from("rzp_test_demo:rzp_secret_demo", "utf8").toString("base64");
+    expect((init.headers as Record<string, string>).Authorization).toBe(`Basic ${expectedAuth}`);
+  });
+
+  it("extracts variant attribute keys and distinct values cleanly", () => {
+    const sampleVariants = [
+      { attributes: { Size: "M", Color: "Royal Blue" } },
+      { attributes: { Size: "L", Color: "Ivory" } },
+    ] as Parameters<typeof extractAttributeKeys>[0];
+
+    expect(extractAttributeKeys(sampleVariants)).toEqual(["Size", "Color"]);
+    expect(getValuesForAttribute(sampleVariants, "Size")).toEqual(["M", "L"]);
   });
 });

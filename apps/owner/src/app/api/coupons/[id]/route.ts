@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { couponSchema, couponUpdateSchema } from "@spread/shared";
 import { requireOwnerApi } from "@/lib/owner-auth";
+
+const couponIdSchema = z.string().uuid("Invalid coupon identifier.");
 
 export async function PATCH(
   request: Request,
@@ -10,6 +13,9 @@ export async function PATCH(
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
+  if (!couponIdSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Invalid coupon identifier." }, { status: 400 });
+  }
 
   let body: unknown;
   try {
@@ -106,12 +112,13 @@ export async function DELETE(
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
+  if (!couponIdSchema.safeParse(id).success) {
+    return NextResponse.json({ error: "Invalid coupon identifier." }, { status: 400 });
+  }
+
   const { error } = await auth.supabase.from("coupons").delete().eq("id", id);
   if (error) {
-    return NextResponse.json(
-      { error: error.message || "Failed to delete coupon." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Failed to delete coupon." }, { status: 400 });
   }
 
   return NextResponse.json({ deleted: true, id });

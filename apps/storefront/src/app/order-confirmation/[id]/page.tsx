@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { CheckCircle2, Package, Truck } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock, Package, Truck } from "lucide-react";
 import {
   createSupabaseAdminClient,
   formatCurrency,
@@ -11,6 +11,7 @@ import {
   PAYMENT_METHOD_LABELS,
 } from "@spread/shared";
 import { Alert, buttonVariants } from "@spread/ui";
+import { PaymentStatusChecker } from "@/components/payment-status-checker";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/status-badges";
 import { StoreImage } from "@/components/store-image";
 import {
@@ -72,26 +73,59 @@ export default async function OrderConfirmationPage({
   const partialCod = isPartialCodOrder(order);
   const codAdvanceAmount = Number(order.cod_advance_amount ?? 0);
   const codBalanceAmount = Number(order.cod_balance_amount ?? 0);
+  const isCancelled = order.order_status === "cancelled";
+  const isAwaitingOnlinePayment =
+    !isCancelled &&
+    (order.payment_method === "razorpay" || partialCod) &&
+    order.payment_status === "pending";
+
+  const statusHeading = isCancelled
+    ? {
+        eyebrow: "Order Cancelled",
+        eyebrowClass: "text-[#B91C1C]",
+        badgeClass: "border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]",
+        title: `Order ${order.order_number} was not completed`,
+        subtitle: `Status for order ${order.order_number} is currently cancelled.`,
+        icon: <AlertCircle className="h-6 w-6" aria-hidden="true" />,
+      }
+    : isAwaitingOnlinePayment
+      ? {
+          eyebrow: "Payment Pending",
+          eyebrowClass: "text-[#B45309]",
+          badgeClass: "border-[#FDE68A] bg-[#FFFBEB] text-[#D97706]",
+          title: `Awaiting confirmation, ${order.customer_name_snapshot}`,
+          subtitle: `Order ${order.order_number} is reserved while we confirm your online payment.`,
+          icon: <Clock className="h-6 w-6" aria-hidden="true" />,
+        }
+      : {
+          eyebrow: "Order Confirmed",
+          eyebrowClass: "text-[#15803D]",
+          badgeClass: "border-[#BBF7D0] bg-[#F0FDF4] text-[#16A34A]",
+          title: `Thank you, ${order.customer_name_snapshot}`,
+          subtitle: `Order ${order.order_number} has been confirmed.`,
+          icon: <CheckCircle2 className="h-6 w-6" aria-hidden="true" />,
+        };
 
   return (
     <div className="spread-container max-w-4xl py-10 lg:py-14">
       <div className="rounded-2xl border border-[#C7DAFA] bg-bg-primary p-6 shadow-floating ring-1 ring-inset ring-white/80 sm:p-8">
         <div className="flex flex-col items-start gap-4 border-b border-border-subtle pb-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3.5">
-            <div className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#BBF7D0] bg-[#F0FDF4] text-[#16A34A]">
-              <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+            <div
+              className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border ${statusHeading.badgeClass}`}
+            >
+              {statusHeading.icon}
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#15803D]">
-                Order Confirmed
+              <p
+                className={`text-xs font-semibold uppercase tracking-[0.08em] ${statusHeading.eyebrowClass}`}
+              >
+                {statusHeading.eyebrow}
               </p>
               <h1 className="mt-1 font-display spread-balance text-2xl font-semibold tracking-[-0.03em] text-ink-primary">
-                Thank you, {order.customer_name_snapshot}
+                {statusHeading.title}
               </h1>
-              <p className="mt-1 text-sm text-ink-secondary">
-                Order <span className="font-semibold text-ink-primary">{order.order_number}</span>{" "}
-                has been recorded.
-              </p>
+              <p className="mt-1 text-sm text-ink-secondary">{statusHeading.subtitle}</p>
             </div>
           </div>
 
@@ -100,6 +134,19 @@ export default async function OrderConfirmationPage({
             <PaymentStatusBadge status={order.payment_status} />
           </div>
         </div>
+
+        {(order.payment_method === "razorpay" || partialCod) &&
+        (order.payment_status === "pending" || order.payment_status === "failed") ? (
+          <div className="mt-6">
+            <PaymentStatusChecker
+              orderId={order.id}
+              orderNumber={order.order_number}
+              orderStatus={order.order_status}
+              paymentStatus={order.payment_status}
+              paymentMethod={order.payment_method}
+            />
+          </div>
+        ) : null}
 
         {/* Order Metadata */}
         <div className="grid grid-cols-1 gap-6 border-b border-border-subtle py-6 sm:grid-cols-2">
@@ -132,22 +179,11 @@ export default async function OrderConfirmationPage({
                 {partialCod ? " (Partial Advance)" : ""}
               </p>
               {partialCod ? (
-                <div className="mt-2.5 rounded-lg border border-accent/20 bg-accent-soft/60 px-3.5 py-2.5 text-xs">
-                  <p className="font-semibold text-ink-primary">
-                    Online Advance Paid:{" "}
-                    <span className="spread-tabular text-accent">
-                      {formatCurrency(codAdvanceAmount, currency)}
-                    </span>
-                  </p>
-                  {codBalanceAmount > 0 ? (
-                    <p className="mt-0.5 text-ink-secondary">
-                      Balance Payable on Delivery:{" "}
-                      <span className="spread-tabular font-semibold text-ink-primary">
-                        {formatCurrency(codBalanceAmount, currency)}
-                      </span>
-                    </p>
-                  ) : null}
-                </div>
+                <p className="mt-1 text-xs text-ink-secondary">
+                  {order.payment_status === "paid" || order.payment_status === "partially_paid"
+                    ? "Online advance verified; remaining balance payable in cash or UPI on delivery."
+                    : "Requires online advance payment to confirm order."}
+                </p>
               ) : null}
             </div>
 

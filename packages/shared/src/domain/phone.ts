@@ -251,3 +251,16 @@ export function formatPhoneForDisplay(phone: string | null | undefined): string 
 
   return e164;
 }
+
+/**
+ * Formats a contact number into clean E.164 format for Razorpay Checkout prefill
+ * (e.g., `+919876543210` for standard 10-digit Indian mobile numbers).
+ */
+export function formatPhoneForRazorpay(phone: string | null | undefined): string {
+  const normalized = normalizePhoneToE164(phone ?? "", DEFAULT_COUNTRY_DIAL_CODE);
+  if (E164_PHONE_REGEX.test(normalized)) {
+    return normalized;
+  }
+  const digits = (phone ?? "").replace(/\D/g, "");
+  return digits.length >= 7 && digits.length <= 15 ? `+${digits}` : "";
+}

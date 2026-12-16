@@ -139,6 +139,9 @@ export async function sendEmailNotification(
     };
   }
 
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5_000);
+
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -153,6 +156,7 @@ export async function sendEmailNotification(
         html: params.html,
         text: params.text,
       }),
+      signal: controller.signal,
     });
 
     if (!response.ok) {
@@ -176,6 +180,8 @@ export async function sendEmailNotification(
       provider: "resend",
       reason: err instanceof Error ? err.message : "Network error sending notification.",
     };
+  } finally {
+    clearTimeout(timeout);
   }
 }
 

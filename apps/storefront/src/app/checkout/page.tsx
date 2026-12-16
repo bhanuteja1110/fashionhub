@@ -8,7 +8,7 @@ import {
 import { Alert, buttonVariants } from "@spread/ui";
 import { CheckoutClient } from "@/components/checkout-client";
 import {
-  getStoreSettings,
+  getStoreSettingsUncached,
   getUserAddresses,
   getUserCart,
   getUserProfile,
@@ -42,8 +42,8 @@ export default async function CheckoutPage({
       <div className="spread-container py-14">
         <Alert
           variant="info"
-          title="Checkout requires Supabase configuration"
-          description="Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to enable server-backed checkout."
+          title="Checkout temporarily unavailable"
+          description="We are preparing our checkout service. Please try again in a few moments."
           action={
             <Link href="/" className={buttonVariants({ variant: "outline", size: "sm" })}>
               Back to Home
@@ -72,7 +72,7 @@ export default async function CheckoutPage({
   const isGuest = !user;
 
   const [settings, profile, addresses, supabase, cartItems] = await Promise.all([
-    getStoreSettings(),
+    getStoreSettingsUncached(),
     user ? getUserProfile(user.id) : Promise.resolve(null),
     user ? getUserAddresses(user.id) : Promise.resolve([]),
     user ? getRequestSupabaseClient() : Promise.resolve(getPublicSupabaseClient()),

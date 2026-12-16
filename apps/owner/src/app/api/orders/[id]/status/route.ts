@@ -71,10 +71,12 @@ export async function PATCH(
   );
 
   if (rpcError || !result) {
-    return NextResponse.json(
-      { error: rpcError?.message || "Failed to update order status." },
-      { status: 400 }
-    );
+    const httpStatus = rpcError?.code === "42501" ? 403 : 400;
+    const message =
+      rpcError?.code === "42501" || rpcError?.code === "P0001" || rpcError?.code === "22023"
+        ? rpcError.message
+        : "Unable to update order status. Please check order payment state and try again.";
+    return NextResponse.json({ error: message }, { status: httpStatus });
   }
 
   // Prepare customer notification & storefront inventory revalidation safely inside after()

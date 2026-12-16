@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import {
   buildRateLimitHeaders,
   checkoutSchema,
@@ -10,11 +10,17 @@ import {
   isSupabaseAdminConfigured,
   isSupabaseConfigured,
   sendOrderConfirmationNotification,
+  sendPaymentConfirmationNotification,
   type PlaceOrderRpcResult,
+  type VerifyPaymentRpcResult,
 } from "@spread/shared";
-import { createRazorpayOrder, getPublicRazorpayKeyId } from "@spread/shared/payments";
+import {
+  createRazorpayOrder,
+  fetchRazorpayOrderPayments,
+  getPublicRazorpayKeyId,
+} from "@spread/shared/payments";
 import { getRequestSupabaseClient, getSafeErrorMessage } from "@/lib/supabase-helpers";
-import { getStoreSettings, getUserProfile } from "@/lib/storefront-data";
+import { getStoreSettingsUncached, getUserProfile } from "@/lib/storefront-data";
 import { syncLocalCatalogChange } from "@/lib/catalog-sync-server";
 import {
   buildGuestOrderCookieValue,
@@ -35,7 +41,7 @@ const PRIVATE_NO_STORE_HEADERS = {
 export async function POST(request: NextRequest) {
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
-      { error: "Store backend is not configured yet." },
+      { error: "Store checkout is temporarily unavailable." },
       { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
@@ -43,7 +49,7 @@ export async function POST(request: NextRequest) {
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
     return NextResponse.json(
-      { error: "Store backend unavailable." },
+      { error: "Store checkout is temporarily unavailable." },
       { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
@@ -102,7 +108,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Guest checkout requires SUPABASE_SERVICE_ROLE_KEY to be configured on the server. Please sign in or contact store support.",
+            "Guest checkout is temporarily unavailable. Please sign in or contact store support.",
         },
         { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
       );
@@ -124,7 +130,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const settings = await getStoreSettings();
+  const settings = await getStoreSettingsUncached();
   const codMinAdvance = Math.max(
     0,
     Number(settings.payment_settings.cod_min_advance_amount ?? 0)
@@ -139,18 +145,11 @@ export async function POST(request: NextRequest) {
     }
 
     if (codMinAdvance > 0) {
-      if (!isRazorpayConfigured()) {
+      if (!isRazorpayConfigured() || !isSupabaseAdminConfigured()) {
         return NextResponse.json(
           {
-            error: `Cash on Delivery requires a minimum ${formatCurrency(codMinAdvance, settings.currency)} upfront online advance, which needs Razorpay API credentials configured on the server.`,
+            error: `Cash on Delivery requires a ${formatCurrency(codMinAdvance, settings.currency)} online advance, and online payment is temporarily unavailable.`,
           },
-          { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
-        );
-      }
-
-      if (!isSupabaseAdminConfigured()) {
-        return NextResponse.json(
-          { error: "Server payment verification credentials are not configured." },
           { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
         );
       }
@@ -172,7 +171,7 @@ export async function POST(request: NextRequest) {
 
     if (!isSupabaseAdminConfigured()) {
       return NextResponse.json(
-        { error: "Server payment verification credentials are not configured." },
+        { error: "Online payment service is temporarily unavailable." },
         { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
       );
     }
@@ -197,14 +196,12 @@ export async function POST(request: NextRequest) {
       effectiveEmail = guestCustomer.email;
       rpcClient = admin;
     } catch (err) {
-      return NextResponse.json(
-        { error: getSafeErrorMessage(err, "Unable to start guest checkout right now.") },
-        { status: 500, headers: PRIVATE_NO_STORE_HEADERS }
-      );
+      const msg = getSafeErrorMessage(err, "Unable to start guest checkout right now.");
+      const status = msg.toLowerCase().includes("administrator") ? 403 : 500;
+      return NextResponse.json({ error: msg }, { status, headers: PRIVATE_NO_STORE_HEADERS });
     }
   }
 
-  // Atomically validate stock, compute prices/coupon/shipping/tax, enforce COD advance, decrement inventory, create order
   const { data: rpcData, error: rpcError } = await rpcClient.rpc(
     "place_order_transactional",
     {
@@ -221,20 +218,15 @@ export async function POST(request: NextRequest) {
 
   if (rpcError || !rpcData) {
     return NextResponse.json(
-      { error: getSafeErrorMessage(rpcError, "Unable to place order.") },
+      { error: getSafeErrorMessage(rpcError, "Unable to place order right now.") },
       { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
 
   const orderResult = rpcData as PlaceOrderRpcResult;
-  const isPartialCod =
-    payment_method === "cod" && Number(orderResult.cod_advance_amount ?? 0) > 0;
-  const onlineChargeAmount =
-    payment_method === "razorpay"
-      ? Number(orderResult.total_amount)
-      : isPartialCod
-        ? Number(orderResult.cod_advance_amount)
-        : 0;
+  const isHttpsRequest =
+    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase() === "https" ||
+    request.nextUrl.protocol === "https:";
 
   const attachGuestCookieIfNeeded = (response: NextResponse) => {
     if (isGuestCheckout) {
@@ -247,17 +239,54 @@ export async function POST(request: NextRequest) {
       response.cookies.set(
         GUEST_ORDER_COOKIE_NAME,
         nextCookieValue,
-        getGuestOrderCookieOptions()
+        getGuestOrderCookieOptions(isHttpsRequest)
       );
     }
     return response;
   };
 
+  if (orderResult.idempotent_replay) {
+    if (orderResult.order_status === "cancelled") {
+      return NextResponse.json(
+        {
+          error: "Your previous payment attempt was cancelled. Please review and try again.",
+          code: "ORDER_CANCELLED",
+        },
+        { status: 409, headers: PRIVATE_NO_STORE_HEADERS }
+      );
+    }
+
+    if (
+      orderResult.payment_status === "paid" ||
+      orderResult.payment_status === "partially_paid"
+    ) {
+      return attachGuestCookieIfNeeded(
+        NextResponse.json(
+          {
+            order: orderResult,
+            already_paid: true,
+          },
+          { headers: PRIVATE_NO_STORE_HEADERS }
+        )
+      );
+    }
+  }
+
+  const isPartialCod =
+    payment_method === "cod" && Number(orderResult.cod_advance_amount ?? 0) > 0;
+  const onlineChargeAmount =
+    Number(orderResult.total_amount) <= 0
+      ? 0
+      : payment_method === "razorpay"
+        ? Number(orderResult.total_amount)
+        : isPartialCod
+          ? Number(orderResult.cod_advance_amount)
+          : 0;
+
   if (onlineChargeAmount > 0) {
     const admin = createSupabaseAdminClient();
     const keyId = getPublicRazorpayKeyId();
 
-    // Check if an existing gateway_order_id already exists (idempotent replay)
     let gatewayOrderId: string | null = null;
     if (orderResult.idempotent_replay) {
       const { data: existingPayment } = await admin
@@ -270,10 +299,77 @@ export async function POST(request: NextRequest) {
         .maybeSingle();
 
       gatewayOrderId = existingPayment?.gateway_order_id ?? null;
+
+      // Reconcile if Razorpay already captured an earlier attempt before retrying
+      if (gatewayOrderId) {
+        try {
+          const expectedMinor = Math.round(onlineChargeAmount * 100);
+          const payments = await fetchRazorpayOrderPayments(gatewayOrderId);
+          const captured = payments.find(
+            (p) =>
+              p.status === "captured" &&
+              p.order_id === gatewayOrderId &&
+              p.amount === expectedMinor
+          );
+
+          if (captured) {
+            const { data: verifyData, error: verifyErr } = await admin.rpc(
+              "verify_payment_and_confirm_order",
+              {
+                p_order_id: orderResult.order_id,
+                p_gateway_order_id: gatewayOrderId,
+                p_gateway_payment_id: captured.id,
+                p_transaction_reference: captured.id,
+              }
+            );
+
+            if (!verifyErr && verifyData) {
+              const verified = verifyData as VerifyPaymentRpcResult;
+              const profile = effectiveEmail ? null : user ? await getUserProfile(user.id) : null;
+              const recipientEmail = (effectiveEmail || profile?.email || "").trim();
+              if (!verified.already_verified && recipientEmail) {
+                after(async () => {
+                  await sendPaymentConfirmationNotification({
+                    orderNumber: orderResult.order_number,
+                    customerName: shipping_address.full_name,
+                    customerEmail: recipientEmail,
+                    totalAmount: orderResult.total_amount,
+                    codAdvanceAmount: isPartialCod
+                      ? Number(orderResult.cod_advance_amount)
+                      : undefined,
+                    codBalanceAmount: isPartialCod
+                      ? Number(orderResult.cod_balance_amount)
+                      : undefined,
+                    currency: settings.currency,
+                    paymentMethod: orderResult.payment_method,
+                    storeName: settings.store_name,
+                  });
+                });
+              }
+
+              return attachGuestCookieIfNeeded(
+                NextResponse.json(
+                  {
+                    order: {
+                      ...orderResult,
+                      order_status: verified.order_status,
+                      payment_status: verified.payment_status,
+                    },
+                    already_paid: true,
+                  },
+                  { headers: PRIVATE_NO_STORE_HEADERS }
+                )
+              );
+            }
+          }
+        } catch {
+          // Proceed with returning the bound gateway_order_id for checkout retry
+        }
+      }
     }
 
     let razorpayAmountMinor = Math.round(onlineChargeAmount * 100);
-    let razorpayCurrency = settings.currency || "INR";
+    let razorpayCurrency = (settings.currency || "INR").trim().toUpperCase();
 
     if (!gatewayOrderId) {
       try {
@@ -295,29 +391,44 @@ export async function POST(request: NextRequest) {
         razorpayAmountMinor = rzpOrder.amount;
         razorpayCurrency = rzpOrder.currency;
 
-        const { error: paymentUpdateError } = await admin
+        const { data: boundPayment, error: paymentUpdateError } = await admin
           .from("payments")
           .update({ gateway_order_id: rzpOrder.id })
           .eq("order_id", orderResult.order_id)
-          .eq("payment_gateway", "razorpay");
+          .eq("payment_gateway", "razorpay")
+          .is("gateway_order_id", null)
+          .select("gateway_order_id")
+          .maybeSingle();
 
         if (paymentUpdateError) {
-          throw new Error(
-            paymentUpdateError.message || "Failed to bind payment gateway order reference."
-          );
+          throw new Error("Unable to initialize payment gateway reference.");
+        }
+
+        if (!boundPayment?.gateway_order_id) {
+          const { data: racePayment } = await admin
+            .from("payments")
+            .select("gateway_order_id")
+            .eq("order_id", orderResult.order_id)
+            .eq("payment_gateway", "razorpay")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (racePayment?.gateway_order_id) {
+            gatewayOrderId = racePayment.gateway_order_id;
+          }
         }
       } catch (err) {
-        // Roll back the reserved order & restore stock if gateway order creation fails
         await admin.rpc("mark_payment_failed_transactional", {
           p_order_id: orderResult.order_id,
-          p_reason: getSafeErrorMessage(err, "Failed to initialize Razorpay order."),
+          p_reason: "Failed to initialize Razorpay order.",
         });
 
         return NextResponse.json(
           {
             error: getSafeErrorMessage(
               err,
-              "Unable to initialize online payment. Your items remain available."
+              "Unable to start online payment right now. Your cart has been preserved."
             ),
           },
           { status: 502, headers: PRIVATE_NO_STORE_HEADERS }
@@ -346,25 +457,24 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Cash on Delivery: honestly attempt confirmation notification on first creation
-  let notification: { sent: boolean; provider: string; reason?: string } | undefined;
+  // Classic COD or ₹0 discount-covered order: send confirmation email asynchronously
   if (!orderResult.idempotent_replay) {
     const profile = effectiveEmail ? null : user ? await getUserProfile(user.id) : null;
     const recipientEmail = (effectiveEmail || profile?.email || "").trim();
     if (recipientEmail) {
-      notification = await sendOrderConfirmationNotification({
-        orderNumber: orderResult.order_number,
-        customerName: shipping_address.full_name,
-        customerEmail: recipientEmail,
-        totalAmount: orderResult.total_amount,
-        currency: settings.currency,
-        paymentMethod: "cod",
-        storeName: settings.store_name,
+      after(async () => {
+        await sendOrderConfirmationNotification({
+          orderNumber: orderResult.order_number,
+          customerName: shipping_address.full_name,
+          customerEmail: recipientEmail,
+          totalAmount: orderResult.total_amount,
+          currency: settings.currency,
+          paymentMethod: orderResult.payment_method,
+          storeName: settings.store_name,
+        });
       });
     }
-  }
 
-  if (!orderResult.idempotent_replay) {
     await syncLocalCatalogChange("inventory_updated");
   }
 
@@ -372,7 +482,6 @@ export async function POST(request: NextRequest) {
     NextResponse.json(
       {
         order: orderResult,
-        notification,
       },
       { headers: PRIVATE_NO_STORE_HEADERS }
     )

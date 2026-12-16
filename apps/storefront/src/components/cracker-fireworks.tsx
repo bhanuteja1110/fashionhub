@@ -140,7 +140,7 @@ export function CrackerFireworksOverlay({
     let reducedMotion = motionQuery.matches;
     const lowPower = isLowPowerDevice();
 
-    let initialEnabled = !reducedMotion;
+    let initialEnabled = !reducedMotion && !lowPower && window.innerWidth >= 768;
     try {
       const saved = window.sessionStorage.getItem(STORAGE_KEY);
       if (saved === "false") initialEnabled = false;
@@ -765,7 +765,7 @@ export function CrackerFireworksOverlay({
         ref={canvasRef}
         id="ffh-cracker-fireworks"
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-[55] h-full w-full overflow-hidden"
+        className="pointer-events-none fixed inset-0 z-[35] h-full w-full overflow-hidden"
         style={{ transform: "translate3d(0, 0, 0)" }}
       />
 

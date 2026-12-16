@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
 
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
-      { error: "Newsletter subscription requires a configured Supabase backend." },
+      { error: "Newsletter signup is temporarily unavailable." },
       { status: 503 }
     );
   }

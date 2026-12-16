@@ -86,7 +86,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   store_name: "Famous Fashion Hub",
   logo_url: null,
   description: "Everything you love. One place.",
-  contact_email: "support@famousfashionhub.com",
+  contact_email: "support@famousfashionhub.in",
   contact_phone: "+91 98765 43210",
   business_address: "",
   currency: "INR",

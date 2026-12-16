@@ -392,13 +392,20 @@ export interface NewsletterSubscriber {
   subscribed_at: string;
 }
 
+export type WebhookEventStatus = "processing" | "processed" | "failed";
+
 export interface WebhookEvent {
   id: string;
   gateway: string;
   event_id: string;
   event_type: string;
   payload: Json;
-  processed_at: string;
+  status: WebhookEventStatus;
+  attempts: number;
+  last_error: string | null;
+  received_at: string;
+  last_attempted_at: string;
+  processed_at: string | null;
 }
 
 // -----------------------------------------------------------------------------
@@ -476,6 +483,15 @@ export interface UpsertCartItemRpcResult {
   quantity: number;
   available_stock?: number;
   removed: boolean;
+}
+
+export interface SettleCodPaymentRpcResult {
+  order_id: string;
+  order_number: string;
+  payment_status: PaymentStatus;
+  collectible_amount: number;
+  already_paid: boolean;
+  settled_at: string;
 }
 
 // -----------------------------------------------------------------------------
@@ -978,7 +994,19 @@ export type Database = {
       >;
       webhook_events: TableDef<
         WebhookEvent,
-        { id?: string; gateway: string; event_id: string; event_type: string; payload?: Json; processed_at?: string },
+        {
+          id?: string;
+          gateway: string;
+          event_id: string;
+          event_type: string;
+          payload?: Json;
+          status?: WebhookEventStatus;
+          attempts?: number;
+          last_error?: string | null;
+          received_at?: string;
+          last_attempted_at?: string;
+          processed_at?: string | null;
+        },
         Partial<Omit<WebhookEvent, "id">>
       >;
     };
@@ -1083,6 +1111,20 @@ export type Database = {
           p_product_ids?: string[] | null;
         };
         Returns: PlainRecord<OwnerProductCostRow>[];
+      };
+      settle_cod_payment_transactional: {
+        Args: {
+          p_order_id: string;
+          p_reference?: string | null;
+          p_actor_id?: string | null;
+        };
+        Returns: PlainRecord<SettleCodPaymentRpcResult>;
+      };
+      get_auth_user_id_by_email: {
+        Args: {
+          p_email: string;
+        };
+        Returns: string | null;
       };
     };
     Enums: {

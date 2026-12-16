@@ -23,8 +23,8 @@ export default async function AccountLayout({
       <div className="spread-container py-14">
         <Alert
           variant="info"
-          title="Account requires Supabase configuration"
-          description="Configure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to access customer accounts."
+          title="Account services temporarily unavailable"
+          description="Customer account services are temporarily unavailable. Please try again in a few minutes."
           action={
             <Link href="/" className={buttonVariants({ variant: "outline", size: "sm" })}>
               Back to Home

@@ -38,9 +38,9 @@ const variantClasses: Record<ButtonVariant, string> = {
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: "h-8 rounded-sm px-3 text-[13px] gap-1.5",
-  md: "h-10 rounded-md px-4 text-sm gap-2",
-  lg: "h-11 rounded-md px-5 text-[15px] gap-2",
+  sm: "min-h-8 rounded-sm px-3 py-1.5 text-[13px] gap-1.5",
+  md: "min-h-10 rounded-md px-4 py-2 text-sm gap-2",
+  lg: "min-h-11 rounded-md px-5 py-2.5 text-[15px] gap-2",
   icon: "h-9 w-9 rounded-md p-0",
 };
 
@@ -59,7 +59,7 @@ export function buttonVariants(options?: {
     "disabled:pointer-events-none disabled:opacity-50",
     variantClasses[variant],
     sizeClasses[size],
-    options?.fullWidth && "w-full",
+    options?.fullWidth && "w-full whitespace-normal text-center leading-snug",
     options?.className
   );
 }

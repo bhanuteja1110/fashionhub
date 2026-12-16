@@ -10,6 +10,7 @@ import {
   PAYMENT_METHOD_LABELS,
 } from "@spread/shared";
 import { CancelOrderButton } from "@/components/cancel-order-button";
+import { PaymentStatusChecker } from "@/components/payment-status-checker";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/status-badges";
 import { StoreImage } from "@/components/store-image";
 import { getStoreSettings, getUserOrderById } from "@/lib/storefront-data";
@@ -41,7 +42,6 @@ export default async function AccountOrderDetailPage({
 
   const currency = settings.currency || "INR";
   const addr = order.shipping_address_snapshot;
-  const latestPayment = order.payments[0] ?? null;
   const cancellable = canCustomerCancelOrder(order.order_status);
   const partialCod = isPartialCodOrder(order);
   const codAdvanceAmount = Number(order.cod_advance_amount ?? 0);
@@ -81,6 +81,17 @@ export default async function AccountOrderDetailPage({
           ) : null}
         </div>
       </div>
+
+      {(order.payment_method === "razorpay" || partialCod) &&
+      (order.payment_status === "pending" || order.payment_status === "failed") ? (
+        <PaymentStatusChecker
+          orderId={order.id}
+          orderNumber={order.order_number}
+          orderStatus={order.order_status}
+          paymentStatus={order.payment_status}
+          paymentMethod={order.payment_method}
+        />
+      ) : null}
 
       {/* Shipment Tracking (shown ONLY when owner has recorded courier or tracking) */}
       {order.courier_name || order.tracking_number ? (
@@ -205,9 +216,7 @@ export default async function AccountOrderDetailPage({
       {/* Delivery Address Snapshot & Payment Details */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
         <section className="ffh-surface-elevated rounded-xl border border-border-subtle bg-bg-primary p-6">
-          <h2 className="text-sm font-semibold text-ink-primary">
-            Delivery Address Snapshot
-          </h2>
+          <h2 className="text-sm font-semibold text-ink-primary">Delivery Address</h2>
           <div className="mt-3 text-sm leading-relaxed text-ink-secondary">
             <p className="font-medium text-ink-primary">{addr.full_name}</p>
             <p>{addr.phone}</p>
@@ -257,14 +266,18 @@ export default async function AccountOrderDetailPage({
                 </div>
               </div>
             ) : null}
-            {latestPayment?.transaction_reference || latestPayment?.gateway_payment_id ? (
-              <div className="flex justify-between gap-2">
-                <dt className="text-ink-secondary">Reference</dt>
-                <dd className="font-mono text-xs text-ink-primary">
-                  {latestPayment.transaction_reference || latestPayment.gateway_payment_id}
-                </dd>
-              </div>
-            ) : null}
+            {order.payments
+              .filter((p) => p.transaction_reference || p.gateway_payment_id)
+              .map((p) => (
+                <div key={p.id} className="flex justify-between gap-2">
+                  <dt className="text-ink-secondary">
+                    {p.payment_gateway === "razorpay" ? "Razorpay Ref" : "COD Ref"}
+                  </dt>
+                  <dd className="truncate font-mono text-xs text-ink-primary">
+                    {p.transaction_reference || p.gateway_payment_id}
+                  </dd>
+                </div>
+              ))}
             {order.notes ? (
               <div className="border-t border-border-subtle pt-2">
                 <dt className="text-xs text-ink-secondary">Order Notes</dt>

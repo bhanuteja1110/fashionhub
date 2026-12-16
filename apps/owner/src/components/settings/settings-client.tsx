@@ -72,7 +72,7 @@ export function SettingsClient({
     initialSettings?.description ?? "Everything you love. One place."
   );
   const [contactEmail, setContactEmail] = React.useState(
-    initialSettings?.contact_email ?? "support@famousfashionhub.com"
+    initialSettings?.contact_email ?? "support@famousfashionhub.in"
   );
   const [contactPhone, setContactPhone] = React.useState(
     initialSettings?.contact_phone ?? "+91 98765 43210"
@@ -148,6 +148,7 @@ export function SettingsClient({
   const [taxLabel, setTaxLabel] = React.useState(
     initialSettings?.tax_configuration?.label ?? "GST"
   );
+  const [returnPolicy, setReturnPolicy] = React.useState(initialSettings?.return_policy ?? "");
   const [cancellationPolicy, setCancellationPolicy] = React.useState(
     initialSettings?.cancellation_policy ?? ""
   );
@@ -259,7 +260,7 @@ export function SettingsClient({
         cod_max_order_amount: codMaxAmount.trim() ? Number(codMaxAmount) : null,
         cod_min_advance_amount: codMinAdvanceAmount.trim() ? Number(codMinAdvanceAmount) : 0,
       },
-      return_policy: (initialSettings?.return_policy ?? "").trim(),
+      return_policy: returnPolicy.trim(),
       cancellation_policy: cancellationPolicy.trim(),
       shipping_policy: shippingPolicy.trim(),
       privacy_policy: privacyPolicy.trim(),
@@ -730,6 +731,14 @@ export function SettingsClient({
                 />
               </FormField>
               <div className="grid gap-4 md:grid-cols-2">
+                <FormField label="Return & Refund Policy">
+                  <Textarea
+                    rows={4}
+                    value={returnPolicy}
+                    disabled={!canMutate}
+                    onChange={(e) => setReturnPolicy(e.target.value)}
+                  />
+                </FormField>
                 <FormField label="Cancellation Policy">
                   <Textarea
                     rows={4}

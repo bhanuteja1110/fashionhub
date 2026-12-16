@@ -14,6 +14,7 @@ import {
   MapPin,
   Minus,
   Plus,
+  RefreshCw,
   ShieldCheck,
   ShoppingBag,
   Tag,
@@ -26,6 +27,7 @@ import {
   calculateCodAdvanceSplit,
   calculateOrderTotals,
   formatCurrency,
+  formatPhoneForRazorpay,
   type Address,
   type AddressInput,
   type PaymentMethod,
@@ -157,26 +159,78 @@ interface RazorpayCheckoutOptions {
   }) => void;
 }
 
+type PaymentStage =
+  | "idle"
+  | "processing"
+  | "opening_gateway"
+  | "awaiting_gateway"
+  | "verifying";
+
+const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+let razorpayScriptPromise: Promise<boolean> | null = null;
+
 function loadRazorpayScript(): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
   if (window.Razorpay) return Promise.resolve(true);
+  if (razorpayScriptPromise) return razorpayScriptPromise;
 
-  return new Promise((resolve) => {
+  razorpayScriptPromise = new Promise<boolean>((resolve) => {
     const existing = document.querySelector<HTMLScriptElement>(
-      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+      `script[src="${RAZORPAY_SCRIPT_URL}"]`
     );
-    if (existing) {
-      existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)));
-      existing.addEventListener("error", () => resolve(false));
-      return;
+    if (existing && existing.dataset.ffhState !== "loading") {
+      existing.remove();
     }
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+
+    const script =
+      document.querySelector<HTMLScriptElement>(`script[src="${RAZORPAY_SCRIPT_URL}"]`) ??
+      document.createElement("script");
+    script.src = RAZORPAY_SCRIPT_URL;
     script.async = true;
-    script.onload = () => resolve(Boolean(window.Razorpay));
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
+    script.dataset.ffhState = "loading";
+
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      if (!ok) {
+        script.dataset.ffhState = "failed";
+        script.remove();
+        razorpayScriptPromise = null;
+      } else {
+        script.dataset.ffhState = "loaded";
+      }
+      resolve(ok);
+    };
+
+    const timer = window.setTimeout(() => finish(Boolean(window.Razorpay)), 12_000);
+    script.addEventListener("load", () => finish(Boolean(window.Razorpay)), { once: true });
+    script.addEventListener("error", () => finish(false), { once: true });
+
+    if (!script.parentNode) {
+      document.body.appendChild(script);
+    }
   });
+
+  return razorpayScriptPromise;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = 20_000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 function generateIdempotencyKey(): string {
@@ -219,9 +273,19 @@ export function CheckoutClient({
   const currency = settings.currency || "INR";
 
   const [items, setItems] = React.useState<HydratedCartItem[]>(initialItems);
+  const submittingRef = React.useRef(false);
+  const activeOrderIdRef = React.useRef<string | null>(null);
+  const lastFailureRef = React.useRef<{ reason: string; paymentId?: string } | null>(null);
+  const topErrorRef = React.useRef<HTMLDivElement | null>(null);
+  const addressSectionRef = React.useRef<HTMLElement | null>(null);
+  const payActionRef = React.useRef<HTMLDivElement | null>(null);
+
   React.useEffect(() => {
-    setItems(initialItems);
-  }, [initialItems]);
+    if (submittingRef.current || activeOrderIdRef.current) return;
+    if (initialItems.length > 0 || items.length === 0) {
+      setItems(initialItems);
+    }
+  }, [initialItems, items.length]);
 
   const [mobileSummaryOpen, setMobileSummaryOpen] = React.useState(false);
   const [syncingGuestCart, setSyncingGuestCart] = React.useState(
@@ -313,8 +377,29 @@ export function CheckoutClient({
   const [idempotencyKey, setIdempotencyKey] = React.useState<string>(() =>
     generateIdempotencyKey()
   );
-  const [submitting, setSubmitting] = React.useState(false);
+  const [paymentStage, setPaymentStage] = React.useState<PaymentStage>("idle");
+  const submitting = paymentStage !== "idle";
   const [checkoutError, setCheckoutError] = React.useState<string | null>(null);
+  const [uncertainOrder, setUncertainOrder] = React.useState<{
+    orderId: string;
+    orderNumber: string;
+  } | null>(null);
+  const [checkingPaymentStatus, setCheckingPaymentStatus] = React.useState(false);
+
+  const rotateIdempotencyIfIdle = React.useCallback(() => {
+    if (!submittingRef.current && !activeOrderIdRef.current) {
+      setIdempotencyKey(generateIdempotencyKey());
+      setUncertainOrder(null);
+    }
+  }, []);
+
+  const surfaceCheckoutError = React.useCallback((message: string, target?: HTMLElement | null) => {
+    setCheckoutError(message);
+    window.requestAnimationFrame(() => {
+      const node = target ?? payActionRef.current ?? topErrorRef.current;
+      node?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }, []);
 
   const addressForm = useForm<AddressInput>({
     resolver: zodResolver(addressSchema),
@@ -353,6 +438,13 @@ export function CheckoutClient({
     // Intentionally run once on mount for guest prefill
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isGuest]);
+
+  React.useEffect(() => {
+    const sub = addressForm.watch(() => {
+      rotateIdempotencyIfIdle();
+    });
+    return () => sub.unsubscribe();
+  }, [addressForm, rotateIdempotencyIfIdle]);
 
   const totals = React.useMemo(
     () =>
@@ -471,6 +563,13 @@ export function CheckoutClient({
     }
   }, [codSelectable, onlinePaymentAvailable, paymentMethod]);
 
+  const finalizePostOrderCart = React.useCallback(async () => {
+    if (isGuest && !isBuyNow) {
+      writeGuestCart([]);
+    }
+    await refreshCart();
+  }, [isBuyNow, isGuest, refreshCart]);
+
   if (syncingGuestCart) {
     return (
       <div className="rounded-lg border border-border-subtle bg-bg-secondary p-8 text-center text-sm text-ink-secondary">
@@ -552,7 +651,7 @@ export function CheckoutClient({
 
   const handleApplyCoupon = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (validatingCoupon) return;
+    if (validatingCoupon || submittingRef.current) return;
     const code = couponInput.trim().toUpperCase();
     if (!code) return;
 
@@ -560,20 +659,24 @@ export function CheckoutClient({
     setValidatingCoupon(true);
     try {
       const normalizedGuestEmail = guestEmail.trim().toLowerCase();
-      const res = await fetch("/api/coupons/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          code,
-          ...(isGuest && GUEST_EMAIL_REGEX.test(normalizedGuestEmail)
-            ? { guest_email: normalizedGuestEmail }
-            : {}),
-          items:
-            isBuyNow || isGuest
-              ? items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity }))
-              : undefined,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/coupons/validate",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            code,
+            ...(isGuest && GUEST_EMAIL_REGEX.test(normalizedGuestEmail)
+              ? { guest_email: normalizedGuestEmail }
+              : {}),
+            items:
+              isBuyNow || isGuest
+                ? items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity }))
+                : undefined,
+          }),
+        },
+        12_000
+      );
       const data = (await res.json().catch(() => ({}))) as {
         valid?: boolean;
         coupon?: { code: string };
@@ -591,7 +694,7 @@ export function CheckoutClient({
         discountAmount: data.discountAmount ?? 0,
       });
       setCouponInput("");
-      setIdempotencyKey(generateIdempotencyKey());
+      rotateIdempotencyIfIdle();
       toast({
         variant: "success",
         title: `Coupon ${data.coupon.code} applied`,
@@ -605,6 +708,7 @@ export function CheckoutClient({
   };
 
   const handleCheckoutItemQtyChange = (variantId: string, delta: number) => {
+    if (submittingRef.current) return;
     setItems((prev) => {
       const next = prev.map((item) => {
         if (item.variant_id !== variantId) return item;
@@ -622,17 +726,86 @@ export function CheckoutClient({
       return next;
     });
     setAppliedCoupon(null);
-    setIdempotencyKey(generateIdempotencyKey());
+    rotateIdempotencyIfIdle();
+  };
+
+  const handleCheckUncertainPaymentStatus = async () => {
+    if (!uncertainOrder || checkingPaymentStatus) return;
+    setCheckingPaymentStatus(true);
+    try {
+      const res = await fetchWithTimeout(
+        `/api/payments/razorpay/status?order_id=${encodeURIComponent(uncertainOrder.orderId)}`,
+        { cache: "no-store" },
+        10_000
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        reconciled?: boolean;
+        payment_status?: string;
+        order_status?: string;
+        payment_in_progress?: boolean;
+        needs_refund?: boolean;
+        error?: string;
+        warning?: string;
+      };
+
+      if (
+        data.reconciled ||
+        data.payment_status === "paid" ||
+        data.payment_status === "partially_paid"
+      ) {
+        await finalizePostOrderCart();
+        activeOrderIdRef.current = null;
+        setUncertainOrder(null);
+        router.push(`/order-confirmation/${uncertainOrder.orderId}`);
+        return;
+      }
+
+      if (data.needs_refund && data.error) {
+        setCheckoutError(data.error);
+        setUncertainOrder(null);
+        return;
+      }
+
+      if (data.payment_in_progress) {
+        setCheckoutError(
+          `Your payment for order ${uncertainOrder.orderNumber} is authorized by your bank and awaiting confirmation. Click Check Payment Status again in a few seconds.`
+        );
+        return;
+      }
+
+      if (data.order_status === "cancelled" || data.payment_status === "failed") {
+        setUncertainOrder(null);
+        setIdempotencyKey(generateIdempotencyKey());
+        setCheckoutError(
+          `Order ${uncertainOrder.orderNumber} did not complete payment. Your cart items are preserved — you can safely click Pay Now to retry.`
+        );
+        return;
+      }
+
+      setCheckoutError(
+        data.error ||
+          data.warning ||
+          `We couldn't confirm your payment for order ${uncertainOrder.orderNumber} yet. Please check again shortly before placing a new order.`
+      );
+    } catch {
+      setCheckoutError(
+        "Unable to reach payment confirmation right now. Please check your internet connection and try again."
+      );
+    } finally {
+      setCheckingPaymentStatus(false);
+    }
   };
 
   const handlePlaceOrder = async () => {
-    if (submitting) return;
+    if (submittingRef.current) return;
     setCheckoutError(null);
     setGuestEmailError(null);
+    setUncertainOrder(null);
 
     if (hasUnavailableItems) {
-      setCheckoutError(
-        "One or more items in this order are out of stock or exceed live inventory. Please review your selection before placing the order."
+      surfaceCheckoutError(
+        "One or more items in this order are out of stock or exceed live inventory. Please review your selection before placing the order.",
+        topErrorRef.current
       );
       return;
     }
@@ -654,12 +827,18 @@ export function CheckoutClient({
       const normalizedEmail = guestEmail.trim().toLowerCase();
       if (!normalizedEmail || !GUEST_EMAIL_REGEX.test(normalizedEmail)) {
         setGuestEmailError("Enter a valid email address for order confirmation.");
-        setCheckoutError("Please enter a valid email address in Contact Details.");
+        surfaceCheckoutError(
+          "Please enter a valid email address in Contact Details.",
+          topErrorRef.current
+        );
         return;
       }
       const isAddressValid = await addressForm.trigger();
       if (!isAddressValid) {
-        setCheckoutError("Please complete all required delivery address fields.");
+        surfaceCheckoutError(
+          "Please complete all required delivery address fields.",
+          addressSectionRef.current
+        );
         return;
       }
       const formVals = addressForm.getValues();
@@ -692,9 +871,70 @@ export function CheckoutClient({
       } else {
         saveGuestProfileToDevice(null);
       }
+    } else if (showAddAddress && !selectedAddress) {
+      const isAddressValid = await addressForm.trigger();
+      if (!isAddressValid) {
+        surfaceCheckoutError(
+          "Please complete all required delivery address fields.",
+          addressSectionRef.current
+        );
+        return;
+      }
+
+      const formVals = addressForm.getValues();
+      setSavingAddress(true);
+      try {
+        const addrRes = await fetchWithTimeout(
+          "/api/addresses",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(formVals),
+          },
+          15_000
+        );
+        const addrData = (await addrRes.json().catch(() => ({}))) as {
+          address?: Address;
+          addresses?: Address[];
+          error?: string;
+        };
+        if (!addrRes.ok || !addrData.address) {
+          surfaceCheckoutError(
+            addrData.error ?? "Could not save your delivery address. Please check the fields.",
+            addressSectionRef.current
+          );
+          return;
+        }
+
+        setAddresses(addrData.addresses ?? [addrData.address, ...addresses]);
+        setSelectedAddressId(addrData.address.id);
+        setShowAddAddress(false);
+        resolvedAddress = {
+          full_name: addrData.address.full_name,
+          phone: addrData.address.phone,
+          address_line_1: addrData.address.address_line_1,
+          address_line_2: addrData.address.address_line_2,
+          locality: addrData.address.locality,
+          city: addrData.address.city,
+          state: addrData.address.state,
+          postal_code: addrData.address.postal_code,
+          country: addrData.address.country,
+        };
+      } catch {
+        surfaceCheckoutError(
+          "Could not save your delivery address due to a connection issue. Please try again.",
+          addressSectionRef.current
+        );
+        return;
+      } finally {
+        setSavingAddress(false);
+      }
     } else {
       if (!selectedAddress) {
-        setCheckoutError("Please select or add a delivery address.");
+        surfaceCheckoutError(
+          "Please select or add a delivery address.",
+          addressSectionRef.current
+        );
         return;
       }
       resolvedAddress = {
@@ -711,58 +951,69 @@ export function CheckoutClient({
     }
 
     if (noPaymentMethodsAvailable) {
-      setCheckoutError("No eligible payment methods are currently enabled for this order.");
+      surfaceCheckoutError("No eligible payment methods are currently enabled for this order.");
       return;
     }
 
     if (paymentMethod === "cod" && codSplit.requiresOnlineAdvance) {
       if (!codSplit.isValid) {
-        setCheckoutError(
+        surfaceCheckoutError(
           codSplit.errorMessage ??
             `Cash on Delivery requires at least ${formatCurrency(codSplit.requiredMinAdvance, currency)} upfront.`
         );
         return;
       }
       if (!razorpayConfigured) {
-        setCheckoutError(
-          `Cash on Delivery requires a minimum ${formatCurrency(codSplit.requiredMinAdvance, currency)} online advance, but Razorpay credentials are not configured on the server yet.`
+        surfaceCheckoutError(
+          `Cash on Delivery requires a ${formatCurrency(codSplit.requiredMinAdvance, currency)} online advance, and online payment is temporarily unavailable.`
         );
         return;
       }
     }
 
-    const finalizePostOrderCart = async () => {
-      if (isGuest && !isBuyNow) {
-        writeGuestCart([]);
+    submittingRef.current = true;
+    setPaymentStage("processing");
+
+    const releaseBusyState = (nextKey = false) => {
+      submittingRef.current = false;
+      activeOrderIdRef.current = null;
+      lastFailureRef.current = null;
+      setPaymentStage("idle");
+      if (nextKey) {
+        setIdempotencyKey(generateIdempotencyKey());
       }
-      await refreshCart();
     };
 
-    setSubmitting(true);
     try {
-      const res = await fetch("/api/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          shipping_address: resolvedAddress,
-          ...(resolvedGuestEmail ? { guest_email: resolvedGuestEmail } : {}),
-          payment_method: paymentMethod,
-          cod_advance_amount:
-            paymentMethod === "cod" && codSplit.requiresOnlineAdvance
-              ? codSplit.advanceAmount
-              : null,
-          coupon_code: appliedCoupon?.code ?? null,
-          notes: notes.trim() || null,
-          idempotency_key: idempotencyKey,
-          items:
-            isBuyNow || isGuest
-              ? items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity }))
-              : undefined,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "/api/checkout",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            shipping_address: resolvedAddress,
+            ...(resolvedGuestEmail ? { guest_email: resolvedGuestEmail } : {}),
+            payment_method: paymentMethod,
+            cod_advance_amount:
+              paymentMethod === "cod" && codSplit.requiresOnlineAdvance
+                ? codSplit.advanceAmount
+                : null,
+            coupon_code: appliedCoupon?.code ?? null,
+            notes: notes.trim() || null,
+            idempotency_key: idempotencyKey,
+            items:
+              isBuyNow || isGuest
+                ? items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity }))
+                : undefined,
+          }),
+        },
+        20_000
+      );
 
       const data = (await res.json().catch(() => ({}))) as {
         order?: PlaceOrderRpcResult;
+        already_paid?: boolean;
+        code?: string;
         razorpay?: {
           gateway_order_id: string;
           amount: number;
@@ -774,163 +1025,231 @@ export function CheckoutClient({
       };
 
       if (!res.ok || !data.order) {
-        setCheckoutError(data.error ?? "Unable to place your order.");
-        // Refresh cart & server data in case an item was deleted, went out of stock, or changed price
+        if (data.code === "ORDER_CANCELLED") {
+          setIdempotencyKey(generateIdempotencyKey());
+        }
+        surfaceCheckoutError(data.error ?? "We couldn't start your order. Please try again.");
         void refreshCart();
-        router.refresh();
-        setSubmitting(false);
+        releaseBusyState(data.code === "ORDER_CANCELLED");
         return;
       }
 
       const order = data.order;
 
-      // Pure zero-advance COD completes directly without online gateway capture
-      if (paymentMethod === "cod" && !data.razorpay) {
+      // Confirmed immediately (standard COD, ₹0 discount-covered order, or already-paid replay)
+      if (data.already_paid || !data.razorpay) {
         await finalizePostOrderCart();
         router.push(`/order-confirmation/${order.order_id}`);
         return;
       }
 
-      // Razorpay online checkout flow
-      if (!data.razorpay?.gateway_order_id || !data.razorpay.key_id) {
+      if (!data.razorpay.gateway_order_id || !data.razorpay.key_id) {
         try {
-          await fetch("/api/payments/razorpay/fail", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              order_id: order.order_id,
-              reason: "Missing Razorpay session details",
-            }),
-          });
-        } catch {
-          // Best-effort rollback notification
-        }
-        setCheckoutError("Online payment gateway failed to initialize.");
-        setIdempotencyKey(generateIdempotencyKey());
-        setSubmitting(false);
-        return;
-      }
-
-      const scriptLoaded = await loadRazorpayScript();
-      if (!scriptLoaded || !window.Razorpay) {
-        try {
-          await fetch("/api/payments/razorpay/fail", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              order_id: order.order_id,
-              reason: "Razorpay checkout script failed to load",
-            }),
-          });
-        } catch {
-          // Best-effort rollback notification
-        }
-        setCheckoutError("Could not load Razorpay payment modal. Please try again.");
-        setIdempotencyKey(generateIdempotencyKey());
-        setSubmitting(false);
-        return;
-      }
-
-      let handledTerminal = false;
-      const reportFailure = async (reason: string, paymentId?: string) => {
-        if (handledTerminal) return;
-        handledTerminal = true;
-        try {
-          await fetch("/api/payments/razorpay/fail", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              order_id: order.order_id,
-              gateway_payment_id: paymentId ?? null,
-              reason,
-            }),
-          });
-        } catch {
-          // Network offline during rollback; user still gets clear feedback below
-        } finally {
-          setIdempotencyKey(generateIdempotencyKey());
-          setCheckoutError(reason);
-          setSubmitting(false);
-        }
-      };
-
-      const prefillEmail = resolvedGuestEmail || userEmail;
-      const rzp = new window.Razorpay({
-        key: data.razorpay.key_id,
-        amount: data.razorpay.amount,
-        currency: data.razorpay.currency,
-        name: settings.store_name || "Famous Fashion Hub",
-        description: data.razorpay.is_cod_advance
-          ? `COD Advance — Order ${order.order_number}`
-          : `Order ${order.order_number}`,
-        order_id: data.razorpay.gateway_order_id,
-        prefill: {
-          name: resolvedAddress.full_name,
-          ...(prefillEmail ? { email: prefillEmail } : {}),
-          contact: resolvedAddress.phone,
-        },
-        theme: {
-          color: settings.accent_color || "#1D4ED8",
-        },
-        modal: {
-          ondismiss: () => {
-            void reportFailure(
-              "Payment window was closed before completion. Reserved stock has been released."
-            );
-          },
-        },
-        handler: async (response) => {
-          handledTerminal = true;
-          try {
-            const verifyRes = await fetch("/api/payments/razorpay/verify", {
+          await fetchWithTimeout(
+            "/api/payments/razorpay/fail",
+            {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 order_id: order.order_id,
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature,
+                reason: "Missing Razorpay session details",
               }),
-            });
+            },
+            10_000
+          );
+        } catch {
+          // Best-effort cleanup
+        }
+        surfaceCheckoutError(
+          "Online payment could not be initialized. Please try again or choose Cash on Delivery."
+        );
+        releaseBusyState(true);
+        return;
+      }
 
-            const verifyData = (await verifyRes.json()) as {
-              verified?: boolean;
-              error?: string;
-            };
+      activeOrderIdRef.current = order.order_id;
+      lastFailureRef.current = null;
+      setPaymentStage("opening_gateway");
 
-            if (!verifyRes.ok || !verifyData.verified) {
-              setCheckoutError(
-                verifyData.error ??
-                  "Payment could not be verified. Please contact support with your order number."
-              );
-              setSubmitting(false);
-              return;
-            }
+      const scriptLoaded = await loadRazorpayScript();
+      if (!scriptLoaded || !window.Razorpay) {
+        try {
+          await fetchWithTimeout(
+            "/api/payments/razorpay/fail",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                order_id: order.order_id,
+                reason: "Razorpay checkout script failed to load",
+              }),
+            },
+            10_000
+          );
+        } catch {
+          // Best-effort cleanup
+        }
+        surfaceCheckoutError(
+          "We could not open the secure payment window. Please check your connection or disable script blockers, then click Pay Now to retry."
+        );
+        releaseBusyState(true);
+        return;
+      }
 
+      let handledTerminal = false;
+      const reportDismissalOrFailure = async (reason: string, paymentId?: string) => {
+        if (handledTerminal) return;
+        handledTerminal = true;
+
+        try {
+          const failRes = await fetchWithTimeout(
+            "/api/payments/razorpay/fail",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                order_id: order.order_id,
+                gateway_payment_id: paymentId ?? null,
+                reason,
+              }),
+            },
+            12_000
+          );
+          const failData = (await failRes.json().catch(() => ({}))) as {
+            recovered_paid?: boolean;
+          };
+
+          if (failRes.ok && failData.recovered_paid) {
             await finalizePostOrderCart();
+            releaseBusyState(false);
             router.push(`/order-confirmation/${order.order_id}`);
-          } catch {
-            setCheckoutError("Network error while verifying payment.");
-            setSubmitting(false);
+            return;
           }
-        },
-      });
+        } catch {
+          // Network offline during rollback; customer cart & inputs remain preserved
+        }
 
-      rzp.on("payment.failed", (failedEvent) => {
-        const msg =
-          failedEvent.error?.description ||
-          "Online payment failed. Reserved stock has been restored.";
-        void reportFailure(msg, failedEvent.error?.metadata?.payment_id);
-      });
+        surfaceCheckoutError(reason);
+        releaseBusyState(true);
+      };
 
-      rzp.open();
-    } catch {
-      setCheckoutError("Network error while placing order. Please try again.");
-      setSubmitting(false);
+      const prefillEmail = resolvedGuestEmail || userEmail;
+      const prefillContact = formatPhoneForRazorpay(resolvedAddress.phone);
+
+      try {
+        const rzp = new window.Razorpay({
+          key: data.razorpay.key_id,
+          amount: data.razorpay.amount,
+          currency: data.razorpay.currency,
+          name: settings.store_name || "Famous Fashion Hub",
+          description: data.razorpay.is_cod_advance
+            ? `COD Advance — Order ${order.order_number}`
+            : `Order ${order.order_number}`,
+          order_id: data.razorpay.gateway_order_id,
+          prefill: {
+            name: resolvedAddress.full_name,
+            ...(prefillEmail ? { email: prefillEmail } : {}),
+            ...(prefillContact ? { contact: prefillContact } : {}),
+          },
+          theme: {
+            color: settings.accent_color || "#1D4ED8",
+          },
+          modal: {
+            ondismiss: () => {
+              const recordedFailure = lastFailureRef.current;
+              const message = recordedFailure?.reason
+                ? `${recordedFailure.reason} Your cart and delivery details are preserved — click Pay Now to retry.`
+                : "Payment window closed before completion. Your cart and delivery details are preserved — click Pay Now to try again.";
+              void reportDismissalOrFailure(message, recordedFailure?.paymentId);
+            },
+          },
+          handler: async (response) => {
+            handledTerminal = true;
+            setPaymentStage("verifying");
+
+            try {
+              const verifyRes = await fetchWithTimeout(
+                "/api/payments/razorpay/verify",
+                {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    order_id: order.order_id,
+                    razorpay_order_id: response.razorpay_order_id,
+                    razorpay_payment_id: response.razorpay_payment_id,
+                    razorpay_signature: response.razorpay_signature,
+                  }),
+                },
+                20_000
+              );
+
+              const verifyData = (await verifyRes.json().catch(() => ({}))) as {
+                verified?: boolean;
+                needs_refund?: boolean;
+                error?: string;
+              };
+
+              if (!verifyRes.ok || !verifyData.verified) {
+                if (!verifyData.needs_refund) {
+                  setUncertainOrder({
+                    orderId: order.order_id,
+                    orderNumber: order.order_number,
+                  });
+                }
+                surfaceCheckoutError(
+                  verifyData.error ??
+                    `We couldn't confirm your payment for order ${order.order_number} yet. Please check your order status before trying again.`
+                );
+                releaseBusyState(Boolean(verifyData.needs_refund));
+                return;
+              }
+
+              await finalizePostOrderCart();
+              releaseBusyState(false);
+              router.push(`/order-confirmation/${order.order_id}`);
+            } catch {
+              setUncertainOrder({
+                orderId: order.order_id,
+                orderNumber: order.order_number,
+              });
+              surfaceCheckoutError(
+                `We couldn't confirm your payment for order ${order.order_number} yet due to a connection timeout. Please click Check Payment Status before retrying.`
+              );
+              releaseBusyState(false);
+            }
+          },
+        });
+
+        rzp.on("payment.failed", (failedEvent) => {
+          // Keep the order active while Razorpay's modal stays open so customers can retry
+          // inside the gateway without rejecting their own successful retry.
+          lastFailureRef.current = {
+            reason:
+              failedEvent.error?.description ||
+              "Your payment attempt was declined.",
+            paymentId: failedEvent.error?.metadata?.payment_id,
+          };
+        });
+
+        setPaymentStage("awaiting_gateway");
+        rzp.open();
+      } catch {
+        await reportDismissalOrFailure(
+          "Unable to launch the payment popup. Please allow popups for this site and try again."
+        );
+      }
+    } catch (err) {
+      const isAbort = err instanceof Error && err.name === "AbortError";
+      surfaceCheckoutError(
+        isAbort
+          ? "Checkout request timed out. Please check your connection and try again."
+          : "Network error while placing order. Please try again."
+      );
+      releaseBusyState(false);
     }
   };
 
-  const orderSummaryDetails = (
+  const renderOrderSummaryDetails = (includeCouponForm: boolean) => (
     <div className="space-y-5">
       <ul className="divide-y divide-border-subtle border-y border-border-subtle">
         {items.map((item) => {
@@ -1000,7 +1319,8 @@ export function CheckoutClient({
       </ul>
 
       {/* Coupon Code */}
-      <div>
+      {includeCouponForm ? (
+        <div>
         {appliedCoupon ? (
           <div className="flex items-center justify-between rounded-md border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-2.5 text-xs">
             <div className="flex items-center gap-2 text-[#14532D]">
@@ -1053,6 +1373,7 @@ export function CheckoutClient({
           </form>
         )}
       </div>
+      ) : null}
 
       {/* Totals */}
       <dl className="space-y-2.5 border-t border-border-subtle pt-4 text-sm">
@@ -1166,14 +1487,14 @@ export function CheckoutClient({
 
           {mobileSummaryOpen ? (
             <div className="border-t border-border-subtle bg-bg-primary p-4">
-              {orderSummaryDetails}
+              {renderOrderSummaryDetails(false)}
             </div>
           ) : null}
         </div>
       </div>
 
       {/* Left column: Customer info, Delivery address, Payment method */}
-      <div className="space-y-6 lg:col-span-7">
+      <div className="space-y-6 lg:col-span-7" ref={topErrorRef}>
         {hasUnavailableItems ? (
           <Alert
             variant="error"
@@ -1199,9 +1520,23 @@ export function CheckoutClient({
         {checkoutError ? (
           <Alert
             variant="error"
-            title="Checkout issue"
+            title={uncertainOrder ? "Payment confirmation pending" : "Checkout issue"}
             description={checkoutError}
-            onDismiss={() => setCheckoutError(null)}
+            onDismiss={submitting ? undefined : () => setCheckoutError(null)}
+            action={
+              uncertainOrder ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  loading={checkingPaymentStatus}
+                  onClick={() => void handleCheckUncertainPaymentStatus()}
+                  leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                >
+                  Check Payment Status
+                </Button>
+              ) : undefined
+            }
           />
         ) : null}
 
@@ -1253,9 +1588,11 @@ export function CheckoutClient({
                     autoComplete="email"
                     placeholder="Enter your email"
                     value={guestEmail}
+                    disabled={submitting}
                     error={Boolean(guestEmailError)}
                     onChange={(e) => {
                       setGuestEmail(e.target.value);
+                      rotateIdempotencyIfIdle();
                       if (guestEmailError) setGuestEmailError(null);
                     }}
                   />
@@ -1287,7 +1624,10 @@ export function CheckoutClient({
         </section>
 
         {/* Shipping Address */}
-        <section className="ffh-surface-elevated rounded-xl border border-border-subtle bg-bg-primary p-6">
+        <section
+          ref={addressSectionRef}
+          className="ffh-surface-elevated rounded-xl border border-border-subtle bg-bg-primary p-6"
+        >
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-2.5">
               <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-accent-soft font-mono text-[11px] font-bold text-accent ring-1 ring-accent/20">
@@ -1577,9 +1917,10 @@ export function CheckoutClient({
               {onlinePaymentAvailable ? (
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={() => {
                     setPaymentMethod("razorpay");
-                    setIdempotencyKey(generateIdempotencyKey());
+                    rotateIdempotencyIfIdle();
                   }}
                   className={cn(
                     "flex w-full items-start justify-between gap-4 rounded-xl border p-4 text-left transition-all duration-150",
@@ -1626,10 +1967,10 @@ export function CheckoutClient({
                 >
                   <button
                     type="button"
-                    disabled={!codSelectable}
+                    disabled={!codSelectable || submitting}
                     onClick={() => {
                       setPaymentMethod("cod");
-                      setIdempotencyKey(generateIdempotencyKey());
+                      rotateIdempotencyIfIdle();
                     }}
                     className="flex w-full items-start justify-between gap-4 p-4 text-left disabled:cursor-not-allowed"
                   >
@@ -1793,7 +2134,11 @@ export function CheckoutClient({
               <Textarea
                 rows={2}
                 value={notes}
-                onChange={(e) => setNotes(e.target.value)}
+                disabled={submitting}
+                onChange={(e) => {
+                  setNotes(e.target.value);
+                  rotateIdempotencyIfIdle();
+                }}
                 placeholder="Any delivery instructions..."
               />
             </FormField>
@@ -1813,7 +2158,7 @@ export function CheckoutClient({
             </Badge>
           </div>
 
-          {orderSummaryDetails}
+          {renderOrderSummaryDetails(true)}
 
           {settings.expected_delivery_text ? (
             <div className="flex items-center gap-2 rounded-lg border border-border-subtle bg-bg-secondary/80 px-3.5 py-2.5 text-xs text-ink-secondary">
@@ -1822,34 +2167,87 @@ export function CheckoutClient({
             </div>
           ) : null}
 
-          <Button
-            size="lg"
-            fullWidth
-            loading={submitting}
-            disabled={
-              (!isGuest && !selectedAddress) ||
-              noPaymentMethodsAvailable ||
-              hasUnavailableItems ||
-              (paymentMethod === "cod" &&
-                codSplit.requiresOnlineAdvance &&
-                (!codSplit.isValid || codRequiresMissingGateway))
-            }
-            leftIcon={<Lock className="h-4 w-4" />}
-            onClick={handlePlaceOrder}
-          >
-            {hasUnavailableItems
-              ? "Item Unavailable"
-              : paymentMethod === "razorpay"
-                ? `Pay ${formatCurrency(totals.totalAmount, currency)}`
-                : codSplit.requiresOnlineAdvance
-                  ? codSplit.balanceOnDelivery > 0
-                    ? `Pay ${formatCurrency(
-                        codSplit.isValid ? codSplit.advanceAmount : codSplit.requiredMinAdvance,
-                        currency
-                      )} Advance & Place COD Order`
-                    : `Pay ${formatCurrency(totals.totalAmount, currency)} & Confirm Order`
-                  : `Place Order (${formatCurrency(totals.totalAmount, currency)})`}
-          </Button>
+          <div ref={payActionRef} className="relative z-10 space-y-3">
+            {checkoutError ? (
+              <p
+                role="alert"
+                className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#B91C1C]"
+              >
+                {checkoutError}
+              </p>
+            ) : null}
+
+            {uncertainOrder ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                fullWidth
+                loading={checkingPaymentStatus}
+                onClick={() => void handleCheckUncertainPaymentStatus()}
+                leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+              >
+                Check Payment Status
+              </Button>
+            ) : null}
+
+            <Button
+              type="button"
+              size="lg"
+              fullWidth
+              loading={submitting}
+              disabled={
+                submitting ||
+                savingAddress ||
+                (!isGuest && !selectedAddress && !showAddAddress) ||
+                noPaymentMethodsAvailable ||
+                hasUnavailableItems ||
+                (paymentMethod === "cod" &&
+                  codSplit.requiresOnlineAdvance &&
+                  (!codSplit.isValid || codRequiresMissingGateway))
+              }
+              leftIcon={<Lock className="h-4 w-4" />}
+              onClick={() => void handlePlaceOrder()}
+            >
+              {hasUnavailableItems
+                ? "Item Unavailable"
+                : paymentStage === "processing"
+                  ? "Processing..."
+                  : paymentStage === "opening_gateway"
+                    ? "Opening Secure Payment..."
+                    : paymentStage === "awaiting_gateway"
+                      ? "Complete Payment in Razorpay..."
+                      : paymentStage === "verifying"
+                        ? "Verifying Payment..."
+                        : totals.totalAmount <= 0
+                          ? "Complete Free Order"
+                          : paymentMethod === "razorpay"
+                            ? "Pay Now"
+                            : codSplit.requiresOnlineAdvance
+                              ? codSplit.balanceOnDelivery > 0
+                                ? `Pay Now · ${formatCurrency(
+                                    codSplit.isValid
+                                      ? codSplit.advanceAmount
+                                      : codSplit.requiredMinAdvance,
+                                    currency
+                                  )} Advance (COD)`
+                                : "Pay Now"
+                              : `Place Order (${formatCurrency(totals.totalAmount, currency)})`}
+            </Button>
+
+            {paymentMethod === "razorpay" && totals.totalAmount > 0 ? (
+              <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-ink-secondary">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                <span>
+                  Total payable:{" "}
+                  <strong className="spread-tabular text-ink-primary">
+                    {formatCurrency(totals.totalAmount, currency)}
+                  </strong>{" "}
+                  · Secured by Razorpay (UPI, Cards, NetBanking)
+                </span>
+              </p>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

@@ -40,7 +40,7 @@ export default async function AccountOrdersPage() {
           Order History
         </h1>
         <p className="mt-1 text-sm text-ink-secondary">
-          Order history &amp; live status — track fulfillment progress and shipment details.
+          Track fulfillment progress, payment updates, and shipment details.
         </p>
       </div>
 

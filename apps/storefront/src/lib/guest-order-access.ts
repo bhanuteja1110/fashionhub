@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import {
   getServerEnv,
+  getStoreUrl,
   normalizePhoneToE164,
   type Order,
   type OrderItem,
@@ -110,11 +111,16 @@ export function buildGuestOrderCookieValue(
   return [freshToken, ...existing].slice(0, MAX_STORED_TOKENS).join(",");
 }
 
-export function getGuestOrderCookieOptions() {
+export function getGuestOrderCookieOptions(isHttpsRequest?: boolean) {
+  const secure =
+    typeof isHttpsRequest === "boolean"
+      ? isHttpsRequest
+      : getStoreUrl().startsWith("https://");
+
   return {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: process.env.NODE_ENV === "production",
+    secure,
     path: "/",
     maxAge: Math.floor(GUEST_ORDER_TOKEN_TTL_MS / 1000),
   };
@@ -169,30 +175,58 @@ export async function resolveOrCreateGuestCustomer(
   const cleanName = params.fullName.trim();
   const cleanPhone = normalizePhoneToE164(params.phone) ?? params.phone.trim();
 
-  // 1. Check if a profile already exists for this email
-  const { data: existingProfile } = await admin
+  // 1. Resolve existing auth user by exact case-insensitive email match via indexed SQL RPC
+  const { data: existingAuthUserId } = await admin.rpc("get_auth_user_id_by_email", {
+    p_email: normalizedEmail,
+  });
+
+  if (existingAuthUserId) {
+    const { data: existingProfile } = await admin
+      .from("profiles")
+      .select("id, role")
+      .eq("id", existingAuthUserId)
+      .maybeSingle();
+
+    if (existingProfile?.role === "owner" || existingProfile?.role === "staff") {
+      throw new Error(
+        "This email belongs to a store administrator account. Please sign in or use a different email address."
+      );
+    }
+
+    if (!existingProfile) {
+      await admin.from("profiles").upsert(
+        {
+          id: existingAuthUserId,
+          email: normalizedEmail,
+          full_name: cleanName,
+          phone: cleanPhone || null,
+          role: "customer",
+        },
+        { onConflict: "id", ignoreDuplicates: true }
+      );
+    }
+
+    return { userId: existingAuthUserId, email: normalizedEmail };
+  }
+
+  // 2. Also guard against orphaned profile row with exact lowercase email match
+  const { data: exactProfile } = await admin
     .from("profiles")
-    .select("id, full_name, phone")
-    .ilike("email", normalizedEmail)
+    .select("id, role")
+    .eq("email", normalizedEmail)
     .limit(1)
     .maybeSingle();
 
-  if (existingProfile?.id) {
-    // Fill blank name/phone on existing guest profile without overwriting established info
-    const patch: { full_name?: string; phone?: string } = {};
-    if (!existingProfile.full_name?.trim() && cleanName) {
-      patch.full_name = cleanName;
+  if (exactProfile?.id) {
+    if (exactProfile.role === "owner" || exactProfile.role === "staff") {
+      throw new Error(
+        "This email belongs to a store administrator account. Please sign in or use a different email address."
+      );
     }
-    if (!existingProfile.phone?.trim() && cleanPhone) {
-      patch.phone = cleanPhone;
-    }
-    if (Object.keys(patch).length > 0) {
-      await admin.from("profiles").update(patch).eq("id", existingProfile.id);
-    }
-    return { userId: existingProfile.id, email: normalizedEmail };
+    return { userId: exactProfile.id, email: normalizedEmail };
   }
 
-  // 2. Provision a new customer auth record (triggers handle_new_user -> role='customer')
+  // 3. Provision a new customer auth record (triggers handle_new_user -> role='customer')
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email: normalizedEmail,
     email_confirm: true,
@@ -218,41 +252,41 @@ export async function resolveOrCreateGuestCustomer(
     return { userId: created.user.id, email: normalizedEmail };
   }
 
-  // 3. Handle concurrent signup race (email already registered in auth.users)
-  const { data: retryProfile } = await admin
-    .from("profiles")
-    .select("id")
-    .ilike("email", normalizedEmail)
-    .limit(1)
-    .maybeSingle();
+  // 4. Handle concurrent signup race (email created simultaneously in auth.users)
+  const { data: raceAuthUserId } = await admin.rpc("get_auth_user_id_by_email", {
+    p_email: normalizedEmail,
+  });
 
-  if (retryProfile?.id) {
-    return { userId: retryProfile.id, email: normalizedEmail };
+  if (raceAuthUserId) {
+    const { data: raceProfile } = await admin
+      .from("profiles")
+      .select("id, role")
+      .eq("id", raceAuthUserId)
+      .maybeSingle();
+
+    if (raceProfile?.role === "owner" || raceProfile?.role === "staff") {
+      throw new Error(
+        "This email belongs to a store administrator account. Please sign in or use a different email address."
+      );
+    }
+
+    if (!raceProfile) {
+      await admin.from("profiles").upsert(
+        {
+          id: raceAuthUserId,
+          email: normalizedEmail,
+          full_name: cleanName,
+          phone: cleanPhone || null,
+          role: "customer",
+        },
+        { onConflict: "id", ignoreDuplicates: true }
+      );
+    }
+
+    return { userId: raceAuthUserId, email: normalizedEmail };
   }
 
-  // Fallback scan auth.users for an auth record missing a profile row
-  const { data: usersPage } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-  const matchedAuthUser = usersPage?.users?.find(
-    (u) => u.email?.trim().toLowerCase() === normalizedEmail
-  );
-
-  if (matchedAuthUser?.id) {
-    await admin.from("profiles").upsert(
-      {
-        id: matchedAuthUser.id,
-        email: normalizedEmail,
-        full_name: cleanName,
-        phone: cleanPhone || null,
-        role: "customer",
-      },
-      { onConflict: "id", ignoreDuplicates: true }
-    );
-    return { userId: matchedAuthUser.id, email: normalizedEmail };
-  }
-
-  throw new Error(
-    createError?.message || "Unable to initialize guest checkout profile. Please try again."
-  );
+  throw new Error("Unable to initialize guest checkout right now. Please try again.");
 }
 
 /**

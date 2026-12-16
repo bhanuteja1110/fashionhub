@@ -17,6 +17,7 @@ export * from "./notifications";
 export * from "./rate-limit";
 export type {
   CreateRazorpayOrderInput,
+  RazorpayOrderPaymentEntity,
   RazorpayOrderResponse,
   VerifyPaymentSignatureInput,
   VerifyWebhookSignatureInput,

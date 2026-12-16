@@ -124,7 +124,7 @@ const optionalUrlSchema = z
 
 const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const hexColorRegex = /^#[0-9A-Fa-f]{6}$/;
-const phoneRegex = /^[+]?[\d\s\-()]{7,20}$/;
+const phoneRegex = /^(?=([^\d]*\d){7,15}[^\d]*$)[+]?[\d\s\-()]{7,20}$/;
 
 export const nonNegativeMoneySchema = z.coerce
   .number({ invalid_type_error: "Must be a valid number." })

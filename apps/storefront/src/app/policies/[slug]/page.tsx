@@ -31,15 +31,15 @@ const POLICY_META: Record<
     subtitle: "How we collect, protect, and use your information.",
     getBody: (s) =>
       s.privacy_policy ||
-      `${s.store_name || "SPREAD"} collects only the information necessary to process your orders, deliver products, and provide account support. We never sell your personal information to third parties.`,
+      `${s.store_name || "Famous Fashion Hub"} collects only the information necessary to process your orders, deliver products, and provide account support. We never sell your personal information to third parties.`,
   },
   terms: {
     title: "Terms & Conditions",
-    subtitle: "Terms governing purchases and use of the SPREAD storefront.",
+    subtitle: "Terms governing purchases and use of the Famous Fashion Hub storefront.",
     getBody: (s) =>
       s.terms_and_conditions ||
       `All product prices, stock availability, and order totals on ${
-        s.store_name || "SPREAD"
+        s.store_name || "Famous Fashion Hub"
       } are verified server-side at the time of checkout. By placing an order, you agree to provide accurate delivery and contact information.`,
   },
   shipping: {

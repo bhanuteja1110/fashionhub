@@ -38,6 +38,7 @@ function readMigrations(): {
   partialCodSql: string;
   productImageColorSql: string;
   realtimeSyncSql: string;
+  productionHardeningV2Sql: string;
   combinedSql: string;
 } {
   const files = fs
@@ -59,6 +60,8 @@ function readMigrations(): {
   const productImageColorSql = byName.get("20261213084425_product_image_color.sql") ?? "";
   const realtimeSyncSql =
     byName.get("20261213090712_realtime_catalog_sync_and_cart_consistency.sql") ?? "";
+  const productionHardeningV2Sql =
+    byName.get("20261216000001_production_hardening_v2.sql") ?? "";
   const combinedSql = files.map((f) => byName.get(f) ?? "").join("\n\n");
 
   return {
@@ -71,6 +74,7 @@ function readMigrations(): {
     partialCodSql,
     productImageColorSql,
     realtimeSyncSql,
+    productionHardeningV2Sql,
     combinedSql,
   };
 }
@@ -129,6 +133,7 @@ describe("Famous Fashion Hub Supabase SQL Schema & RLS Security Audit", () => {
     partialCodSql,
     productImageColorSql,
     realtimeSyncSql,
+    productionHardeningV2Sql,
     combinedSql,
   } = readMigrations();
 
@@ -447,6 +452,54 @@ describe("Famous Fashion Hub Supabase SQL Schema & RLS Security Audit", () => {
     expect(cartFn).toMatch(/v_target_qty\s*:=\s*v_variant\.stock_quantity/i);
     expect(realtimeSyncSql).toMatch(
       /REVOKE\s+ALL\s+ON\s+FUNCTION\s+public\.upsert_cart_item_transactional\(uuid,\s*uuid,\s*integer,\s*text\)\s+FROM\s+PUBLIC/i
+    );
+  });
+
+  it("verifies 20261216000001_production_hardening_v2.sql hardens webhook retry state, cart preservation, and payment/COD RBAC", () => {
+    expect(files).toContain("20261216000001_production_hardening_v2.sql");
+
+    expect(productionHardeningV2Sql).toMatch(
+      /ALTER\s+TABLE\s+public\.webhook_events[\s\S]*?ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+status\s+text/i
+    );
+    expect(productionHardeningV2Sql).toMatch(
+      /ALTER\s+COLUMN\s+processed_at\s+DROP\s+NOT\s+NULL/i
+    );
+
+    const placeFn = extractFunctionSql(productionHardeningV2Sql, "place_order_transactional");
+    expect(placeFn).toMatch(/v_razorpay_enabled/i);
+    expect(placeFn).toMatch(/v_item\.quantity\s*>\s*50/i);
+    expect(placeFn).toMatch(/v_initial_payment_status\s*<>\s*'pending'/i);
+    expect(placeFn).toMatch(/IF\s+v_total_amount\s*=\s*0\.00/i);
+
+    const verifyFn = extractFunctionSql(
+      productionHardeningV2Sql,
+      "verify_payment_and_confirm_order"
+    );
+    expect(verifyFn).toMatch(/IF\s+NOT\s+public\._is_privileged_context\(\)/i);
+    expect(verifyFn).toMatch(/DELETE\s+FROM\s+public\.cart_items/i);
+    expect(verifyFn).toMatch(/Payment verified after cancellation/i);
+
+    const failFn = extractFunctionSql(
+      productionHardeningV2Sql,
+      "mark_payment_failed_transactional"
+    );
+    expect(failFn).toMatch(/IF\s+NOT\s+public\._is_privileged_context\(\)/i);
+
+    const updateStatusFn = extractFunctionSql(
+      productionHardeningV2Sql,
+      "update_order_status_transactional"
+    );
+    expect(updateStatusFn).toMatch(/until online payment is verified/i);
+    expect(updateStatusFn).toMatch(/only the store owner may settle COD collection/i);
+
+    expect(productionHardeningV2Sql).toMatch(
+      /GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+public\.verify_payment_and_confirm_order\(uuid,\s*text,\s*text,\s*text,\s*text\)\s+TO\s+service_role\s*;/i
+    );
+    expect(productionHardeningV2Sql).toMatch(
+      /GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+public\.mark_payment_failed_transactional\(uuid,\s*text,\s*text,\s*text\)\s+TO\s+service_role\s*;/i
+    );
+    expect(productionHardeningV2Sql).toMatch(
+      /GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+public\.settle_cod_payment_transactional\(uuid,\s*text,\s*uuid\)\s+TO\s+authenticated,\s*service_role\s*;/i
     );
   });
 });

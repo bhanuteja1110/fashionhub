@@ -49,8 +49,8 @@ export interface ToastProviderProps {
 }
 
 const positionClasses: Record<ToastPosition, string> = {
-  "bottom-right": "bottom-4 right-4 items-end sm:bottom-6 sm:right-6",
-  "top-right": "top-4 right-4 items-end sm:top-6 sm:right-6",
+  "bottom-right": "bottom-4 left-4 right-4 items-end sm:left-auto sm:bottom-6 sm:right-6",
+  "top-right": "top-4 left-4 right-4 items-end sm:left-auto sm:top-6 sm:right-6",
   "bottom-center": "bottom-4 left-1/2 -translate-x-1/2 items-center sm:bottom-6",
 };
 
@@ -170,7 +170,7 @@ export function ToastProvider({
         aria-live="polite"
         aria-atomic="false"
         className={cn(
-          "pointer-events-none fixed z-[60] flex w-full max-w-[380px] flex-col gap-2.5 px-4 sm:px-0",
+          "pointer-events-none fixed z-[60] flex max-w-full flex-col gap-2.5 sm:w-full sm:max-w-[380px]",
           positionClasses[position]
         )}
       >

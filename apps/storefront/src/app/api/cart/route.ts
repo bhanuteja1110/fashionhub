@@ -109,34 +109,43 @@ export async function POST(request: NextRequest) {
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
       { error: "Store backend is not configured yet." },
-      { status: 503 }
+      { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
 
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return NextResponse.json({ error: "Store backend unavailable." }, { status: 503 });
+    return NextResponse.json(
+      { error: "Store backend unavailable." },
+      { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request payload." },
+      { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   const parsed = addToCartSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "Invalid cart item data." },
-      { status: 400 }
+      { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
 
@@ -150,48 +159,57 @@ export async function POST(request: NextRequest) {
   if (error) {
     return NextResponse.json(
       { error: getSafeErrorMessage(error, "Unable to add item to cart.") },
-      { status: 400 }
+      { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
 
   const items = await getUserCart(user.id);
   const count = items.reduce((sum, item) => sum + item.quantity, 0);
 
-  return NextResponse.json({ result: data, items, count });
+  return NextResponse.json({ result: data, items, count }, { headers: PRIVATE_NO_STORE_HEADERS });
 }
 
 export async function PATCH(request: NextRequest) {
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
       { error: "Store backend is not configured yet." },
-      { status: 503 }
+      { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
 
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return NextResponse.json({ error: "Store backend unavailable." }, { status: 503 });
+    return NextResponse.json(
+      { error: "Store backend unavailable." },
+      { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request payload." },
+      { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   const parsed = updateCartItemSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { error: parsed.error.issues[0]?.message ?? "Invalid cart update." },
-      { status: 400 }
+      { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
 
@@ -205,41 +223,50 @@ export async function PATCH(request: NextRequest) {
   if (error) {
     return NextResponse.json(
       { error: getSafeErrorMessage(error, "Unable to update cart quantity.") },
-      { status: 400 }
+      { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
 
   const items = await getUserCart(user.id);
   const count = items.reduce((sum, item) => sum + item.quantity, 0);
 
-  return NextResponse.json({ result: data, items, count });
+  return NextResponse.json({ result: data, items, count }, { headers: PRIVATE_NO_STORE_HEADERS });
 }
 
 export async function DELETE(request: NextRequest) {
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
       { error: "Store backend is not configured yet." },
-      { status: 503 }
+      { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
     );
   }
 
   const supabase = await getRequestSupabaseClient();
   if (!supabase) {
-    return NextResponse.json({ error: "Store backend unavailable." }, { status: 503 });
+    return NextResponse.json(
+      { error: "Store backend unavailable." },
+      { status: 503, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    return NextResponse.json(
+      { error: "Authentication required." },
+      { status: 401, headers: PRIVATE_NO_STORE_HEADERS }
+    );
   }
 
   const variantIdParam = request.nextUrl.searchParams.get("variant_id")?.trim();
 
   if (variantIdParam) {
     if (!UUID_REGEX.test(variantIdParam)) {
-      return NextResponse.json({ error: "Invalid variant ID." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Invalid variant ID." },
+        { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
+      );
     }
 
     const { error } = await supabase.rpc("upsert_cart_item_transactional", {
@@ -252,7 +279,7 @@ export async function DELETE(request: NextRequest) {
     if (error) {
       return NextResponse.json(
         { error: getSafeErrorMessage(error, "Unable to remove item from cart.") },
-        { status: 400 }
+        { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
       );
     }
   } else {
@@ -270,5 +297,5 @@ export async function DELETE(request: NextRequest) {
   const items = await getUserCart(user.id);
   const count = items.reduce((sum, item) => sum + item.quantity, 0);
 
-  return NextResponse.json({ items, count });
+  return NextResponse.json({ items, count }, { headers: PRIVATE_NO_STORE_HEADERS });
 }

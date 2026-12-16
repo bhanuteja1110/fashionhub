@@ -121,7 +121,7 @@ async function pingStorefrontRevalidate(
 
   const endpoint = `${getStoreUrl()}/api/revalidate`;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 2000);
+  const timeout = setTimeout(() => controller.abort(), 5000);
 
   try {
     const response = await fetch(endpoint, {

@@ -59,8 +59,30 @@ export function OrderDetailClient({
   const { toast } = useToast();
 
   const { order, items, payments, history, currency } = detail;
-  const allowedNext = getAllowedNextOrderStatuses(order.order_status);
-  const isTerminal = allowedNext.length === 0;
+  const isUnpaidOnline =
+    order.total_amount > 0 &&
+    (order.payment_method === "razorpay" || isPartialCodOrder(order)) &&
+    (order.payment_status === "pending" ||
+      order.payment_status === "failed" ||
+      order.payment_status === "unpaid");
+
+  const allowedNext = getAllowedNextOrderStatuses(order.order_status).filter((st) => {
+    if (!isOwner && st === "cancelled") return false;
+    if (
+      !isOwner &&
+      st === "delivered" &&
+      order.payment_method === "cod" &&
+      (order.payment_status === "unpaid" ||
+        order.payment_status === "pending" ||
+        order.payment_status === "partially_paid")
+    ) {
+      return false;
+    }
+    if (isUnpaidOnline && st !== "cancelled") return false;
+    return true;
+  });
+  const isTerminal =
+    order.order_status === "delivered" || order.order_status === "cancelled";
 
   const [nextStatus, setNextStatus] = React.useState<OrderStatus | "">(allowedNext[0] ?? "");
   const [note, setNote] = React.useState("");
@@ -101,8 +123,12 @@ export function OrderDetailClient({
         body: JSON.stringify({
           new_status: targetStatus,
           note: note.trim() || null,
-          courier_name: courierName.trim() || null,
-          tracking_number: trackingNumber.trim() || null,
+          courier_name:
+            order.courier_name && courierName.trim() === "" ? "" : courierName.trim() || null,
+          tracking_number:
+            order.tracking_number && trackingNumber.trim() === ""
+              ? ""
+              : trackingNumber.trim() || null,
         }),
       });
 
@@ -666,7 +692,7 @@ export function OrderDetailClient({
               <div className="border-t border-border-subtle pt-4">
                 <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.05em] text-ink-secondary">
                   <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Delivery Address Snapshot</span>
+                  <span>Delivery Address</span>
                 </div>
                 <address className="mt-2 space-y-0.5 not-italic text-xs leading-relaxed text-ink-primary">
                   <p className="font-medium">{addr.full_name}</p>
