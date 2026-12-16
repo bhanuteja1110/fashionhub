@@ -231,27 +231,38 @@ test.describe.serial("Famous Fashion Hub Section 14 Full-Stack Scenarios (1 thro
       await page.getByRole("link", { name: /proceed to checkout|checkout/i }).click();
       await expect(page).toHaveURL(/\/checkout/);
 
-      // Fill shipping address if no saved default address is preselected
-      const addressLineInput = page.getByLabel(/address line 1/i);
-      if (await addressLineInput.isVisible()) {
-        await page.getByLabel(/full name|recipient/i).fill("QA Customer A");
-        await page.getByLabel(/phone/i).fill("+919876543210");
-        await addressLineInput.fill("42 Indiranagar 100 Feet Road");
+      // Step 1: Contact Details
+      await page.getByLabel(/full name/i).fill("QA Customer A");
+      await page.getByLabel(/mobile number/i).fill("+919876543210");
+      const emailField = page.getByLabel(/email address/i);
+      if (!(await emailField.inputValue()).trim()) {
+        await emailField.fill("qa-customer@example.com");
+      }
+      await page.getByRole("button", { name: /continue to delivery/i }).click();
+
+      // Step 2: Delivery Address (pick saved default or fill structured Indian address)
+      const houseInput = page.getByLabel(/house \/ flat \/ building/i);
+      if (await houseInput.isVisible()) {
+        await houseInput.fill("42");
+        await page.getByLabel(/street \/ area/i).fill("Indiranagar 100 Feet Road");
         await page.getByLabel(/city/i).fill("Bengaluru");
         await page.getByLabel(/state/i).fill("Karnataka");
-        await page.getByLabel(/postal|pin/i).fill("560038");
+        await page.getByLabel(/pin code/i).fill("560038");
       }
+      await page.getByRole("button", { name: /continue to payment/i }).click();
 
-      // Select COD payment method
+      // Step 3: Payment Method (select COD)
       const codOption = page.getByLabel(/cash on delivery|cod/i).first();
       if (await codOption.isVisible()) {
         await codOption.check();
       }
+      await page.getByRole("button", { name: /continue to summary/i }).click();
 
+      // Step 4: Order Summary & Place Order / Pay
       const checkoutResponsePromise = page.waitForResponse(
         (res) => res.url().includes("/api/checkout") && res.request().method() === "POST"
       );
-      await page.getByRole("button", { name: /place order/i }).click();
+      await page.getByRole("button", { name: /place order|pay ₹/i }).click();
       const checkoutRes = await checkoutResponsePromise;
       expect(checkoutRes.ok()).toBe(true);
 

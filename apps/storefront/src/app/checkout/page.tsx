@@ -104,15 +104,13 @@ export default async function CheckoutPage({
     razorpayConfigured;
 
   return (
-    <div className="spread-container py-10 lg:py-12">
-      <div className="mb-8 border-b border-border-subtle pb-5">
-        <h1 className="font-display spread-balance text-3xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-[34px]">
+    <div className="spread-container py-5 sm:py-8 lg:py-10">
+      <div className="mx-auto mb-5 max-w-5xl border-b border-border-subtle pb-4">
+        <h1 className="font-display spread-balance text-2xl font-semibold tracking-[-0.03em] text-ink-primary sm:text-3xl">
           Checkout
         </h1>
         <p className="mt-1 text-sm text-ink-secondary">
-          {isBuyNow
-            ? "Express Buy Now checkout with live stock verification — no account required."
-            : "Verify delivery details, apply coupons, and complete your order securely."}
+          Complete your order in four quick steps.
         </p>
       </div>
 

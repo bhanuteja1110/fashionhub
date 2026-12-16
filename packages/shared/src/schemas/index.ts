@@ -3,6 +3,12 @@ import {
   DEFAULT_COUNTRY_DIAL_CODE,
   validatePhoneWithCountryCode,
 } from "../domain/phone";
+import {
+  CHECKOUT_EMAIL_REGEX,
+  isIndiaCountry,
+  validateIndianMobileNumber,
+  validateIndianPinCode,
+} from "../domain/checkout";
 
 // -----------------------------------------------------------------------------
 // Reusable Primitives
@@ -303,7 +309,7 @@ export const updateUserRoleSchema = z.object({
 // Address Schemas
 // -----------------------------------------------------------------------------
 
-export const addressSchema = z.object({
+const baseAddressObjectSchema = z.object({
   full_name: z
     .string()
     .trim()
@@ -331,9 +337,126 @@ export const addressSchema = z.object({
   is_default: z.boolean().optional().default(false),
 });
 
-export const shippingAddressSnapshotSchema = addressSchema.omit({
-  is_default: true,
+function applyIndiaAddressRefinements<
+  T extends { phone: string; postal_code: string; country?: string | null },
+>(data: T, ctx: z.RefinementCtx): void {
+  if (!isIndiaCountry(data.country)) {
+    return;
+  }
+
+  const pinResult = validateIndianPinCode(data.postal_code);
+  if (!pinResult.valid) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["postal_code"],
+      message: pinResult.message,
+    });
+  }
+
+  const trimmedPhone = data.phone.trim();
+  const isIndiaPhone =
+    !trimmedPhone.startsWith("+") || trimmedPhone.startsWith("+91");
+  if (isIndiaPhone) {
+    const phoneResult = validateIndianMobileNumber(trimmedPhone);
+    if (!phoneResult.valid) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["phone"],
+        message: phoneResult.message,
+      });
+    }
+  }
+}
+
+export const addressSchema = baseAddressObjectSchema.superRefine(
+  applyIndiaAddressRefinements
+);
+
+export const shippingAddressSnapshotSchema = baseAddressObjectSchema
+  .omit({ is_default: true })
+  .superRefine(applyIndiaAddressRefinements);
+
+export const checkoutContactStepSchema = z.object({
+  full_name: z
+    .string()
+    .trim()
+    .min(2, "Enter your full name.")
+    .max(120, "Full name must be 120 characters or fewer."),
+  phone: z
+    .string()
+    .trim()
+    .superRefine((value, ctx) => {
+      const result = validateIndianMobileNumber(value);
+      if (!result.valid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: result.message,
+        });
+      }
+    }),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(1, "Enter your email address.")
+    .max(254, "Email address is too long.")
+    .refine((value) => CHECKOUT_EMAIL_REGEX.test(value), {
+      message: "Enter a valid email address.",
+    }),
 });
+
+export const checkoutDeliveryStepSchema = z
+  .object({
+    house_number: z
+      .string()
+      .trim()
+      .min(1, "Enter your house, flat, or building number.")
+      .max(100, "House / flat details must be 100 characters or fewer."),
+    street_area: z
+      .string()
+      .trim()
+      .min(3, "Enter your street, road, or area.")
+      .max(150, "Street / area must be 150 characters or fewer."),
+    landmark: z
+      .string()
+      .trim()
+      .max(150, "Landmark must be 150 characters or fewer.")
+      .optional()
+      .default(""),
+    city: z
+      .string()
+      .trim()
+      .min(2, "Enter your city.")
+      .max(100, "City must be 100 characters or fewer."),
+    state: z
+      .string()
+      .trim()
+      .min(2, "Enter your state.")
+      .max(100, "State must be 100 characters or fewer."),
+    postal_code: z
+      .string()
+      .trim()
+      .min(4, "Enter your PIN / postal code.")
+      .max(16, "PIN / postal code is too long."),
+    country: z
+      .string()
+      .trim()
+      .min(2, "Enter your country.")
+      .max(80)
+      .default("India"),
+  })
+  .superRefine((data, ctx) => {
+    if (isIndiaCountry(data.country)) {
+      const pinResult = validateIndianPinCode(data.postal_code);
+      if (!pinResult.valid) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["postal_code"],
+          message: pinResult.message,
+        });
+      }
+    }
+  });
 
 // -----------------------------------------------------------------------------
 // Category Schemas

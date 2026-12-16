@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  composeStreetAddressLine1,
   ensureE164Prefix,
   formatPhoneForDisplay,
   normalizePhoneToE164,
+  splitStreetAddressLine1,
+  validateIndianMobileNumber,
+  validateIndianPinCode,
   validatePhoneWithCountryCode,
 } from "@spread/shared";
 import {
@@ -11,6 +15,8 @@ import {
   applyCouponSchema,
   cancelOrderSchema,
   categorySchema,
+  checkoutContactStepSchema,
+  checkoutDeliveryStepSchema,
   checkoutSchema,
   couponSchema,
   forgotPasswordSchema,
@@ -675,5 +681,82 @@ describe("Store Settings & Newsletter Zod schemas", () => {
       "online_enabled",
       "razorpay_enabled",
     ]);
+  });
+
+  it("validates Indian mobile numbers, Indian PIN codes, and 4-step checkout contact/delivery schemas", () => {
+    expect(validateIndianMobileNumber("9876543210")).toEqual({
+      valid: true,
+      normalized: "+919876543210",
+      display: "+91 98765 43210",
+    });
+    expect(validateIndianMobileNumber("098765 43210").valid).toBe(true);
+    expect(validateIndianMobileNumber("+91-81234-56789").valid).toBe(true);
+    expect(validateIndianMobileNumber("5123456789").valid).toBe(false);
+    expect(validateIndianMobileNumber("987654321").valid).toBe(false);
+    expect(validateIndianMobileNumber("+1 415 555 2671").valid).toBe(false);
+
+    expect(validateIndianPinCode("560038")).toEqual({
+      valid: true,
+      normalized: "560038",
+    });
+    expect(validateIndianPinCode("060038").valid).toBe(false);
+    expect(validateIndianPinCode("56003").valid).toBe(false);
+    expect(validateIndianPinCode("56003A").valid).toBe(false);
+
+    expect(composeStreetAddressLine1("Flat 4B", "100 Feet Road")).toBe(
+      "Flat 4B, 100 Feet Road"
+    );
+    expect(splitStreetAddressLine1("Flat 4B, 100 Feet Road, Indiranagar")).toEqual({
+      houseNumber: "Flat 4B",
+      streetArea: "100 Feet Road, Indiranagar",
+    });
+    expect(splitStreetAddressLine1("100 Feet Road")).toEqual({
+      houseNumber: "",
+      streetArea: "100 Feet Road",
+    });
+
+    expect(
+      checkoutContactStepSchema.safeParse({
+        full_name: "Asha Rao",
+        phone: "9876543210",
+        email: "asha@example.com",
+      }).success
+    ).toBe(true);
+    expect(
+      checkoutContactStepSchema.safeParse({
+        full_name: "Asha Rao",
+        phone: "4123456789",
+        email: "asha@example.com",
+      }).success
+    ).toBe(false);
+
+    expect(
+      checkoutDeliveryStepSchema.safeParse({
+        house_number: "42B",
+        street_area: "100 Feet Road, Indiranagar",
+        landmark: "Near Metro Station",
+        city: "Bengaluru",
+        state: "Karnataka",
+        postal_code: "560038",
+        country: "India",
+      }).success
+    ).toBe(true);
+    expect(
+      checkoutDeliveryStepSchema.safeParse({
+        house_number: "42B",
+        street_area: "100 Feet Road",
+        city: "Bengaluru",
+        state: "Karnataka",
+        postal_code: "000123",
+        country: "India",
+      }).success
+    ).toBe(false);
+    expect(
+      addressSchema.safeParse({
+        ...validAddress(),
+        postal_code: "5600",
+        country: "India",
+      }).success
+    ).toBe(false);
   });
 });

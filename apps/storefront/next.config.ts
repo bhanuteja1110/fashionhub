@@ -42,7 +42,7 @@ const nextConfig: NextConfig = {
     ];
   },
   experimental: {
-    optimizePackageImports: ["lucide-react", "@spread/ui", "@spread/shared"],
+    optimizePackageImports: ["lucide-react"],
     serverActions: {
       bodySizeLimit: "4mb",
     },
