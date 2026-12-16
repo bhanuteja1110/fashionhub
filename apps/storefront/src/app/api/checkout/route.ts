@@ -7,6 +7,7 @@ import {
   formatCurrency,
   getClientIp,
   isRazorpayConfigured,
+  isSendableCustomerEmail,
   isSupabaseAdminConfigured,
   isSupabaseConfigured,
   sendOrderConfirmationNotification,
@@ -90,13 +91,6 @@ export async function POST(request: NextRequest) {
   const isGuestCheckout = !user;
 
   if (isGuestCheckout) {
-    if (!guest_email) {
-      return NextResponse.json(
-        { error: "Please enter a valid email address to continue checkout." },
-        { status: 400, headers: PRIVATE_NO_STORE_HEADERS }
-      );
-    }
-
     if (!items || items.length === 0) {
       return NextResponse.json(
         { error: "Your checkout items are missing. Please return to the product or cart." },
@@ -117,7 +111,7 @@ export async function POST(request: NextRequest) {
 
   const rateKey = user
     ? `checkout:${user.id}:${getClientIp(request)}`
-    : `checkout:guest:${getClientIp(request)}:${guest_email ?? "anon"}`;
+    : `checkout:guest:${getClientIp(request)}:${guest_email ?? shipping_address.phone}`;
 
   const rateLimit = checkoutRateLimiter.check(rateKey);
   if (!rateLimit.allowed) {
@@ -188,7 +182,7 @@ export async function POST(request: NextRequest) {
     try {
       const admin = createSupabaseAdminClient();
       const guestCustomer = await resolveOrCreateGuestCustomer(admin, {
-        email: guest_email!,
+        email: guest_email ?? null,
         fullName: shipping_address.full_name,
         phone: shipping_address.phone,
       });
@@ -327,7 +321,7 @@ export async function POST(request: NextRequest) {
               const verified = verifyData as VerifyPaymentRpcResult;
               const profile = effectiveEmail ? null : user ? await getUserProfile(user.id) : null;
               const recipientEmail = (effectiveEmail || profile?.email || "").trim();
-              if (!verified.already_verified && recipientEmail) {
+              if (!verified.already_verified && isSendableCustomerEmail(recipientEmail)) {
                 after(async () => {
                   await sendPaymentConfirmationNotification({
                     orderNumber: orderResult.order_number,
@@ -461,7 +455,7 @@ export async function POST(request: NextRequest) {
   if (!orderResult.idempotent_replay) {
     const profile = effectiveEmail ? null : user ? await getUserProfile(user.id) : null;
     const recipientEmail = (effectiveEmail || profile?.email || "").trim();
-    if (recipientEmail) {
+    if (isSendableCustomerEmail(recipientEmail)) {
       after(async () => {
         await sendOrderConfirmationNotification({
           orderNumber: orderResult.order_number,

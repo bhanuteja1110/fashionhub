@@ -6,6 +6,63 @@
 export const INDIA_PIN_CODE_REGEX = /^[1-9]\d{5}$/;
 export const INDIA_MOBILE_LOCAL_REGEX = /^[6-9]\d{9}$/;
 export const CHECKOUT_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const DEFAULT_CHECKOUT_STATE = "Telangana";
+
+/**
+ * All 28 Indian States and 8 Union Territories (sorted alphabetically) for
+ * delivery address selection.
+ */
+export const INDIAN_STATES_AND_UTS: readonly string[] = [
+  "Andaman and Nicobar Islands",
+  "Andhra Pradesh",
+  "Arunachal Pradesh",
+  "Assam",
+  "Bihar",
+  "Chandigarh",
+  "Chhattisgarh",
+  "Dadra and Nagar Haveli and Daman and Diu",
+  "Delhi",
+  "Goa",
+  "Gujarat",
+  "Haryana",
+  "Himachal Pradesh",
+  "Jammu and Kashmir",
+  "Jharkhand",
+  "Karnataka",
+  "Kerala",
+  "Ladakh",
+  "Lakshadweep",
+  "Madhya Pradesh",
+  "Maharashtra",
+  "Manipur",
+  "Meghalaya",
+  "Mizoram",
+  "Nagaland",
+  "Odisha",
+  "Puducherry",
+  "Punjab",
+  "Rajasthan",
+  "Sikkim",
+  "Tamil Nadu",
+  "Telangana",
+  "Tripura",
+  "Uttar Pradesh",
+  "Uttarakhand",
+  "West Bengal",
+] as const;
+
+export function isSendableCustomerEmail(email: string | null | undefined): boolean {
+  const trimmed = (email ?? "").trim().toLowerCase();
+  if (!trimmed || !CHECKOUT_EMAIL_REGEX.test(trimmed)) {
+    return false;
+  }
+  return (
+    !trimmed.endsWith("@guest.internal") &&
+    !trimmed.endsWith(".guest.internal") &&
+    !trimmed.endsWith(".internal") &&
+    !trimmed.endsWith(".local")
+  );
+}
 
 const ALLOWED_PHONE_CHARS_REGEX = /^[+\d\s\-()]+$/;
 
@@ -100,8 +157,8 @@ export function composeStreetAddressLine1(
   houseNumber: string,
   streetArea: string
 ): string {
-  const house = houseNumber.trim().replace(/,+$/, "").trim();
-  const street = streetArea.trim().replace(/^,+/, "").trim();
+  const house = (houseNumber ?? "").trim().replace(/,+$/, "").trim();
+  const street = (streetArea ?? "").trim().replace(/^,+/, "").trim();
   if (house && street) {
     return `${house}, ${street}`;
   }

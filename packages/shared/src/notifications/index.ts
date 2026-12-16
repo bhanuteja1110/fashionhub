@@ -1,3 +1,4 @@
+import { isSendableCustomerEmail } from "../domain/checkout";
 import { formatCurrency } from "../domain/pricing";
 import { getOwnerUrl, getServerEnv, getStoreUrl, isEmailConfigured } from "../env";
 
@@ -188,6 +189,13 @@ export async function sendEmailNotification(
 export async function sendOrderConfirmationNotification(
   payload: OrderNotificationPayload
 ): Promise<NotificationResult> {
+  if (!isSendableCustomerEmail(payload.customerEmail)) {
+    return {
+      sent: false,
+      provider: "none",
+      reason: "No customer email address provided.",
+    };
+  }
   const storeName = payload.storeName || "Famous Fashion Hub";
   const formattedTotal = formatCurrency(payload.totalAmount, payload.currency || "INR");
   const ordersUrl = `${getStoreUrl()}/account/orders`;
@@ -224,6 +232,13 @@ export async function sendOrderConfirmationNotification(
 export async function sendPaymentConfirmationNotification(
   payload: OrderNotificationPayload
 ): Promise<NotificationResult> {
+  if (!isSendableCustomerEmail(payload.customerEmail)) {
+    return {
+      sent: false,
+      provider: "none",
+      reason: "No customer email address provided.",
+    };
+  }
   const storeName = payload.storeName || "Famous Fashion Hub";
   const currency = payload.currency || "INR";
   const isPartialCod =
@@ -286,6 +301,13 @@ export async function sendPaymentConfirmationNotification(
 export async function sendOrderShippedNotification(
   payload: OrderShippedNotificationPayload
 ): Promise<NotificationResult> {
+  if (!isSendableCustomerEmail(payload.customerEmail)) {
+    return {
+      sent: false,
+      provider: "none",
+      reason: "No customer email address provided.",
+    };
+  }
   const storeName = payload.storeName || "Famous Fashion Hub";
   const ordersUrl = `${getStoreUrl()}/account/orders`;
   const trackingLine = payload.trackingNumber

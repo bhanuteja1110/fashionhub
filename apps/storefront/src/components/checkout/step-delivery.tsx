@@ -2,8 +2,13 @@
 
 import * as React from "react";
 import { ArrowLeft, ArrowRight, Check, MapPin, Plus } from "lucide-react";
-import type { Address } from "@spread/shared";
-import { Badge, Button, Checkbox, cn, FormField, Input } from "@spread/ui";
+import {
+  DEFAULT_CHECKOUT_STATE,
+  INDIAN_STATES_AND_UTS,
+  isIndiaCountry,
+  type Address,
+} from "@spread/shared";
+import { Badge, Button, Checkbox, cn, FormField, Input, Select } from "@spread/ui";
 import type {
   CheckoutContactValues,
   CheckoutDeliveryValues,
@@ -52,6 +57,19 @@ export function StepDelivery({
 }: StepDeliveryProps) {
   const showSavedSelector = !isGuest && addresses.length > 0;
   const showForm = isGuest || !showSavedSelector || useNewAddressForm;
+  const useIndianStateSelect = isIndiaCountry(values.country);
+
+  const stateOptions = React.useMemo(() => {
+    const base = INDIAN_STATES_AND_UTS.map((stateName) => ({
+      label: stateName,
+      value: stateName,
+    }));
+    const trimmed = (values.state ?? "").trim();
+    if (trimmed && !INDIAN_STATES_AND_UTS.includes(trimmed)) {
+      return [{ label: trimmed, value: trimmed }, ...base];
+    }
+    return base;
+  }, [values.state]);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -283,18 +301,34 @@ export function StepDelivery({
                 required
                 error={errors.state}
               >
-                <Input
-                  id="checkout-state"
-                  name="state"
-                  type="text"
-                  autoComplete="address-level1"
-                  placeholder="Karnataka"
-                  value={values.state}
-                  error={Boolean(errors.state)}
-                  disabled={submitting}
-                  className="h-12 text-base sm:h-11 sm:text-[15px]"
-                  onChange={(e) => onChangeField("state", e.target.value)}
-                />
+                {useIndianStateSelect ? (
+                  <Select
+                    id="checkout-state"
+                    name="state"
+                    autoComplete="address-level1"
+                    selectSize="lg"
+                    placeholder="Select state"
+                    value={values.state || DEFAULT_CHECKOUT_STATE}
+                    error={Boolean(errors.state)}
+                    disabled={submitting}
+                    options={stateOptions}
+                    className="h-12 text-base sm:h-11 sm:text-[15px]"
+                    onChange={(e) => onChangeField("state", e.target.value)}
+                  />
+                ) : (
+                  <Input
+                    id="checkout-state"
+                    name="state"
+                    type="text"
+                    autoComplete="address-level1"
+                    placeholder="Enter state / province"
+                    value={values.state}
+                    error={Boolean(errors.state)}
+                    disabled={submitting}
+                    className="h-12 text-base sm:h-11 sm:text-[15px]"
+                    onChange={(e) => onChangeField("state", e.target.value)}
+                  />
+                )}
               </FormField>
             </div>
 
@@ -338,7 +372,13 @@ export function StepDelivery({
                   error={Boolean(errors.country)}
                   disabled={submitting}
                   className="h-12 text-base sm:h-11 sm:text-[15px]"
-                  onChange={(e) => onChangeField("country", e.target.value)}
+                  onChange={(e) => {
+                    const nextCountry = e.target.value;
+                    onChangeField("country", nextCountry);
+                    if (isIndiaCountry(nextCountry) && !values.state.trim()) {
+                      onChangeField("state", DEFAULT_CHECKOUT_STATE);
+                    }
+                  }}
                 />
               </FormField>
             </div>

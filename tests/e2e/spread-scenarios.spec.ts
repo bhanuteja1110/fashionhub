@@ -234,10 +234,6 @@ test.describe.serial("Famous Fashion Hub Section 14 Full-Stack Scenarios (1 thro
       // Step 1: Contact Details
       await page.getByLabel(/full name/i).fill("QA Customer A");
       await page.getByLabel(/mobile number/i).fill("+919876543210");
-      const emailField = page.getByLabel(/email address/i);
-      if (!(await emailField.inputValue()).trim()) {
-        await emailField.fill("qa-customer@example.com");
-      }
       await page.getByRole("button", { name: /continue to delivery/i }).click();
 
       // Step 2: Delivery Address (pick saved default or fill structured Indian address)
@@ -246,7 +242,7 @@ test.describe.serial("Famous Fashion Hub Section 14 Full-Stack Scenarios (1 thro
         await houseInput.fill("42");
         await page.getByLabel(/street \/ area/i).fill("Indiranagar 100 Feet Road");
         await page.getByLabel(/city/i).fill("Bengaluru");
-        await page.getByLabel(/state/i).fill("Karnataka");
+        await page.getByLabel(/state/i).selectOption("Karnataka");
         await page.getByLabel(/pin code/i).fill("560038");
       }
       await page.getByRole("button", { name: /continue to payment/i }).click();

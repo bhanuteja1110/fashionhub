@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, Mail, Phone, User } from "lucide-react";
+import { ArrowRight, Phone, User } from "lucide-react";
 import { Button, FormField, Input } from "@spread/ui";
 import type { CheckoutContactValues } from "./checkout-types";
 
@@ -114,29 +114,6 @@ export function StepContact({
             leftIcon={<Phone className="h-4 w-4 text-ink-muted" aria-hidden="true" />}
             className="h-12 text-base sm:h-11 sm:text-[15px]"
             onChange={(e) => onChange("phone", e.target.value)}
-          />
-        </FormField>
-
-        <FormField
-          label="Email Address"
-          htmlFor="checkout-email"
-          required
-          hint="Your digital receipt and tracking link will be sent here"
-          error={errors.email}
-        >
-          <Input
-            id="checkout-email"
-            name="email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-            value={values.email}
-            error={Boolean(errors.email)}
-            disabled={submitting}
-            leftIcon={<Mail className="h-4 w-4 text-ink-muted" aria-hidden="true" />}
-            className="h-12 text-base sm:h-11 sm:text-[15px]"
-            onChange={(e) => onChange("email", e.target.value)}
           />
         </FormField>
 

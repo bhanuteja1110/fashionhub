@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import {
   getServerEnv,
   getStoreUrl,
+  isSendableCustomerEmail,
   normalizePhoneToE164,
   type Order,
   type OrderItem,
@@ -166,14 +167,127 @@ export async function getVerifiedGuestOrderAccess(
 export async function resolveOrCreateGuestCustomer(
   admin: TypedSupabaseClient,
   params: {
-    email: string;
+    email?: string | null;
     fullName: string;
     phone: string;
   }
 ): Promise<{ userId: string; email: string }> {
-  const normalizedEmail = params.email.trim().toLowerCase();
+  const normalizedEmail = (params.email ?? "").trim().toLowerCase();
   const cleanName = params.fullName.trim();
-  const cleanPhone = normalizePhoneToE164(params.phone) ?? params.phone.trim();
+  const cleanPhone = normalizePhoneToE164(params.phone) || params.phone.trim();
+
+  if (!normalizedEmail) {
+    // 1. Resolve existing customer profile by canonical phone when email is omitted
+    if (cleanPhone) {
+      const { data: existingPhoneProfile } = await admin
+        .from("profiles")
+        .select("id, email, role")
+        .eq("phone", cleanPhone)
+        .limit(1)
+        .maybeSingle();
+
+      if (existingPhoneProfile?.id) {
+        if (
+          existingPhoneProfile.role === "owner" ||
+          existingPhoneProfile.role === "staff"
+        ) {
+          throw new Error(
+            "This mobile number belongs to a store administrator account. Please sign in to continue checkout."
+          );
+        }
+        return {
+          userId: existingPhoneProfile.id,
+          email: isSendableCustomerEmail(existingPhoneProfile.email)
+            ? existingPhoneProfile.email
+            : "",
+        };
+      }
+    }
+
+    // 2. Provision a silent phone-authenticated customer auth record when possible
+    if (cleanPhone) {
+      const { data: phoneCreated, error: phoneCreateError } =
+        await admin.auth.admin.createUser({
+          phone: cleanPhone,
+          phone_confirm: true,
+          user_metadata: {
+            full_name: cleanName,
+            phone: cleanPhone,
+            is_guest: true,
+          },
+        });
+
+      if (!phoneCreateError && phoneCreated?.user?.id) {
+        await admin.from("profiles").upsert(
+          {
+            id: phoneCreated.user.id,
+            email: "",
+            full_name: cleanName,
+            phone: cleanPhone,
+            role: "customer",
+          },
+          { onConflict: "id", ignoreDuplicates: true }
+        );
+        return { userId: phoneCreated.user.id, email: "" };
+      }
+
+      // Check for concurrent profile creation by mobile number
+      const { data: racePhoneProfile } = await admin
+        .from("profiles")
+        .select("id, email, role")
+        .eq("phone", cleanPhone)
+        .limit(1)
+        .maybeSingle();
+
+      if (racePhoneProfile?.id) {
+        if (
+          racePhoneProfile.role === "owner" ||
+          racePhoneProfile.role === "staff"
+        ) {
+          throw new Error(
+            "This mobile number belongs to a store administrator account. Please sign in to continue checkout."
+          );
+        }
+        return {
+          userId: racePhoneProfile.id,
+          email: isSendableCustomerEmail(racePhoneProfile.email)
+            ? racePhoneProfile.email
+            : "",
+        };
+      }
+    }
+
+    // 3. Fallback when Supabase phone provider isn't enabled: internal unique guest auth account
+    const phoneDigits = cleanPhone.replace(/\D/g, "") || "guest";
+    const uniqueTag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const internalAuthEmail = `guest+${phoneDigits}.${uniqueTag}@guest.internal`;
+    const { data: fallbackCreated, error: fallbackError } =
+      await admin.auth.admin.createUser({
+        email: internalAuthEmail,
+        email_confirm: true,
+        user_metadata: {
+          full_name: cleanName,
+          phone: cleanPhone,
+          is_guest: true,
+        },
+      });
+
+    if (!fallbackError && fallbackCreated?.user?.id) {
+      await admin.from("profiles").upsert(
+        {
+          id: fallbackCreated.user.id,
+          email: "",
+          full_name: cleanName,
+          phone: cleanPhone || null,
+          role: "customer",
+        },
+        { onConflict: "id", ignoreDuplicates: false }
+      );
+      return { userId: fallbackCreated.user.id, email: "" };
+    }
+
+    throw new Error("Unable to initialize guest checkout right now. Please try again.");
+  }
 
   // 1. Resolve existing auth user by exact case-insensitive email match via indexed SQL RPC
   const { data: existingAuthUserId } = await admin.rpc("get_auth_user_id_by_email", {

@@ -4,7 +4,6 @@ import {
   validatePhoneWithCountryCode,
 } from "../domain/phone";
 import {
-  CHECKOUT_EMAIL_REGEX,
   isIndiaCountry,
   validateIndianMobileNumber,
   validateIndianPinCode,
@@ -393,15 +392,6 @@ export const checkoutContactStepSchema = z.object({
           message: result.message,
         });
       }
-    }),
-  email: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .min(1, "Enter your email address.")
-    .max(254, "Email address is too long.")
-    .refine((value) => CHECKOUT_EMAIL_REGEX.test(value), {
-      message: "Enter a valid email address.",
     }),
 });
 

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   composeStreetAddressLine1,
+  DEFAULT_CHECKOUT_STATE,
   ensureE164Prefix,
   formatPhoneForDisplay,
+  INDIAN_STATES_AND_UTS,
+  isSendableCustomerEmail,
   normalizePhoneToE164,
   splitStreetAddressLine1,
   validateIndianMobileNumber,
@@ -715,20 +718,36 @@ describe("Store Settings & Newsletter Zod schemas", () => {
       streetArea: "100 Feet Road",
     });
 
+    expect(DEFAULT_CHECKOUT_STATE).toBe("Telangana");
+    expect(INDIAN_STATES_AND_UTS).toHaveLength(36);
+    expect(INDIAN_STATES_AND_UTS).toContain("Telangana");
+    expect(INDIAN_STATES_AND_UTS).toContain("Andhra Pradesh");
+    expect(INDIAN_STATES_AND_UTS).toContain("Delhi");
+
+    expect(isSendableCustomerEmail("asha@example.com")).toBe(true);
+    expect(isSendableCustomerEmail("")).toBe(false);
+    expect(isSendableCustomerEmail("guest+919876543210@guest.internal")).toBe(false);
+
     expect(
       checkoutContactStepSchema.safeParse({
         full_name: "Asha Rao",
         phone: "9876543210",
-        email: "asha@example.com",
       }).success
     ).toBe(true);
     expect(
       checkoutContactStepSchema.safeParse({
         full_name: "Asha Rao",
         phone: "4123456789",
-        email: "asha@example.com",
       }).success
     ).toBe(false);
+    expect(
+      checkoutSchema.safeParse({
+        shipping_address: validAddress(),
+        payment_method: "razorpay",
+        idempotency_key: "chk_guest_no_email_123",
+        items: [{ variant_id: VALID_UUID_2, quantity: 1 }],
+      }).success
+    ).toBe(true);
 
     expect(
       checkoutDeliveryStepSchema.safeParse({

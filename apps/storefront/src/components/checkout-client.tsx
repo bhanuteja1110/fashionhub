@@ -11,8 +11,10 @@ import {
   checkoutContactStepSchema,
   checkoutDeliveryStepSchema,
   composeStreetAddressLine1,
+  DEFAULT_CHECKOUT_STATE,
   formatCurrency,
   formatPhoneForRazorpay,
+  isSendableCustomerEmail,
   validateIndianMobileNumber,
   validateIndianPinCode,
   type Address,
@@ -177,7 +179,6 @@ export function CheckoutClient({
   const [contact, setContact] = React.useState<CheckoutContactValues>(() => ({
     full_name: userName || defaultSavedAddress?.full_name || "",
     phone: userPhone || defaultSavedAddress?.phone || "",
-    email: userEmail || "",
   }));
   const [contactErrors, setContactErrors] = React.useState<
     Partial<Record<keyof CheckoutContactValues, string>>
@@ -196,7 +197,7 @@ export function CheckoutClient({
     street_area: "",
     landmark: "",
     city: "",
-    state: "",
+    state: DEFAULT_CHECKOUT_STATE,
     postal_code: "",
     country: "India",
   });
@@ -386,14 +387,13 @@ export function CheckoutClient({
       const nextContact: CheckoutContactValues = {
         full_name: draft.contact?.full_name ?? contact.full_name,
         phone: draft.contact?.phone ?? contact.phone,
-        email: draft.contact?.email ?? contact.email,
       };
       const nextDelivery: CheckoutDeliveryValues = {
         house_number: draft.delivery?.house_number ?? "",
         street_area: draft.delivery?.street_area ?? "",
         landmark: draft.delivery?.landmark ?? "",
         city: draft.delivery?.city ?? "",
-        state: draft.delivery?.state ?? "",
+        state: draft.delivery?.state?.trim() || DEFAULT_CHECKOUT_STATE,
         postal_code: draft.delivery?.postal_code ?? "",
         country: draft.delivery?.country?.trim() || "India",
       };
@@ -487,14 +487,16 @@ export function CheckoutClient({
         setContact((prev) => ({
           full_name: savedGuest.contact.full_name || prev.full_name,
           phone: savedGuest.contact.phone || prev.phone,
-          email: savedGuest.contact.email || prev.email,
         }));
         setDelivery((prev) => ({
           house_number: savedGuest.delivery.house_number || prev.house_number,
           street_area: savedGuest.delivery.street_area || prev.street_area,
           landmark: savedGuest.delivery.landmark || prev.landmark,
           city: savedGuest.delivery.city || prev.city,
-          state: savedGuest.delivery.state || prev.state,
+          state:
+            savedGuest.delivery.state?.trim() ||
+            prev.state ||
+            DEFAULT_CHECKOUT_STATE,
           postal_code: savedGuest.delivery.postal_code || prev.postal_code,
           country: savedGuest.delivery.country || prev.country || "India",
         }));
@@ -642,14 +644,14 @@ export function CheckoutClient({
 
     return {
       address_line_1: composeStreetAddressLine1(
-        delivery.house_number,
-        delivery.street_area
+        delivery.house_number ?? "",
+        delivery.street_area ?? ""
       ),
-      address_line_2: delivery.landmark.trim() || null,
-      city: delivery.city.trim(),
-      state: delivery.state.trim(),
-      postal_code: delivery.postal_code.trim(),
-      country: delivery.country.trim() || "India",
+      address_line_2: (delivery.landmark ?? "").trim() || null,
+      city: (delivery.city ?? "").trim(),
+      state: (delivery.state ?? "").trim(),
+      postal_code: (delivery.postal_code ?? "").trim(),
+      country: (delivery.country ?? "").trim() || "India",
     };
   }, [delivery, isGuest, selectedSavedAddress, useNewAddressForm]);
 
@@ -683,7 +685,6 @@ export function CheckoutClient({
     setContact({
       full_name: parsed.data.full_name,
       phone: phoneCheck.valid ? phoneCheck.display : parsed.data.phone,
-      email: parsed.data.email,
     });
     setContactErrors({});
     goToStep(2);
@@ -795,9 +796,6 @@ export function CheckoutClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           code,
-          ...(isGuest && contact.email.trim()
-            ? { guest_email: contact.email.trim().toLowerCase() }
-            : {}),
           items:
             isBuyNow || isGuest
               ? currentItems.map((i) => ({
@@ -815,7 +813,7 @@ export function CheckoutClient({
       };
       return { res, data };
     },
-    [contact.email, isBuyNow, isGuest]
+    [isBuyNow, isGuest]
   );
 
   const handleApplyCoupon = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -977,7 +975,6 @@ export function CheckoutClient({
     const normalizedPhone = phoneValidation.valid
       ? phoneValidation.normalized
       : contactCheck.data.phone;
-    const normalizedEmail = contactCheck.data.email;
 
     const candidateShipping = {
       full_name: contactCheck.data.full_name,
@@ -1029,7 +1026,6 @@ export function CheckoutClient({
     if (isGuest) {
       if (rememberOnDevice) {
         saveGuestProfileToDevice({
-          email: normalizedEmail,
           full_name: candidateShipping.full_name,
           phone: contact.phone,
           address_line_1: candidateShipping.address_line_1,
@@ -1100,7 +1096,6 @@ export function CheckoutClient({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             shipping_address: candidateShipping,
-            ...(isGuest ? { guest_email: normalizedEmail } : {}),
             payment_method: paymentMethod,
             cod_advance_amount:
               paymentMethod === "cod" && codSplit.requiresOnlineAdvance
@@ -1250,7 +1245,7 @@ export function CheckoutClient({
         releaseBusyState(cancelledSafely);
       };
 
-      const prefillEmail = normalizedEmail || userEmail;
+      const prefillEmail = isSendableCustomerEmail(userEmail) ? userEmail.trim() : "";
       const prefillContact = formatPhoneForRazorpay(normalizedPhone);
 
       try {

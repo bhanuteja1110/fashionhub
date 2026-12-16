@@ -172,7 +172,6 @@ export function StepSummary({
                   </p>
                   <p className="font-semibold text-ink-primary">{contact.full_name}</p>
                   <p className="text-xs text-ink-secondary">{contact.phone}</p>
-                  <p className="text-xs text-ink-secondary">{contact.email}</p>
                 </div>
               </div>
               <button
@@ -256,9 +255,9 @@ export function StepSummary({
                       Pay by cash or UPI on delivery
                     </p>
                   )}
-                  {notes.trim() ? (
+                  {(notes ?? "").trim() ? (
                     <p className="pt-1 text-xs italic text-ink-muted">
-                      Note: &ldquo;{notes.trim()}&rdquo;
+                      Note: &ldquo;{(notes ?? "").trim()}&rdquo;
                     </p>
                   ) : null}
                 </div>

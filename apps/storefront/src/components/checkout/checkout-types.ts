@@ -16,7 +16,6 @@ export type PaymentStage =
 export interface CheckoutContactValues {
   full_name: string;
   phone: string;
-  email: string;
 }
 
 export interface CheckoutDeliveryValues {
@@ -102,7 +101,7 @@ const SESSION_DRAFT_PREFIX = "ffh_checkout_draft_v1";
 const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
 
 export interface SavedGuestCheckoutProfile {
-  email: string;
+  email?: string;
   full_name: string;
   phone: string;
   address_line_1: string;
@@ -126,14 +125,82 @@ export function buildDraftStorageKey(options: {
   return `${SESSION_DRAFT_PREFIX}:${scope}:${mode}`;
 }
 
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
 export function readSessionDraft(key: string): Partial<CheckoutDraftState> | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.sessionStorage.getItem(key);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CheckoutDraftState> | null;
+    const parsed = JSON.parse(raw) as Record<string, unknown> | null;
     if (!parsed || typeof parsed !== "object") return null;
-    return parsed;
+
+    const rawContact =
+      parsed.contact && typeof parsed.contact === "object"
+        ? (parsed.contact as Record<string, unknown>)
+        : {};
+    const rawDelivery =
+      parsed.delivery && typeof parsed.delivery === "object"
+        ? (parsed.delivery as Record<string, unknown>)
+        : {};
+    const rawCoupon =
+      parsed.appliedCoupon && typeof parsed.appliedCoupon === "object"
+        ? (parsed.appliedCoupon as Record<string, unknown>)
+        : null;
+
+    return {
+      step:
+        typeof parsed.step === "number" && parsed.step >= 1 && parsed.step <= 4
+          ? (parsed.step as CheckoutStep)
+          : 1,
+      maxReachedStep:
+        typeof parsed.maxReachedStep === "number" &&
+        parsed.maxReachedStep >= 1 &&
+        parsed.maxReachedStep <= 4
+          ? (parsed.maxReachedStep as CheckoutStep)
+          : 1,
+      contact: {
+        full_name: asString(rawContact.full_name),
+        phone: asString(rawContact.phone),
+      },
+      delivery: {
+        house_number: asString(rawDelivery.house_number),
+        street_area: asString(rawDelivery.street_area),
+        landmark: asString(rawDelivery.landmark),
+        city: asString(rawDelivery.city),
+        state: asString(rawDelivery.state),
+        postal_code: asString(rawDelivery.postal_code),
+        country: asString(rawDelivery.country, "India") || "India",
+      },
+      selectedAddressId: asString(parsed.selectedAddressId),
+      useNewAddressForm:
+        typeof parsed.useNewAddressForm === "boolean"
+          ? parsed.useNewAddressForm
+          : undefined,
+      saveToAccount:
+        typeof parsed.saveToAccount === "boolean" ? parsed.saveToAccount : undefined,
+      rememberOnDevice:
+        typeof parsed.rememberOnDevice === "boolean"
+          ? parsed.rememberOnDevice
+          : undefined,
+      paymentMethod:
+        parsed.paymentMethod === "razorpay" || parsed.paymentMethod === "cod"
+          ? parsed.paymentMethod
+          : undefined,
+      codAdvanceInput: asString(parsed.codAdvanceInput),
+      notes: asString(parsed.notes),
+      appliedCoupon:
+        rawCoupon &&
+        typeof rawCoupon.code === "string" &&
+        typeof rawCoupon.discountAmount === "number"
+          ? {
+              code: rawCoupon.code,
+              discountAmount: rawCoupon.discountAmount,
+            }
+          : null,
+    };
   } catch {
     return null;
   }
@@ -176,7 +243,6 @@ export function readSavedGuestProfile(): {
       contact: {
         full_name: typeof parsed.full_name === "string" ? parsed.full_name : "",
         phone: typeof parsed.phone === "string" ? parsed.phone : "",
-        email: typeof parsed.email === "string" ? parsed.email : "",
       },
       delivery: {
         house_number: split.houseNumber,
