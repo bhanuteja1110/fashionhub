@@ -101,7 +101,7 @@ export function StepPayment({
                     type="radio"
                     name="paymentMethod"
                     value="razorpay"
-                    aria-label="Pay Online (Razorpay)"
+                    aria-label="Pay Online"
                     checked={paymentMethod === "razorpay"}
                     disabled={submitting}
                     onChange={() => onSelectMethod("razorpay")}
@@ -113,7 +113,7 @@ export function StepPayment({
                   />
                   <div className="space-y-1">
                     <p className="text-sm font-semibold text-ink-primary">
-                      Pay Online (Razorpay)
+                      Pay Online
                     </p>
                     <p className="text-xs leading-relaxed text-ink-secondary">
                       UPI, Credit &amp; Debit Cards, NetBanking, and Wallets with instant order confirmation.
@@ -178,7 +178,7 @@ export function StepPayment({
                         </p>
                         <p className="text-xs leading-relaxed text-ink-secondary">
                           {codSplit.requiresOnlineAdvance
-                            ? `Pay at least ${formatCurrency(codSplit.requiredMinAdvance, currency)} online via Razorpay now and pay the remaining balance upon delivery.`
+                            ? `Pay at least ${formatCurrency(codSplit.requiredMinAdvance, currency)} online now and pay the remaining balance upon delivery.`
                             : "Pay with cash or UPI when your order is delivered."}
                         </p>
                       </div>

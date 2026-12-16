@@ -85,7 +85,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   singleton_key: true,
   store_name: "Famous Fashion Hub",
   logo_url: null,
-  description: "Everything you love. One place.",
+  description: "Premium menswear and everyday wardrobe essentials.",
   contact_email: "support@famousfashionhub.in",
   contact_phone: "+91 98765 43210",
   business_address: "",
@@ -93,7 +93,7 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   country: "IN",
   accent_color: "#1D4ED8",
   announcement_text: null,
-  hero_title: "Everything you love. One place.",
+  hero_title: "Premium Menswear",
   hero_description:
     "Thoughtfully crafted everyday essentials across apparel, accessories, and modern living.",
   hero_image_url: null,

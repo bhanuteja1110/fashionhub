@@ -216,9 +216,20 @@ async function hydrateProducts(
 function normalizeStoreSettingsRow(data: StoreSettings | null): StoreSettings {
   if (!data) return DEFAULT_STORE_SETTINGS;
 
+  const normalizedDescription =
+    data.description?.trim().toLowerCase() === "everything you love. one place."
+      ? DEFAULT_STORE_SETTINGS.description
+      : data.description;
+  const normalizedHeroTitle =
+    data.hero_title?.trim().toLowerCase() === "everything you love. one place."
+      ? DEFAULT_STORE_SETTINGS.hero_title
+      : data.hero_title;
+
   return {
     ...DEFAULT_STORE_SETTINGS,
     ...data,
+    description: normalizedDescription ?? DEFAULT_STORE_SETTINGS.description,
+    hero_title: normalizedHeroTitle ?? DEFAULT_STORE_SETTINGS.hero_title,
     tax_configuration: {
       ...DEFAULT_STORE_SETTINGS.tax_configuration,
       ...(data.tax_configuration ?? {}),

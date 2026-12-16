@@ -20,19 +20,19 @@ const sizeMap: Record<
   }
 > = {
   sm: {
-    mark: "h-6 w-6",
+    mark: "h-8 w-[39px]",
     wordmark: "text-[12px] tracking-[0.06em]",
     subtitle: "text-[9.5px] px-1.5 py-0.5 tracking-[0.11em]",
     gap: "gap-2",
   },
   md: {
-    mark: "h-6 w-6 sm:h-7 sm:w-7",
-    wordmark: "text-[11px] sm:text-[14.5px] tracking-[0.04em] sm:tracking-[0.07em]",
+    mark: "h-8 w-[39px] sm:h-11 sm:w-[54px]",
+    wordmark: "text-[10px] sm:text-[14.5px] tracking-[0.015em] sm:tracking-[0.07em]",
     subtitle: "text-[10px] px-1.5 py-0.5 tracking-[0.11em]",
     gap: "gap-1.5 sm:gap-2.5",
   },
   lg: {
-    mark: "h-9 w-9",
+    mark: "h-12 w-[59px]",
     wordmark: "text-[16px] sm:text-[18px] tracking-[0.08em]",
     subtitle: "text-[10.5px] px-2 py-0.5 tracking-[0.12em]",
     gap: "gap-2.5 sm:gap-3",
@@ -55,7 +55,7 @@ export function BrandLogo({
   return (
     <span
       className={cn(
-        "inline-flex select-none items-center",
+        "inline-flex min-w-0 max-w-full select-none items-center",
         inverted ? "text-white" : "text-ink-primary",
         styles.gap,
         className
@@ -63,46 +63,26 @@ export function BrandLogo({
       aria-label={compact ? accessibleLabel : undefined}
       {...props}
     >
-      <svg
-        viewBox="0 0 28 28"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className={cn("shrink-0", styles.mark)}
-        aria-hidden="true"
-      >
-        <rect
-          x="1"
-          y="1"
-          width="26"
-          height="26"
-          rx="7"
-          fill={inverted ? "#FFFFFF" : "var(--brand-mark-bg, #0F1115)"}
-        />
-        {/* Architectural F + H monogram mark for Famous Fashion Hub */}
-        <path
-          d="M7.5 7.25H17.5V10H10.5V12.8H16.25V15.45H10.5V20.75H7.5V7.25Z"
-          fill={inverted ? "var(--accent, #1D4ED8)" : "#FFFFFF"}
-        />
-        <rect
-          x="18.5"
-          y="12.8"
-          width="2.6"
-          height="7.95"
-          rx="1.1"
-          fill={inverted ? "#0F265C" : "var(--brand-mark-accent, var(--accent, #1D4ED8))"}
-        />
-        <circle
-          cx="19.8"
-          cy="8.75"
-          r="1.55"
-          fill={inverted ? "#3B82F6" : "var(--brand-mark-accent, var(--accent, #1D4ED8))"}
-        />
-      </svg>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/images/brand-logo.jpg"
+        alt={compact ? accessibleLabel : ""}
+        width={1024}
+        height={837}
+        className={cn(
+          "shrink-0 rounded-md bg-[#262626] object-contain p-0.5",
+          inverted
+            ? "ring-1 ring-white/25"
+            : "border border-border-subtle/80 shadow-subtle",
+          styles.mark
+        )}
+        aria-hidden={compact ? undefined : true}
+      />
 
       {!compact && (
         <span
           className={cn(
-            "inline-flex min-w-0",
+            "inline-flex min-w-0 overflow-hidden",
             subtitle && size === "sm"
               ? "flex-col items-start gap-0.5"
               : "items-center gap-2"

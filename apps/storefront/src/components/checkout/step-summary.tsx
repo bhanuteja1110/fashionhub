@@ -126,7 +126,7 @@ export function StepSummary({
     if (savingAddress) return "Saving Address...";
     if (paymentStage === "processing") return "Processing...";
     if (paymentStage === "opening_gateway") return "Opening Secure Payment...";
-    if (paymentStage === "awaiting_gateway") return "Complete Payment in Razorpay...";
+    if (paymentStage === "awaiting_gateway") return "Complete Payment...";
     if (paymentStage === "verifying") return "Verifying Payment...";
     if (totals.totalAmount <= 0) {
       return `Place Order · ${formatCurrency(0, currency)}`;
@@ -236,7 +236,7 @@ export function StepSummary({
                   </p>
                   <p className="font-medium text-ink-primary">
                     {paymentMethod === "razorpay"
-                      ? "Online Payment (Razorpay)"
+                      ? "Pay Online"
                       : isPartialCod
                         ? "Cash on Delivery (Partial Advance)"
                         : "Cash on Delivery (COD)"}
@@ -565,12 +565,12 @@ export function StepSummary({
 
             {isPartialCod ? (
               <p className="mt-1.5 text-center text-[11px] text-ink-muted">
-                Online advance via Razorpay · Remaining{" "}
+                Online advance · Remaining{" "}
                 {formatCurrency(codSplit.balanceOnDelivery, currency)} on delivery
               </p>
             ) : requiresGatewayPayment ? (
               <p className="mt-1.5 text-center text-[11px] text-ink-muted">
-                256-bit SSL encrypted checkout via Razorpay
+                256-bit SSL encrypted online checkout
               </p>
             ) : null}
           </div>

@@ -90,7 +90,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const settings = await getStoreSettings();
   const storeName = settings.store_name || "Famous Fashion Hub";
   const description =
-    settings.description || "Everything you love. One place.";
+    settings.description ||
+    "Premium menswear and curated everyday wardrobe essentials.";
   const storeUrl = getStoreUrl();
 
   return {
@@ -99,14 +100,14 @@ export async function generateMetadata(): Promise<Metadata> {
       canonical: "./",
     },
     title: {
-      default: `${storeName} — Everything you love. One place.`,
+      default: `${storeName} — Premium Menswear`,
       template: `%s | ${storeName}`,
     },
     description,
     openGraph: {
       type: "website",
       siteName: storeName,
-      title: `${storeName} — Everything you love. One place.`,
+      title: `${storeName} — Premium Menswear`,
       description,
       url: storeUrl,
     },

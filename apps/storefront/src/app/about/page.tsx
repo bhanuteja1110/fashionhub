@@ -8,7 +8,8 @@ export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "About Us",
-  description: "Learn more about Famous Fashion Hub — Everything you love. One place.",
+  description:
+    "Learn more about Famous Fashion Hub — Premium menswear and everyday wardrobe essentials.",
   alternates: { canonical: "/about" },
 };
 
@@ -25,7 +26,7 @@ export default async function AboutPage() {
         About {storeName}
       </h1>
       <p className="mt-3 text-base leading-relaxed text-ink-secondary">
-        {settings.description || "Everything you love. One place."}
+        {settings.description || "Premium menswear and everyday wardrobe essentials."}
       </p>
 
       <div className="mt-8 border-t border-border-subtle pt-8 text-sm leading-7 text-ink-secondary whitespace-pre-line">

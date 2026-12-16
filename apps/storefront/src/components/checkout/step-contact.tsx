@@ -97,7 +97,6 @@ export function StepContact({
           label="Mobile Number"
           htmlFor="checkout-phone"
           required
-          hint="10-digit Indian mobile number (+91) for courier updates"
           error={errors.phone}
         >
           <Input

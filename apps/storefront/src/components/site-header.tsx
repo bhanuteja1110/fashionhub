@@ -173,22 +173,22 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
       <header className="ffh-glass-header sticky top-0 z-40 border-b border-border-subtle/80 bg-white/95">
         <div className="spread-container flex h-16 items-center justify-between gap-2 sm:gap-3">
           {/* Left: Mobile menu toggle + Brand Logo */}
-          <div className="flex min-w-0 items-center gap-1 sm:gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-2.5 lg:flex-initial">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="-ml-1.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-ink-primary transition-colors hover:bg-accent-soft hover:text-accent sm:-ml-2 sm:h-11 sm:min-w-[44px] lg:hidden"
+              className="-ml-1.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-ink-primary transition-colors hover:bg-accent-soft hover:text-accent sm:-ml-2 sm:h-11 sm:min-w-[44px] lg:hidden"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
 
             <Link
               href="/"
-              className="inline-flex min-w-0 items-center transition-opacity hover:opacity-90"
+              className="inline-flex min-w-0 max-w-full items-center overflow-hidden transition-opacity hover:opacity-90"
               aria-label={settings.store_name || "Famous Fashion Hub"}
             >
-              <BrandLogo size="md" />
+              <BrandLogo size="md" className="min-w-0 max-w-full" />
             </Link>
           </div>
 
@@ -306,7 +306,7 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
               onClick={openSearch}
               aria-label="Search products"
               aria-keyshortcuts="Meta+K Control+K /"
-              className="inline-flex h-10 w-10 items-center justify-center gap-2 rounded-lg border border-transparent px-1.5 text-sm text-ink-secondary transition-all duration-150 hover:-translate-y-[1px] hover:border-accent/40 hover:bg-white hover:text-accent hover:shadow-card sm:h-11 sm:w-auto sm:min-w-[44px] sm:px-2 md:border-border-subtle md:bg-bg-secondary/90 md:px-3 md:shadow-subtle lg:h-9 lg:min-w-0"
+              className="inline-flex h-9 w-9 items-center justify-center gap-2 rounded-lg border border-transparent px-1 text-sm text-ink-secondary transition-all duration-150 hover:-translate-y-[1px] hover:border-accent/40 hover:bg-white hover:text-accent hover:shadow-card sm:h-11 sm:w-auto sm:min-w-[44px] sm:px-2 md:border-border-subtle md:bg-bg-secondary/90 md:px-3 md:shadow-subtle lg:h-9 lg:min-w-0"
             >
               <Search className="h-[18px] w-[18px] text-accent md:h-4 md:w-4" aria-hidden="true" />
               <span className="hidden text-xs font-medium text-ink-secondary md:inline">
@@ -321,7 +321,7 @@ export function SiteHeader({ settings, categories }: SiteHeaderProps) {
               href={isAuthenticated ? "/account" : "/login"}
               aria-label={isAuthenticated ? "My Account" : "Sign in"}
               className={cn(
-                "inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink-primary transition-colors hover:bg-accent-soft hover:text-accent sm:h-11 sm:min-w-[44px] lg:h-9 lg:w-9 lg:min-w-0",
+                "inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-primary transition-colors hover:bg-accent-soft hover:text-accent sm:h-11 sm:min-w-[44px] lg:h-9 lg:w-9 lg:min-w-0",
                 pathname.startsWith("/account") && "bg-accent-soft text-accent"
               )}
             >

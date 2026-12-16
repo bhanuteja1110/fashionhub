@@ -48,7 +48,7 @@ export function SiteFooter({ settings, categories }: SiteFooterProps) {
               <BrandLogo size="md" inverted />
             </Link>
             <p className="max-w-xs text-sm leading-relaxed text-[#DBEAFE]/90">
-              {settings.description || "Everything you love. One place."}
+              {settings.description || "Premium menswear and everyday wardrobe essentials."}
             </p>
             <div className="space-y-2.5 pt-1 text-sm text-[#DBEAFE]/90">
               {settings.contact_email ? (
@@ -257,9 +257,6 @@ export function SiteFooter({ settings, categories }: SiteFooterProps) {
               <span>SPREAD</span>
             </span>
           </a>
-          <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-[#DBEAFE]/90">
-            Everything you love. One place.
-          </p>
         </div>
       </div>
     </footer>
